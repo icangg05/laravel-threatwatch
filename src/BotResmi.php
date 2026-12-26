@@ -11,7 +11,8 @@ use Closure;
 final class BotResmi
 {
   private const DOMAIN = [
-    'google' => ['.googlebot.com', '.google.com', '.googleusercontent.com'],
+    // Bukan .googleusercontent.com: server sewaan siapa pun di Google Cloud juga memakai nama itu.
+    'google' => ['.googlebot.com', '.google.com'],
     'bingbot' => ['.search.msn.com'],
     'applebot' => ['.applebot.apple.com'],
     'yandex' => ['.yandex.com', '.yandex.ru', '.yandex.net'],

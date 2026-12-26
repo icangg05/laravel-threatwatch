@@ -39,6 +39,7 @@
     </form>
     <button type="button" data-tanggal data-dari="{{ $rentang ? $rentang[0]->toDateString() : '' }}" data-sampai="{{ $rentang ? $rentang[1]->toDateString() : '' }}" data-hari-ini="{{ $hariIni->toDateString() }}" data-terlama="{{ $hariIni->subDays((int) config('threatwatch.simpan_hari'))->toDateString() }}" aria-haspopup="dialog" aria-expanded="false" aria-label="Tanggal: {{ $namaTanggal }}">@include('threatwatch::ikon', ['nama' => 'kalender']){{ $namaTanggal }}</button>
     <div class="alat-kanan">
+      @if ($kunjungan->isNotEmpty())<a class="tombol" href="{{ route('threatwatch.lalu-lintas.unduh', array_filter(['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal])) }}" download title="Semua catatan yang cocok dengan saringan ini, paling banyak {{ number_format(Threatwatch\Ekspor::MAKS, 0, ',', '.') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh JSON</a>@endif
       <button type="button" data-status="">@include('threatwatch::ikon', ['nama' => 'info'])Arti status</button>
       <button type="button" data-semua-rincian aria-pressed="false">@include('threatwatch::ikon', ['nama' => 'buka-semua'])<span>Buka semua</span></button>
     </div>

@@ -31,9 +31,12 @@ final class Detektor
     'rahasia' => '~(^|/)\.(env|git|svn|hg|aws|ssh|docker|npmrc|htaccess|htpasswd|ds_store|vscode|idea|bash_history)~',
   ];
 
-  /** Serangan hanya bila halamannya tidak ada: aplikasi yang memang punya alamat ini tidak terganggu. */
+  /**
+   * Serangan hanya bila halamannya tidak ada: aplikasi yang memang punya alamat ini tidak terganggu. Gambar dan dokumen di
+   * wp-content/uploads dikecualikan: tautannya masih beredar bila situs ini dulu memakai WordPress.
+   */
   private const ALAMAT_BILA_TIDAK_ADA = [
-    'wordpress' => '~(^|/)(wp-(login|admin|content|includes|config|json|cron|signup)|xmlrpc\.php|wlwmanifest\.xml)~',
+    'wordpress' => '~(^|/)(wp-(login|admin|content(?!/uploads/.+\.(jpe?g|png|gif|webp|avif|svg|bmp|ico|heic|mp[34]|webm|pdf|docx?|xlsx?|pptx?|zip|rar)$)|includes|config|json|cron|signup)|xmlrpc\.php|wlwmanifest\.xml)~',
     'rahasia' => '~(^|/)(composer\.(json|lock)$|id_rsa|credentials(\.|$)|server-status|phpmyadmin|pma/|adminer|cgi-bin/|_ignition/|telescope/requests|actuator|vendor/phpunit)|phpinfo|eval-stdin~',
     'cadangan' => '~\.(sql|bak|swp|dump|mdb|sqlite3?)(\.(gz|zip|tar|bz2))?$|(^|/)(backup|back|bak|dump|database|db|www|web|site|website|public_html|htdocs|html|public|admin|sql|data|files|old|new|test)[\w.-]{0,12}\.(zip|rar|7z|tar|tgz|gz|bz2)$~',
     'webshell' => '~\.(php\d?|phtml|phar|aspx?|jsp|cgi)(/|$)~',

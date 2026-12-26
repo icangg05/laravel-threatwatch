@@ -3,25 +3,27 @@
 namespace Threatwatch\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
 use Threatwatch\Akun;
+use Threatwatch\AlamatIp;
+use Threatwatch\Htaccess;
 use Threatwatch\Penahan;
 use Threatwatch\PenahanAplikasi;
 use Threatwatch\TautanMasuk;
+use Threatwatch\Threatwatch;
 
-/** Aman dijalankan berulang kali: yang sudah ada tidak diubah, kecuali blok .htaccess dari versi lama. */
+/** Aman dijalankan berulang kali: yang sudah ada tidak diubah, kecuali blok .htaccess yang lama atau alamatnya keliru. */
 final class Pasang extends Command
 {
-  protected $signature = 'threatwatch:install {--force : Jangan bertanya saat APP_ENV=production} {--tanpa-htaccess : Jangan menyentuh public/.htaccess}';
+  protected $signature = 'threatwatch:install {--force : Jangan bertanya saat APP_ENV=production} {--tanpa-htaccess : Jangan menyentuh .htaccess}';
 
   protected $description = 'Pasang Threatwatch: config, blok .htaccess, tabel, dan akun dasbor';
 
-  public function handle(): int
+  public function handle(Htaccess $htaccess): int
   {
     $this->callSilently('vendor:publish', ['--tag' => 'threatwatch-config']);
     $this->components->info('config/threatwatch.php siap.');
 
-    $this->option('tanpa-htaccess') || $this->htaccess();
+    $this->option('tanpa-htaccess') || $this->htaccess($htaccess);
 
     if ($this->call('migrate', $this->option('force') ? ['--force' => true] : []) !== self::SUCCESS) {
       $this->components->warn('Tabelnya belum dibuat. Jalankan: php artisan threatwatch:install --force');
@@ -54,24 +56,44 @@ final class Pasang extends Command
     });
   }
 
-  private function htaccess(): void
+  /**
+   * public/.htaccess ikut git, jadi selalu diisi. Bila situsnya dibuka pengunjung dari folder lain (mis. public_html di
+   * cPanel), bloknya juga dipasang di sana, dengan alamat lengkap ke folder storage aplikasi ini.
+   */
+  private function htaccess(Htaccess $htaccess): void
   {
-    $berkas = public_path('.htaccess');
-    if (! is_file($berkas)) {
-      $this->components->warn('public/.htaccess tidak ada (bukan Apache?). IP yang diblokir tetap ditolak lewat PHP.');
+    $letak = $htaccess->tanya();
+    $web = $letak && $letak['apache'] ? $letak['folder'] : null;
+    $publik = $web !== null && realpath($web) === realpath(public_path());
 
+    if (! $publik) {
+      $this->laporkan(public_path(), $htaccess->pasang(public_path(), null));
+    }
+    if ($letak === null) {
+      $this->components->warn('Folder website belum bisa dipastikan, karena ' . config('app.url') . ' tidak bisa dibuka dari sini. Buka dasbor Threatwatch: bila bloknya belum tepat, ada tombol Pasang di Ringkasan.');
+    }
+    if ($web === null) {
       return;
     }
 
-    $isi = File::get($berkas);
-    $blok = trim(File::get(__DIR__ . '/../../stubs/htaccess.txt'));
-    $lama = '~# BEGIN Threatwatch\b.*?# END Threatwatch\b~s';
-    $ada = preg_match($lama, $isi, $cocok) === 1;
-    if ($ada && $cocok[0] === $blok) {
+    $publik || $this->components->info("Folder website: $web");
+    $hasil = $htaccess->pasang($web, $letak['akar']);
+    $this->laporkan($web, $hasil);
+    if (! in_array($hasil['hasil'], ['sama', 'ditambah', 'diperbarui'], true)) {
       return;
     }
 
-    File::put($berkas, $ada ? preg_replace_callback($lama, fn () => $blok, $isi, 1) : "$blok\n\n$isi");
-    $this->components->info($ada ? 'Blok Threatwatch di public/.htaccess diperbarui.' : 'Blok Threatwatch ditambahkan di paling atas public/.htaccess.');
+    match (true) {
+      $htaccess->terbukti($letak) => $this->components->info('Sudah diuji: IP yang diblokir ditolak Apache, termasuk di halaman cache.'),
+      AlamatIp::cloudflare($letak['ip']) => $this->components->warn(Htaccess::PESAN['cloudflare']),
+      default => $this->components->warn('Bloknya terpasang, tetapi Apache belum menolak IP yang diblokir. Halaman yang lewat Laravel tetap tertutup, halaman cache belum. Periksa apakah Apache boleh membaca ' . Threatwatch::folder('blokir') . '.'),
+    };
+  }
+
+  /** @param  array{hasil: string, cadangan: ?string}  $hasil */
+  private function laporkan(string $folder, array $hasil): void
+  {
+    $pesan = Htaccess::pesan("$folder/.htaccess", $hasil) . ($hasil['cadangan'] ? " Yang lama disimpan di {$hasil['cadangan']}." : '');
+    in_array($hasil['hasil'], ['sama', 'ditambah', 'diperbarui'], true) ? $this->components->info($pesan) : $this->components->warn($pesan);
   }
 }

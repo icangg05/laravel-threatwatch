@@ -33,6 +33,7 @@
   'kalender' => '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
   'pilih' => '<path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4"/>',
   'buka-semua' => '<path d="m7 4.5 5 5 5-5M7 12.5l5 5 5-5"/>',
+  'unduh' => '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/>',
   'info' => '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.5v4.5M12 8v.1"/>',
   'rincian' => '<path d="m7 10 5 5 5-5"/>',
 ][$nama] !!}</svg>

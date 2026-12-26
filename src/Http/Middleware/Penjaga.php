@@ -11,6 +11,7 @@ use Threatwatch\AlamatIp;
 use Threatwatch\Catatan;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
+use Threatwatch\Htaccess;
 use Threatwatch\Notifikasi;
 use Threatwatch\Pencatat;
 use Threatwatch\Pengaturan;
@@ -28,6 +29,11 @@ final class Penjaga
 {
   public function handle(Request $request, Closure $next): Response
   {
+    // Di sini, bukan di rute: cache rute lama di server belum mengenal rute baru.
+    if ($jawaban = Htaccess::jawab($request)) {
+      return $jawaban;
+    }
+
     if (! Threatwatch::aktif()) {
       return $next($request);
     }

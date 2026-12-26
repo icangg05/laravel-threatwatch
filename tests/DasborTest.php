@@ -10,6 +10,8 @@ use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Pengaturan;
 use Threatwatch\Tampilan;
+use Threatwatch\TautanMasuk;
+use Threatwatch\Telegram;
 
 class DasborTest extends TestCase
 {
@@ -173,6 +175,41 @@ class DasborTest extends TestCase
     $this->get('/threatwatch/lalu-lintas')->assertSee('00.00.05 WITA')->assertSee('Hari ini');
     $this->get('/threatwatch/lalu-lintas?tanggal=2026-12-25')->assertSee('25 Des 23.59 WITA')->assertSee('Kemarin');
     $this->get('/threatwatch/lalu-lintas?tanggal=2026-12-22')->assertSee('Tidak ada catatan')->assertSee('tanggal=semua', false);
+  }
+
+  public function test_lalu_lintas_diunduh_sebagai_json(): void
+  {
+    $this->getJson('/threatwatch/lalu-lintas/unduh')->assertNotFound();
+    Kunjungan::query()->delete();
+    app(Telegram::class)->simpan(['token' => '123456789:' . 'CONTOH-BUKAN-TOKEN-ASLI-UNTUK-TES-01', 'tujuan' => '-1001234567890', 'jenis' => []]);
+    app(DaftarBlokir::class)->blokir('36.85.9.9', null, 'Cari webshell (cache.php, dll)');
+    app(DaftarBlokir::class)->usulkan('36.85.9.11', 'Banyak 404, pemindai otomatis');
+    $this->get('/wp-login.php', ['CF-IPCountry' => 'ID', 'User-Agent' => "Uji \"agen\" \xff é"])->assertNotFound();
+    $this->get('/wp-login.php?ke=2');
+    $this->get('/tidak-ada')->assertNotFound();
+    Kunjungan::orderBy('id')->first()->update(['waktu' => now()->subDays(3)]);
+
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/lalu-lintas?jenis=serangan&tanggal=semua')->assertOk()
+      ->assertSee('href="' . e(route('threatwatch.lalu-lintas.unduh', ['jenis' => 'serangan', 'tanggal' => 'semua'])) . '" download', false);
+
+    $unduh = fn (string $saring) => $this->get("/threatwatch/lalu-lintas/unduh?$saring")->assertOk()->assertHeader('Content-Type', 'application/json; charset=UTF-8');
+    $isi = json_decode($unduh('jenis=serangan&tanggal=semua')->assertHeader('Content-Disposition', 'attachment; filename="threatwatch-serangan-semua.json"')->getContent(), true, flags: JSON_THROW_ON_ERROR);
+    $this->assertSame(['cocok' => 2, 'disertakan' => 2], $isi['jumlah']);
+    $this->assertSame([['serangan' => 2], ['Cari celah WordPress' => 2]], [$isi['per_jenis'], $isi['per_aturan']]);
+    $this->assertSame([self::TAMU, 'ID', 2], [$isi['per_ip'][0]['ip'], $isi['per_ip'][0]['negara'], $isi['per_ip'][0]['kali']]);
+    $this->assertSame(['/wp-login.php?ke=2', '/wp-login.php'], array_column($isi['kunjungan'], 'alamat'), 'yang terbaru di atas');
+    $this->assertStringEndsWith('+08:00', $isi['kunjungan'][0]['waktu']);
+    $this->assertArrayNotHasKey('pengguna', $isi['kunjungan'][0]);
+    $this->assertSame([['36.85.9.9', 'permanen'], '36.85.9.11'], [[$isi['sedang_diblokir'][0]['ip'], $isi['sedang_diblokir'][0]['sampai']], $isi['usulan_blokir'][0]['ip']]);
+    $this->assertSame('pantau', $isi['aturan_berlaku']['mode']);
+
+    $hariIni = $unduh('')->getContent();
+    $this->assertCount(3, json_decode($hariIni, true)['kunjungan'], 'hari ini: satu serangan, satu 404, dan login ke dasbor');
+    $this->assertStringNotContainsString('telegram', $hariIni);
+    $this->assertStringNotContainsString(basename(TautanMasuk::alamat()), $hariIni, 'link login disamarkan');
+    $this->assertSame([], json_decode($unduh('cari=tidak-cocok')->getContent(), true)['kunjungan']);
+    $this->get('/threatwatch/lalu-lintas?cari=tidak-cocok')->assertDontSee('Unduh JSON');
   }
 
   public function test_waktu_memakai_singkatan_zonanya(): void

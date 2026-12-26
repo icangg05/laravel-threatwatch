@@ -10,7 +10,8 @@
   $atas = $langkah * 4;
   $n = fn ($angka) => number_format($angka, 0, ',', '.');
 
-  // Keadaan perlindungan: [baik|ingat|buruk, judul, penjelasan, alamat, tulisan tautan].
+  // Keadaan perlindungan: [baik|ingat|buruk, judul, penjelasan, alamat, tulisan tautan]. Tanpa alamat, tulisannya menjadi
+  // tombol yang memasang blok .htaccess.
   $atur = route('threatwatch.pengaturan');
   $status = [
     match (true) {
@@ -21,7 +22,7 @@
     ['baik', 'Tebak sandi', trim("$penahan {$aturan['gagal_login']} kali salah dalam 1 jam, IP diblokir " . ($lama[$aturan['lama_blokir_login']] ?? '') . '.'), null, null],
     match (true) {
       ! $bisaDitulis => ['buruk', 'Blokir tidak berjalan', 'Folder storage/framework/threatwatch tidak bisa ditulis. Samakan pemiliknya dengan pengguna server web.', null, null],
-      ! $htaccess => ['ingat', 'Halaman cache', 'Blok Threatwatch belum ada di .htaccess, jadi IP yang diblokir masih bisa membuka halaman cache.', null, null],
+      $htaccess !== 'baik' => ['ingat', 'Halaman cache', sprintf(Threatwatch\Htaccess::PESAN[$htaccess], $berkasHtaccess), null, ['belum' => 'Pasang', 'salah' => 'Betulkan'][$htaccess] ?? null],
       default => ['baik', 'Halaman cache', 'Ikut tertutup bagi IP yang diblokir.', null, null],
     },
     ['baik', 'Sandi dasbor', $sandiAwal ? 'Dibuat acak oleh sistem, sudah aman.' : 'Memakai sandi buatan Anda.', null, null],
@@ -50,7 +51,8 @@
     <ul class="status">
       @foreach ($status as [$keadaan, $judul, $penjelasan, $alamat, $tautan])
         <li class="{{ $keadaan }}"><span class="bulat">@include('threatwatch::ikon', ['nama' => $keadaan === 'baik' ? 'centang' : 'seru'])</span>
-          <div><b>{{ $judul }}</b><p>{{ $penjelasan }} @if ($alamat)<a href="{{ $alamat }}">{{ $tautan }}</a>@endif</p></div></li>
+          <div><b>{{ $judul }}</b><p>{{ $penjelasan }} @if ($alamat)<a href="{{ $alamat }}">{{ $tautan }}</a>@endif</p>
+            @if ($tautan && ! $alamat)<form method="post" action="{{ route('threatwatch.htaccess') }}">@csrf<button class="mini">{{ $tautan }}</button></form>@endif</div></li>
       @endforeach
     </ul>
   </section>

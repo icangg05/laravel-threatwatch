@@ -18,7 +18,9 @@ Route::middleware(IzinDasbor::class)->group(function () {
 
   Route::controller(DasborController::class)->group(function () {
     Route::get('/', 'ringkasan')->name('ringkasan');
+    Route::post('/htaccess', 'pasangHtaccess')->name('htaccess');
     Route::get('/lalu-lintas', 'laluLintas')->name('lalu-lintas');
+    Route::get('/lalu-lintas/unduh', 'unduh')->name('lalu-lintas.unduh');
     Route::get('/blokir', 'blokir')->name('blokir');
     Route::post('/blokir', 'simpanBlokir')->name('blokir.simpan');
     Route::post('/blokir/{id}/permanen', 'permanen')->whereNumber('id')->name('blokir.permanen');

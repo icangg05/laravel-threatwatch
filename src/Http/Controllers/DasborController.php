@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -16,6 +17,8 @@ use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
+use Threatwatch\Ekspor;
+use Threatwatch\Htaccess;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
@@ -61,30 +64,33 @@ final class DasborController
       'aturan' => $this->aturan->semua(),
       'penahan' => $this->penahan(),
       'sandiAwal' => Akun::aktif()->sandi_awal,
-      'htaccess' => $this->htaccessTerpasang(),
+      'htaccess' => Htaccess::keadaan($letak = Htaccess::letak($request)),
+      'berkasHtaccess' => basename($letak['folder']) . '/.htaccess',
       'bisaDitulis' => is_writable(is_dir(Threatwatch::folder('blokir')) ? Threatwatch::folder('blokir') : storage_path('framework')),
     ]);
   }
 
+  /** Pasang atau betulkan blok .htaccess di folder website. Letaknya sudah pasti, karena dibaca dari permintaan ini sendiri. */
+  public function pasangHtaccess(Request $request, Htaccess $htaccess): RedirectResponse
+  {
+    $letak = Htaccess::letak($request);
+    $dariSini = $htaccess->tanya(); // bila situsnya bisa dibuka dari sini, hasilnya langsung dicoba
+    $hasil = $htaccess->pasang($letak['folder'], $letak['akar']);
+    $pesan = Htaccess::pesan(basename($letak['folder']) . '/.htaccess', $hasil);
+
+    return match (true) {
+      ! in_array($hasil['hasil'], ['sama', 'ditambah', 'diperbarui'], true) => back()->withErrors(['htaccess' => $pesan]),
+      $dariSini !== null && $htaccess->terbukti($dariSini) => back()->with('threatwatch', "$pesan Sudah diuji: IP yang diblokir ditolak Apache."),
+      default => back()->with('threatwatch', $pesan),
+    };
+  }
+
   public function laluLintas(Request $request)
   {
-    $saring = $request->validate([
-      'jenis' => ['nullable', Rule::in(array_keys(Kunjungan::JENIS))],
-      'cari' => 'nullable|string|max:100',
-      'tanggal' => ['nullable', 'regex:/^(semua|\d{4}-\d{2}-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)$/'],
-      'halaman' => 'nullable|integer|min:1',
-      'sejak' => 'nullable|integer',
-    ]);
+    $saring = $request->validate($this->saringan() + ['halaman' => 'nullable|integer|min:1', 'sejak' => 'nullable|integer']);
 
     $rentang = $this->rentang($saring['tanggal'] ?? null);
-    $kueri = $this->diTanggal(Kunjungan::query(), $rentang)
-      ->when($saring['jenis'] ?? null, fn (Builder $q, $jenis) => $q->where('jenis', $jenis))
-      ->when(trim($saring['cari'] ?? ''), fn (Builder $q, $cari) => $q->where(fn (Builder $q) => $q
-        ->where('ip', 'like', addcslashes($cari, '%_\\') . '%')
-        ->orWhereLike('alamat', '%' . addcslashes($cari, '%_\\') . '%')
-        ->orWhereLike('asal', '%' . addcslashes($cari, '%_\\') . '%')
-        ->orWhereLike('pengguna', '%' . addcslashes($cari, '%_\\') . '%')))
-      ->orderByDesc('id');
+    $kueri = $this->disaring($saring, $rentang);
     $halaman = fn (int $ke) => (clone $kueri)->paginate(self::PER_HALAMAN, ['*'], 'halaman', $ke)
       ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only('jenis', 'cari', 'tanggal')));
 
@@ -111,6 +117,17 @@ final class DasborController
       'hariIni' => $hariIni = CarbonImmutable::now(config('threatwatch.zona_waktu'))->startOfDay(),
       'awal' => $kunjungan->onFirstPage() && (! $rentang || $rentang[1]->gte($hariIni)),
     ]);
+  }
+
+  /** Catatan yang sedang disaring, sebagai berkas JSON. */
+  public function unduh(Request $request, Ekspor $ekspor): Response
+  {
+    $saring = $request->validate($this->saringan());
+    $rentang = $this->rentang($saring['tanggal'] ?? null);
+    $hari = $rentang ? array_unique([$rentang[0]->toDateString(), $rentang[1]->toDateString()]) : ['semua'];
+    $isi = $ekspor->json($this->disaring($saring, $rentang), ['tanggal' => implode(' s.d. ', $hari), 'jenis' => $saring['jenis'] ?? 'semua', 'cari' => $saring['cari'] ?? '']);
+
+    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="threatwatch-' . implode('-', array_filter([$saring['jenis'] ?? '', ...$hari])) . '.json"']);
   }
 
   public function blokir()
@@ -271,6 +288,29 @@ final class DasborController
     return [$hari[0], end($hari)];
   }
 
+  /** Isian saringan Lalu lintas, juga untuk berkas unduhannya. */
+  private function saringan(): array
+  {
+    return [
+      'jenis' => ['nullable', Rule::in(array_keys(Kunjungan::JENIS))],
+      'cari' => 'nullable|string|max:100',
+      'tanggal' => ['nullable', 'regex:/^(semua|\d{4}-\d{2}-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)$/'],
+    ];
+  }
+
+  /** @param array{CarbonImmutable, CarbonImmutable}|null $rentang */
+  private function disaring(array $saring, ?array $rentang): Builder
+  {
+    return $this->diTanggal(Kunjungan::query(), $rentang)
+      ->when($saring['jenis'] ?? null, fn (Builder $q, $jenis) => $q->where('jenis', $jenis))
+      ->when(trim($saring['cari'] ?? ''), fn (Builder $q, $cari) => $q->where(fn (Builder $q) => $q
+        ->where('ip', 'like', addcslashes($cari, '%_\\') . '%')
+        ->orWhereLike('alamat', '%' . addcslashes($cari, '%_\\') . '%')
+        ->orWhereLike('asal', '%' . addcslashes($cari, '%_\\') . '%')
+        ->orWhereLike('pengguna', '%' . addcslashes($cari, '%_\\') . '%')))
+      ->orderByDesc('id');
+  }
+
   /** @param array{CarbonImmutable, CarbonImmutable}|null $rentang */
   private function diTanggal(Builder $q, ?array $rentang): Builder
   {
@@ -354,22 +394,6 @@ final class DasborController
   private function baris(string $teks): Collection
   {
     return collect(preg_split('/[\s,;]+/', $teks))->map(trim(...))->filter()->unique()->values();
-  }
-
-  /** Blok .htaccess hanya berguna di Apache dan LiteSpeed; di server lain tidak perlu diingatkan. */
-  private function htaccessTerpasang(): bool
-  {
-    if (! preg_match('/apache|litespeed/i', (string) request()->server('SERVER_SOFTWARE'))) {
-      return true;
-    }
-
-    foreach ([public_path('.htaccess'), base_path('.htaccess')] as $berkas) {
-      if (is_file($berkas) && str_contains((string) @file_get_contents($berkas), 'BEGIN Threatwatch')) {
-        return true;
-      }
-    }
-
-    return false;
   }
 
   private function pengguna(): string

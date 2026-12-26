@@ -20,7 +20,7 @@ composer require icangg05/laravel-threatwatch
 php artisan threatwatch:install
 ```
 
-Perintah terakhir membuat tabel, `config/threatwatch.php`, blok di `public/.htaccess`, dan akun dasbor. Username, sandi, dan link loginnya ditampilkan di akhir:
+Perintah terakhir membuat tabel, `config/threatwatch.php`, blok di `.htaccess`, dan akun dasbor. Username, sandi, dan link loginnya ditampilkan di akhir:
 
 ```
   Username    : threatwatch
@@ -31,7 +31,7 @@ Perintah terakhir membuat tabel, `config/threatwatch.php`, blok di `public/.htac
 
 Buka link itu, lalu masuk. Sandi acaknya sudah aman; bila ingin sandi sendiri, ganti di **Pengaturan**. Pemeriksaannya sudah aktif di semua halaman sejak perintah tadi selesai.
 
-Perintah ini aman diulang: yang sudah ada tidak diubah, kecuali blok `.htaccess` dari versi lama yang diperbarui.
+Perintah ini aman diulang: yang sudah ada tidak diubah, kecuali blok `.htaccess` yang lama atau alamatnya keliru.
 
 ### Di server
 
@@ -40,7 +40,17 @@ Perintah ini aman diulang: yang sudah ada tidak diubah, kecuali blok `.htaccess`
 3. `php artisan threatwatch:install --force`. Catat sandi dan link login yang muncul; keduanya berbeda dengan yang di komputer Anda. Pastikan `APP_URL` di `.env` server sudah benar, karena dipakai untuk menulis linknya.
 4. `php artisan optimize`.
 
-Langkah 3 juga menambahkan blok ke `public/.htaccess` di server bila belum ada. Bila hosting memakai `.htaccess` di folder lain, tempel sendiri blok `# BEGIN Threatwatch … # END Threatwatch` di **baris paling atas** berkas itu. Jangan menimpa seluruh isinya.
+Langkah 3 juga memasang blok `.htaccess`. Folder website dicari sendiri, jadi tidak perlu disebutkan walaupun domainnya tidak menunjuk ke folder `public` proyek:
+
+| Susunan di server | Bloknya dipasang di |
+|---|---|
+| Domain ke folder `public` proyek | `public/.htaccess` |
+| Domain ke folder lain, mis. `public_html`, dan proyeknya di luar folder itu | `public_html/.htaccess`, dengan alamat lengkap ke folder `storage` proyek |
+| Seluruh proyek di dalam folder domain | `.htaccess` di folder domain dan di `public` |
+
+Caranya: perintah itu membuka situs Anda sendiri (`APP_URL`) dan menanyakan letaknya ke server web. Setelah memasang, perintah itu memblokir IP server ini sekejap untuk memastikan Apache memang menolaknya; hasilnya ditulis sebagai "Sudah diuji". Bila situsnya menjadi galat, `.htaccess` yang lama langsung dikembalikan. Isi lainnya tidak disentuh, dan setiap versi lama disimpan di `storage/framework/threatwatch/htaccess-lama-…`.
+
+Bila situsnya tidak bisa dibuka dari terminal, buka dasbor. **Ringkasan → Halaman cache** memperingatkan bila bloknya belum ada atau alamatnya keliru, dengan tombol untuk memasangnya.
 
 ### Periksa sebelum mengaktifkan
 
@@ -96,6 +106,12 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan (untuk blokir otomatis) perayap asli Google, Bing, Apple, Yandex, dan DuckDuckGo. Perayap palsu yang hanya mengaku Googlebot tetap diblokir.
+
+## Mengunduh catatan
+
+**Lalu lintas → Unduh JSON** mengunduh semua catatan yang cocok dengan saringan yang sedang dibuka (jenis, tanggal, dan pencarian), paling banyak 5.000 yang terbaru. Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
+
+Isinya data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Bagikan seperlunya.
 
 ## Notifikasi Telegram
 
@@ -162,11 +178,9 @@ composer update icangg05/laravel-threatwatch
 php artisan threatwatch:install --force
 ```
 
-Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess`, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah.
+Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess` di folder website, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah.
 
 Bila servernya memakai `php artisan optimize`, jalankan `php artisan optimize:clear` lalu `php artisan optimize` sesudahnya.
-
-Bila hosting memakai `.htaccess` di folder lain, ganti sendiri bloknya dengan isi `vendor/icangg05/laravel-threatwatch/stubs/htaccess.txt`.
 
 ## Yang perlu diketahui
 
