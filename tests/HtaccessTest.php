@@ -155,6 +155,50 @@ class HtaccessTest extends TestCase
     $this->assertSame([], File::files(storage_path('framework/threatwatch/blokir')), 'IP Cloudflare tidak pernah diblokir, juga untuk menguji');
   }
 
+  /** Server dengan beberapa jalur internet: setiap kali membuka situsnya, IP-nya bisa berbeda. */
+  public function test_ip_server_yang_berganti_ganti_tetap_bisa_diuji(): void
+  {
+    $this->terpisah();
+    $ips = ['198.51.100.1', '198.51.100.2', '198.51.100.3'];
+    $ke = 0;
+    $this->sebelum = function () use ($ips, &$ke) {
+      $this->ip = $ips[$ke++ % 3];
+    };
+    $this->pasang()->expectsOutputToContain('Sudah diuji: IP yang diblokir ditolak Apache')->run();
+
+    $this->abaikan = true;
+    $this->pasang()->expectsOutputToContain('Apache belum menolak IP yang diblokir')->run();
+
+    // Tidak pernah terpakai dua kali, atau situsnya berhenti menjawab: tidak menuduh Apache.
+    $this->abaikan = false;
+    $this->sebelum = function () use (&$ke) {
+      $this->ip = '198.51.100.' . (10 + $ke++);
+    };
+    $this->pasang()->expectsOutputToContain('belum bisa diuji dari sini')->doesntExpectOutputToContain('Apache belum menolak')->run();
+    $ke = 0;
+    $this->sebelum = function () use (&$ke) {
+      $this->mati = $ke++ > 0;
+    };
+    $this->pasang()->expectsOutputToContain('belum bisa diuji dari sini')->doesntExpectOutputToContain('Apache belum menolak')->run();
+
+    $this->assertSame([], File::files(storage_path('framework/threatwatch/blokir')), 'IP yang dipakai menguji dilepas lagi');
+  }
+
+  public function test_menguji_tidak_melepas_ip_yang_memang_diblokir(): void
+  {
+    $this->terpisah();
+    File::ensureDirectoryExists($folder = storage_path('framework/threatwatch/blokir'));
+    $ke = 0;
+    $this->sebelum = function () use (&$ke) {
+      $this->ip = $ke++ ? '198.51.100.2' : '198.51.100.1';
+    };
+    File::put("$folder/198.51.100.2", 'milik pengelola');
+
+    $this->pasang()->expectsOutputToContain('Sudah diuji')->run();
+    $this->assertSame(['198.51.100.2'], array_map(fn ($f) => $f->getFilename(), File::files($folder)));
+    $this->assertSame('milik pengelola', File::get("$folder/198.51.100.2"));
+  }
+
   public function test_alamat_yang_memuat_spasi_tidak_ditulis(): void
   {
     [, $web] = $this->terpisah('simpanan saya');
@@ -226,6 +270,9 @@ class HtaccessTest extends TestCase
   /** Sekian jawaban pertama masih dari kode lama, yang belum mengenal pertanyaannya. */
   private int $basi = 0;
 
+  /** Dijalankan setiap kali situsnya dibuka. */
+  private ?\Closure $sebelum = null;
+
   protected function setUp(): void
   {
     parent::setUp();
@@ -265,6 +312,7 @@ class HtaccessTest extends TestCase
   {
     File::put($skrip ??= "$akar/index.php", '');
     Http::fake(function (Permintaan $kirim) use ($akar, $skrip) {
+      $this->sebelum && ($this->sebelum)();
       if ($this->mati) {
         throw new ConnectionException('ditolak');
       }

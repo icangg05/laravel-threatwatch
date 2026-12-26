@@ -83,9 +83,11 @@ final class Pasang extends Command
       return;
     }
 
+    $terbukti = $htaccess->terbukti($letak);
     match (true) {
-      $htaccess->terbukti($letak) => $this->components->info('Sudah diuji: IP yang diblokir ditolak Apache, termasuk di halaman cache.'),
+      $terbukti === true => $this->components->info('Sudah diuji: IP yang diblokir ditolak Apache, termasuk di halaman cache.'),
       AlamatIp::cloudflare($letak['ip']) => $this->components->warn(Htaccess::PESAN['cloudflare']),
+      $terbukti === null => $this->components->warn('Bloknya terpasang, tetapi belum bisa diuji dari sini: situsnya tidak menjawab, atau IP server ini berganti-ganti setiap kali membukanya. Untuk memastikan, blokir IP ponsel Anda dari dasbor, lalu buka situsnya dari ponsel itu.'),
       default => $this->components->warn('Bloknya terpasang, tetapi Apache belum menolak IP yang diblokir. Halaman yang lewat Laravel tetap tertutup, halaman cache belum. Periksa apakah Apache boleh membaca ' . Threatwatch::folder('blokir') . '.'),
     };
   }

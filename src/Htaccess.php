@@ -35,6 +35,9 @@ final class Htaccess
   /** Rahasia sekali pakai untuk bertanya, paling lama berlaku segini detik. */
   private const UMUR = 120;
 
+  /** terbukti() membuka situsnya paling banyak sekian kali. */
+  private const UJI = 10;
+
   private ?string $kunci = null;
 
   /** @var array<int, mixed>|null pilihan cURL yang terakhir berhasil membuka situsnya */
@@ -189,27 +192,48 @@ final class Htaccess
    * Apakah Apache benar-benar menolak IP yang diblokir? IP server ini sendiri diblokir sekejap, lalu situsnya dibuka: 403
    * berarti ditolak Apache, sedangkan jawaban dari jawab() berarti permintaannya lolos sampai ke Laravel.
    *
+   * Server yang punya beberapa jalur internet bisa memakai IP lain setiap kali membuka situsnya. Lolos dengan IP lain bukan
+   * bukti apa-apa, jadi IP itu ikut diblokir dan dicoba lagi, sampai ada IP yang terpakai dua kali.
+   *
    * @param  array  $letak  jawaban tanya()
+   * @return bool|null null = tidak bisa dipastikan dari sini
    */
-  public function terbukti(array $letak): bool
+  public function terbukti(array $letak): ?bool
   {
-    $ip = AlamatIp::baku($letak['ip']);
-    if ($this->jalan === null || $ip === null || AlamatIp::cloudflare($ip)) {
-      return false;
-    }
-
-    $blokir = Threatwatch::folder("blokir/$ip");
-    if (is_file($blokir)) {
-      return $this->status() === 403; // memang sedang diblokir
+    if ($this->jalan === null) {
+      return null;
     }
 
     Threatwatch::siapkan('blokir');
+    [$diuji, $dibuat, $diam] = [[], [], 0];
     try {
-      File::put($blokir, json_encode(['ip' => $ip, 'sampai' => time() + 60, 'alasan' => 'Uji pemasangan']), true);
+      for ($kali = 0; $kali < self::UJI && $diam < 2; $kali++) {
+        $ip = AlamatIp::baku($letak['ip']);
+        if ($ip === null || AlamatIp::cloudflare($ip)) {
+          return false;
+        }
+        $diuji[] = $ip;
+        if (! is_file($blokir = Threatwatch::folder("blokir/$ip"))) { // sudah ada = memang sedang diblokir, jangan dihapus
+          $dibuat[] = $blokir;
+          File::put($blokir, json_encode(['ip' => $ip, 'sampai' => time() + 60, 'alasan' => 'Uji pemasangan']), true);
+        }
 
-      return $this->status() === 403;
+        $jawab = $this->coba();
+        if ($jawab?->status() === 403) {
+          return true;
+        }
+        if (! $lolos = $this->sah($jawab)) {
+          $diam++;
+        } elseif (in_array(AlamatIp::baku($lolos['ip']), $diuji, true)) {
+          return false;
+        } else {
+          $letak = $lolos;
+        }
+      }
+
+      return null;
     } finally {
-      File::delete($blokir);
+      File::delete($dibuat);
     }
   }
 
@@ -248,7 +272,7 @@ final class Htaccess
   private function sehat(): bool
   {
     foreach ([1, 2] as $kali) {
-      if (($status = $this->status()) !== null && $status < 500) {
+      if (($status = $this->coba()?->status()) !== null && $status < 500) {
         return true;
       }
     }
@@ -256,12 +280,12 @@ final class Htaccess
     return false;
   }
 
-  /** Status halaman setelah tanya() berhasil, dengan rahasia baru. */
-  private function status(): ?int
+  /** Buka lagi situsnya setelah tanya() berhasil, dengan rahasia baru. */
+  private function coba(): ?Jawaban
   {
     File::put(Threatwatch::folder('letak'), $this->kunci = Str::random(40));
     try {
-      return $this->buka((array) $this->jalan)?->status();
+      return $this->buka((array) $this->jalan);
     } finally {
       File::delete(Threatwatch::folder('letak'));
     }
