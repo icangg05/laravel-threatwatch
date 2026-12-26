@@ -1,16 +1,19 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Threatwatch\Http\Controllers\AsetController;
 use Threatwatch\Http\Controllers\DasborController;
 use Threatwatch\Http\Controllers\MasukController;
 use Threatwatch\Http\Middleware\IzinDasbor;
+use Threatwatch\TautanMasuk;
 
-Route::get('/masuk', [MasukController::class, 'form'])->name('masuk');
-Route::post('/masuk', [MasukController::class, 'masuk'])->name('masuk.kirim');
+// Tanpa grup web: font tidak perlu session, dan jawabannya disimpan peramban setahun.
+Route::get('/font/{nama}', AsetController::class)->withoutMiddleware('web')->name('font');
 
 Route::middleware(IzinDasbor::class)->group(function () {
   Route::post('/keluar', [MasukController::class, 'keluar'])->name('keluar');
   Route::post('/sandi', [MasukController::class, 'gantiSandi'])->name('sandi');
+  Route::post('/link', [MasukController::class, 'gantiLink'])->name('link');
 
   Route::controller(DasborController::class)->group(function () {
     Route::get('/', 'ringkasan')->name('ringkasan');
@@ -23,4 +26,10 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::post('/pengaturan', 'simpanPengaturan')->name('pengaturan.simpan');
     Route::get('/pemilik-ip', 'pemilikIp')->name('pemilik-ip');
   });
+});
+
+// Halaman login. Alamatnya memuat token rahasia; token yang salah mendapat 404.
+Route::controller(MasukController::class)->where(['token' => '[A-Za-z0-9]{' . TautanMasuk::PANJANG . '}'])->group(function () {
+  Route::get('/{token}', 'form')->name('masuk');
+  Route::post('/{token}', 'masuk')->name('masuk.kirim');
 });

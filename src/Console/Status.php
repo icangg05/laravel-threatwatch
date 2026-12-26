@@ -25,7 +25,7 @@ final class Status extends Command
     $aktif = Blokir::aktif()->orderByDesc('id')->get();
     $this->components->twoColumnDetail('IP diblokir', (string) $aktif->count());
     foreach ($aktif->take(20) as $b) {
-      $this->components->twoColumnDetail("  {$b->nama()}", $b->alasan . ' · ' . ($b->sampai ? 'sampai ' . $b->sampai->setTimezone(config('threatwatch.zona_waktu'))->format('d/m H.i') : 'permanen'));
+      $this->components->twoColumnDetail("  {$b->nama()}", $b->alasan . ' · ' . ($b->sampai ? 'sampai ' . $b->sampai->setTimezone(config('threatwatch.zona_waktu'))->format('d/m H.i T') : 'permanen'));
     }
 
     return self::SUCCESS;

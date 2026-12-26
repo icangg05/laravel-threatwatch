@@ -5,6 +5,7 @@ namespace Threatwatch\Console;
 use Illuminate\Console\Command;
 use Threatwatch\Akun;
 use Threatwatch\Models\Admin;
+use Threatwatch\TautanMasuk;
 
 final class Sandi extends Command
 {
@@ -30,7 +31,8 @@ final class Sandi extends Command
     $perintah->newLine();
     $perintah->line("  Username    : <options=bold>$username</>");
     $perintah->line("  Kata sandi  : <options=bold>$sandi</>");
-    $perintah->line('  <comment>Simpan sekarang. Sandi ini tidak bisa ditampilkan lagi.</comment>');
+    $perintah->line('  Link login  : <options=bold>' . TautanMasuk::alamat() . '</>');
+    $perintah->line('  <comment>Simpan ketiganya sekarang. Kata sandinya tidak bisa ditampilkan lagi.</comment>');
     $perintah->newLine();
   }
 }

@@ -3,9 +3,13 @@
 namespace Threatwatch;
 
 use Illuminate\Http\Request;
+use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 
-/** Memutuskan apakah pengirim sebuah permintaan sudah pantas diblokir. Dijalankan setelah respons terkirim. */
+/**
+ * Memutuskan apakah pengirim sebuah permintaan sudah pantas diblokir. Login gagal dinilai sebelum jawabannya dikirim, jadi
+ * yang diblokir langsung melihat halaman penolakan; serangan dan 404 dinilai sesudahnya, supaya pengunjung tidak menunggu.
+ */
 final class Penilai
 {
   public function __construct(
@@ -18,29 +22,37 @@ final class Penilai
   public function nilai(Request $request, Catatan $catatan, bool $sudahLogin): void
   {
     match ($catatan->jenis) {
-      'login_gagal' => $this->loginGagal($catatan),
       'serangan' => $this->serangan($request, $catatan),
       'tidak_ada' => $sudahLogin ? null : $this->tidakAda($request, $catatan),
       default => null,
     };
   }
 
-  /** Berlaku di kedua mode: yang dihitung kejadian pasti, bukan dugaan pola. */
-  private function loginGagal(Catatan $c): void
+  /**
+   * Login yang baru saja gagal dan belum dicatat. Berlaku di kedua mode: yang dihitung kejadian pasti, bukan dugaan pola.
+   *
+   * @return bool IP-nya sekarang diblokir
+   */
+  public function loginGagal(Catatan $c): bool
   {
-    $nama = mb_strtolower(trim((string) $c->pengguna));
-    $terlarang = array_map(fn ($n) => mb_strtolower(trim((string) $n)), (array) $this->aturan->ambil('nama_terlarang'));
+    if (! $c->akunAda && $this->terlarang((string) $c->pengguna)) {
+      $nama = mb_strtolower(trim((string) $c->pengguna));
 
-    if ($nama !== '' && ! $c->akunAda && in_array($nama, $terlarang, true)) {
-      $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir'), "Coba login nama terlarang: $nama", 'login');
-
-      return;
+      return $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir'), "Coba login nama terlarang: $nama", 'login') === null;
     }
 
     $batas = (int) $this->aturan->ambil('gagal_login');
-    if ($batas > 0 && ($kali = $this->sejam($c, 'login_gagal')) >= $batas) {
-      $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir_login'), "Salah sandi $kali kali dalam 1 jam", 'login');
-    }
+    $kali = $this->sejam($c, 'login_gagal') + 1;
+
+    return $batas > 0 && $kali >= $batas
+      && $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir_login'), "Salah sandi $kali kali dalam 1 jam", 'login') === null;
+  }
+
+  public function terlarang(string $nama): bool
+  {
+    $baku = fn ($n) => mb_strtolower(trim((string) $n));
+
+    return $baku($nama) !== '' && in_array($baku($nama), array_map($baku, (array) $this->aturan->ambil('nama_terlarang')), true);
   }
 
   private function serangan(Request $request, Catatan $c): void
@@ -71,8 +83,12 @@ final class Penilai
       : $this->daftar->usulkan($c->ip, $alasan);
   }
 
+  /** Kejadian dalam 1 jam terakhir; yang terjadi sebelum blokirnya dilepas (atau usulannya diabaikan) tidak dihitung lagi. */
   private function sejam(Catatan $c, string $jenis): int
   {
-    return Kunjungan::where('jaring', $c->jaring)->where('jenis', $jenis)->where('waktu', '>=', now()->subHour())->count();
+    $dilepas = Blokir::where('jaring', $c->jaring)->max('dilepas_pada');
+
+    return Kunjungan::where('jaring', $c->jaring)->where('jenis', $jenis)->where('waktu', '>=', now()->subHour())
+      ->when($dilepas, fn ($q) => $q->where('waktu', '>', $dilepas))->count();
   }
 }

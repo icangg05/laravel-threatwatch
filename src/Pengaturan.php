@@ -49,7 +49,7 @@ final class Pengaturan
     }
 
     try {
-      $nilai = DB::table('threatwatch_pengaturan')->pluck('nilai', 'kunci')->map(fn ($n) => json_decode($n, true))->all();
+      $nilai = DB::table('threatwatch_pengaturan')->whereIn('kunci', array_keys((array) config('threatwatch.aturan')))->pluck('nilai', 'kunci')->map(fn ($n) => json_decode($n, true))->all();
       Threatwatch::siapkan();
       File::replace($this->berkas(), json_encode((object) $nilai));
 

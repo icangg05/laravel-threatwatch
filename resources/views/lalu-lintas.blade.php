@@ -1,41 +1,79 @@
 @extends('threatwatch::rangka')
 @section('judul', 'Lalu lintas')
+@php
+  use Threatwatch\Models\Kunjungan;
+  use Threatwatch\Tampilan;
+
+  $alamat = fn (array $ganti = []) => route('threatwatch.lalu-lintas', array_filter($ganti + ['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal]));
+  $hariKe = fn ($hari) => $hari->locale('id')->translatedFormat('j M Y');
+  $namaTanggal = match (true) {
+    ! $rentang => 'Semua tanggal',
+    ! $rentang[0]->eq($rentang[1]) => $hariKe($rentang[0]) . ' – ' . $hariKe($rentang[1]),
+    $rentang[0]->eq($hariIni) => 'Hari ini',
+    $rentang[0]->eq($hariIni->subDay()) => 'Kemarin',
+    default => $hariKe($rentang[0]),
+  };
+@endphp
+
+@section('aksi')
+  @if ($awal)
+    <span class="denyut kecil" data-kabar role="status">Langsung</span><button data-jeda>Jeda</button>
+  @elseif (! $kunjungan->onFirstPage())
+    <a class="tombol" href="{{ $alamat() }}">Ke yang terbaru</a>
+  @endif
+@endsection
 
 @section('isi')
-  <div class="kepala">
-    <h1>Lalu lintas</h1>
-    @if ($awal)
-      <div class="aksi" style="align-items:center"><span class="redup kecil" data-kabar role="status">Menyegar sendiri</span><button class="kecil-tombol" data-jeda>Jeda</button></div>
-    @else
-      <a class="tombol kecil-tombol" href="{{ route('threatwatch.lalu-lintas', array_filter(['jenis' => $jenis, 'cari' => $cari])) }}">Ke yang terbaru</a>
-    @endif
-  </div>
+  <nav class="saring" aria-label="Saring kejadian">
+    @foreach (['' => 'Semua'] + Kunjungan::JENIS as $kunci => $nama)
+      <a class="{{ $kunci ?: 'semua' }}" href="{{ $alamat(['jenis' => $kunci]) }}" @if ((string) $jenis === (string) $kunci) aria-current="true" @endif>@include('threatwatch::ikon', ['nama' => $kunci ? Kunjungan::IKON[$kunci] : 'daftar']){{ $nama }}</a>
+    @endforeach
+  </nav>
 
-  <div class="kepala">
-    <nav class="saring" aria-label="Saring">
-      @foreach (['' => 'Semua'] + \Threatwatch\Models\Kunjungan::JENIS as $kunci => $nama)
-        <a href="{{ route('threatwatch.lalu-lintas', array_filter(['jenis' => $kunci, 'cari' => $cari])) }}" @if ((string) $jenis === (string) $kunci) aria-current="true" @endif>{{ $nama }}</a>
-      @endforeach
-    </nav>
+  <div class="alat">
     <form class="cari" role="search">
       @if ($jenis)<input type="hidden" name="jenis" value="{{ $jenis }}">@endif
-      <input type="search" name="cari" value="{{ $cari }}" placeholder="IP, alamat, atau pengguna" aria-label="Cari">
+      @if ($tanggal)<input type="hidden" name="tanggal" value="{{ $tanggal }}">@endif
+      <span class="berikon">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" name="cari" value="{{ $cari }}" placeholder="IP, alamat, atau pengguna" aria-label="Cari"></span>
       <button>Cari</button>
     </form>
+    <button type="button" data-tanggal data-dari="{{ $rentang ? $rentang[0]->toDateString() : '' }}" data-sampai="{{ $rentang ? $rentang[1]->toDateString() : '' }}" data-hari-ini="{{ $hariIni->toDateString() }}" data-terlama="{{ $hariIni->subDays((int) config('threatwatch.simpan_hari'))->toDateString() }}" aria-haspopup="dialog" aria-expanded="false" aria-label="Tanggal: {{ $namaTanggal }}">@include('threatwatch::ikon', ['nama' => 'kalender']){{ $namaTanggal }}</button>
+    <div class="alat-kanan">
+      <button type="button" data-status="">@include('threatwatch::ikon', ['nama' => 'info'])Arti status</button>
+      <button type="button" data-semua-rincian aria-pressed="false">@include('threatwatch::ikon', ['nama' => 'buka-semua'])<span>Buka semua</span></button>
+    </div>
   </div>
 
   <section class="kartu">
-    <table class="tumpuk">
-      <thead><tr><th>Waktu</th><th>IP</th><th>Kejadian</th><th>Alamat</th><th>Peramban</th><th></th></tr></thead>
-      <tbody @if ($awal) data-langsung data-terakhir="{{ $kunjungan->first()?->id ?? 0 }}" @endif>
+    <table class="ramping kunjungan">
+      <colgroup><col class="l-waktu"><col class="l-jenis"><col class="l-ip"><col><col class="l-status"><col class="l-agen"><col class="l-aksi"></colgroup>
+      <thead><tr><th>Waktu</th><th>Kejadian</th><th>IP</th><th>Halaman</th><th>Status</th><th>Peramban</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
+      <tbody @if ($awal) data-langsung data-terakhir="{{ $kunjungan->first()?->id ?? 0 }}" data-batas="{{ $kunjungan->perPage() }}" @endif>
         @include('threatwatch::baris-kunjungan')
       </tbody>
     </table>
-    @if ($kunjungan->isEmpty())<p class="kosong" data-kosong>Tidak ada yang cocok.</p>@endif
+    @if ($kunjungan->isEmpty())
+      <p class="kosong" data-kosong>@include('threatwatch::ikon', ['nama' => 'lalu-lintas'])<b>Tidak ada catatan</b>
+        @if ($rentang)<span>Tidak ada yang cocok untuk {{ mb_strtolower($namaTanggal) }}. <a href="{{ $alamat(['tanggal' => 'semua']) }}">Lihat semua tanggal</a></span>@else Ganti saringan atau kata pencariannya.@endif</p>
+    @endif
+    @include('threatwatch::nomor-halaman', ['daftar' => $kunjungan])
   </section>
 
-  @if ($masihAda)
-    <p><a class="tombol" href="{{ route('threatwatch.lalu-lintas', array_filter(['jenis' => $jenis, 'cari' => $cari, 'sebelum' => $kunjungan->last()->id])) }}">Lebih lama</a></p>
-  @endif
-  <p class="redup kecil">Halaman yang dikirim langsung oleh server web atau Cloudflare dari cache tidak lewat Laravel, jadi tidak tercatat di sini.</p>
+  <p class="redup kecil">Kunjungan biasa tidak dicatat.</p>
+@endsection
+
+@section('dialog')
+  <dialog class="lebar" id="dialog-status" aria-labelledby="tw-judul-status">
+    <div class="dialog-kepala"><div><h2 id="tw-judul-status">Arti status code</h2><p class="redup kecil">Jawaban server untuk setiap permintaan</p></div><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
+    <div class="status-cari"><span class="berikon">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" placeholder="Cari kode atau arti, mis. 404" aria-label="Cari status code" data-cari-status></span></div>
+    <div class="status-daftar" tabindex="0" role="region" aria-label="Daftar status code">
+      @foreach (collect(Tampilan::status())->groupBy(fn ($s, $kode) => intdiv($kode, 100), true) as $kelompok => $daftar)
+        <section>
+          <h3>{{ $kelompok }}xx <span>{{ [1 => 'Informasi', 2 => 'Berhasil', 3 => 'Dialihkan', 4 => 'Ditolak, masalah di permintaannya', 5 => 'Galat, masalah di server'][$kelompok] }}</span></h3>
+          <dl>@foreach ($daftar as $kode => [$nama, $arti])<div data-kode="{{ $kode }}"><dt class="k{{ $kelompok }}">{{ $kode }}</dt><dd><b>{{ $nama }}</b>{{ $arti }}</dd></div>@endforeach</dl>
+        </section>
+      @endforeach
+      <p class="kosong" data-status-kosong hidden>@include('threatwatch::ikon', ['nama' => 'cari'])<b>Tidak ditemukan</b>Coba angka atau kata lain.</p>
+    </div>
+  </dialog>
 @endsection

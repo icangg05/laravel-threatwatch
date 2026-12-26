@@ -5,54 +5,81 @@
   $pilihLama = array_filter($lama, fn ($d) => $d > 0, ARRAY_FILTER_USE_KEY);
 @endphp
 
+@section('aksi')
+  <span class="redup kecil"><i class="bintang">*</i> wajib diisi</span><button class="utama" form="tw-aturan">Simpan</button>
+@endsection
+
 @section('isi')
-  <h1>Pengaturan</h1>
-  <form method="post" action="{{ route('threatwatch.pengaturan.simpan') }}" style="display:grid;gap:20px">
-    @csrf
-    <section class="kartu">
-      <h2>Mode</h2>
-      <div class="mode">
-        <label><input type="radio" name="mode" value="pantau" @checked($isi('mode') === 'pantau')><b>Pantau</b><span>Serangan dicatat dan diusulkan untuk diblokir. Pakai seminggu pertama, untuk melihat apakah ada pengunjung biasa yang salah terdeteksi.</span></label>
-        <label><input type="radio" name="mode" value="lindungi" @checked($isi('mode') === 'lindungi')><b>Lindungi</b><span>Permintaan yang menyerang langsung ditolak, dan IP yang mengulanginya diblokir.</span></label>
-      </div>
-    </section>
+  <div class="tata-atur">
+    <form id="tw-aturan" method="post" action="{{ route('threatwatch.pengaturan.simpan') }}">
+      @csrf
+      <fieldset class="kartu">
+        <legend class="kartu-kepala"><span class="nama">Mode</span></legend>
+        <div class="kartu-isi mode">
+          <label><input type="radio" name="mode" value="pantau" required @checked($isi('mode') === 'pantau')><b>Pantau</b><span>Serangan dicatat dan diusulkan untuk diblokir. Pakai seminggu pertama, untuk melihat apakah ada pengunjung biasa yang salah terdeteksi.</span></label>
+          <label><input type="radio" name="mode" value="lindungi" required @checked($isi('mode') === 'lindungi')><b>Lindungi</b><span>Permintaan yang menyerang langsung ditolak, dan IP yang mengulanginya diblokir.</span></label>
+        </div>
+      </fieldset>
 
-    <section class="kartu">
-      <h2>Login</h2>
-      <div class="isian-dua">
-        <label class="isian">Salah sandi dalam 1 jam <input type="number" name="gagal_login" min="3" max="100" required value="{{ $isi('gagal_login') }}"><small>Setelah sekian kali, IP-nya diblokir di seluruh situs.</small></label>
-        <label class="isian">Lama blokir <select name="lama_blokir_login">@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_login') === $d)>{{ $n }}</option>@endforeach</select></label>
-        <label class="isian" style="grid-column:1/-1">Nama terlarang <textarea name="nama_terlarang" spellcheck="false">{{ $isi('nama_terlarang') }}</textarea><small>Satu nama per baris. Mencoba login dengan nama ini langsung diblokir, kecuali memang ada akun yang memakainya.</small></label>
-      </div>
-    </section>
+      <section class="kartu">
+        <div class="kartu-kepala"><h2>Login</h2><span class="redup kecil">Berlaku di kedua mode</span></div>
+        <div class="kartu-isi isian-dua">
+          <label class="isian"><span class="nama">Salah sandi dalam 1 jam</span><input type="number" name="gagal_login" min="3" max="100" required value="{{ $isi('gagal_login') }}"><small>Setelah sekian kali, IP-nya diblokir di seluruh situs.</small></label>
+          <div class="isian"><label class="nama" for="tw-lama-login">Lama blokir</label><select id="tw-lama-login" name="lama_blokir_login" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_login') === $d)>{{ $n }}</option>@endforeach</select></div>
+          <label class="isian lebar"><span class="nama">Nama terlarang</span><textarea class="mono" name="nama_terlarang" rows="4" spellcheck="false">{{ $isi('nama_terlarang') }}</textarea><small>Satu nama per baris. Mencoba login dengan nama ini langsung diblokir, kecuali memang ada akun yang memakainya.</small></label>
+        </div>
+      </section>
 
-    <section class="kartu">
-      <h2>Serangan</h2>
-      <div class="isian-dua">
-        <label class="isian">Serangan dalam 1 jam <input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>Setelah sekian kali, IP-nya diblokir.</small></label>
-        <label class="isian">Lama blokir <select name="lama_blokir">@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir') === $d)>{{ $n }}</option>@endforeach</select><small>Berlaku juga untuk nama terlarang dan banyak 404.</small></label>
-        <label class="isian">Halaman 404 dalam 1 menit <input type="number" name="banyak_404" min="10" max="1000" required value="{{ $isi('banyak_404') }}"><small>Tanda pemindai yang menebak-nebak alamat.</small></label>
-        <label class="isian">Permintaan per menit <input type="number" name="permintaan_per_menit" min="60" max="10000" required value="{{ $isi('permintaan_per_menit') }}"><small>Lebih dari ini ditahan sampai menit berikutnya, tidak diblokir.</small></label>
-      </div>
-    </section>
+      <section class="kartu">
+        <div class="kartu-kepala"><h2>Serangan</h2></div>
+        <div class="kartu-isi isian-dua">
+          <label class="isian"><span class="nama">Serangan dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>Contoh 3: serangan ketiga dari IP yang sama membuat IP itu diblokir.</small></label>
+          <div class="isian"><label class="nama" for="tw-lama">Lama blokir</label><select id="tw-lama" name="lama_blokir" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir') === $d)>{{ $n }}</option>@endforeach</select><small>Berlaku juga untuk nama terlarang dan banyak 404.</small></div>
+          <label class="isian"><span class="nama">Halaman 404 dalam 1 menit</span><input type="number" name="banyak_404" min="10" max="1000" required value="{{ $isi('banyak_404') }}"><small>Tanda pemindai yang menebak-nebak alamat.</small></label>
+          <label class="isian"><span class="nama">Permintaan per menit</span><input type="number" name="permintaan_per_menit" min="60" max="10000" required value="{{ $isi('permintaan_per_menit') }}"><small>Lebih dari ini ditahan sampai menit berikutnya, tidak diblokir.</small></label>
+        </div>
+      </section>
+    </form>
 
-    <section class="kartu">
-      <h2>Daftar putih</h2>
-      <label class="isian"><span class="sembunyi">Daftar putih</span><textarea name="daftar_putih" spellcheck="false" placeholder="203.0.113.7&#10;198.51.100.0/24">{{ $isi('daftar_putih') }}</textarea><small>Satu IP atau rentang per baris. Tidak diperiksa dan tidak pernah diblokir. Isi hanya IP tetap milik kantor, bukan IP internet rumah yang berganti-ganti.</small></label>
-    </section>
+    <div>
+      <section class="kartu">
+        <div class="kartu-kepala"><h2><label for="tw-putih">Daftar putih</label></h2></div>
+        <div class="kartu-isi isian"><textarea id="tw-putih" class="mono" name="daftar_putih" form="tw-aturan" rows="4" spellcheck="false" placeholder="203.0.113.7&#10;198.51.100.0/24">{{ $isi('daftar_putih') }}</textarea><small>Satu IP atau rentang per baris. Tidak diperiksa dan tidak pernah diblokir. Isi hanya IP tetap milik kantor, bukan IP internet rumah yang berganti-ganti.</small></div>
+      </section>
 
-    <div><button class="utama">Simpan</button></div>
-  </form>
+      <section class="kartu" id="link">
+        <div class="kartu-kepala"><h2><label for="tw-link">Link login</label></h2></div>
+        <div class="kartu-isi formulir">
+          <div class="isian">
+            <span class="sandi"><input id="tw-link" value="{{ \Threatwatch\TautanMasuk::alamat() }}" readonly spellcheck="false"><button type="button" class="polos" data-salin="tw-link" aria-label="Salin link login" title="Salin">@include('threatwatch::ikon', ['nama' => 'salin'])@include('threatwatch::ikon', ['nama' => 'centang'])</button></span>
+            <small>Halaman login hanya terbuka lewat link ini. Alamat lain menjawab 404. Simpan di bookmark, dan jangan dibagikan.</small>
+          </div>
+          <div class="aksi"><button type="button" data-dialog="dialog-link">Buat link baru</button></div>
+        </div>
+      </section>
 
-  <form class="kartu" id="sandi" method="post" action="{{ route('threatwatch.sandi') }}">
-    @csrf
-    <h2>Sandi dasbor</h2>
-    <div class="isian-dua">
-      <input type="hidden" name="username" value="{{ \Threatwatch\Akun::aktif()->username }}" autocomplete="username">
-      <label class="isian" style="grid-column:1/-1">Sandi sekarang <input type="password" name="sandi_sekarang" autocomplete="current-password" required></label>
-      <label class="isian">Sandi baru <input type="password" name="sandi_baru" autocomplete="new-password" minlength="12" maxlength="72" required><small>Minimal 12 karakter.</small></label>
-      <label class="isian">Ulangi sandi baru <input type="password" name="sandi_baru_confirmation" autocomplete="new-password" minlength="12" maxlength="72" required></label>
-      <div><button>Ganti sandi</button></div>
+      <form class="kartu" id="sandi" method="post" action="{{ route('threatwatch.sandi') }}">
+        @csrf
+        <div class="kartu-kepala"><h2>Sandi dasbor</h2></div>
+        <div class="kartu-isi formulir">
+          <input type="hidden" name="username" value="{{ \Threatwatch\Akun::aktif()->username }}" autocomplete="username">
+          @include('threatwatch::sandi', ['nama' => 'sandi_sekarang', 'label' => 'Sandi sekarang', 'otomatis' => 'current-password'])
+          @include('threatwatch::sandi', ['nama' => 'sandi_baru', 'label' => 'Sandi baru', 'otomatis' => 'new-password', 'baru' => true, 'catatan' => 'Minimal 12 karakter.'])
+          @include('threatwatch::sandi', ['nama' => 'sandi_baru_confirmation', 'label' => 'Ulangi sandi baru', 'otomatis' => 'new-password', 'baru' => true])
+          <div class="aksi"><button>Ganti sandi</button></div>
+        </div>
+      </form>
     </div>
-  </form>
+  </div>
+@endsection
+
+@section('dialog')
+  <dialog id="dialog-link" aria-labelledby="tw-judul-link">
+    <div class="dialog-kepala"><h2 id="tw-judul-link">Buat link login baru?</h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
+    <form class="formulir" method="post" action="{{ route('threatwatch.link') }}">
+      @csrf
+      <p class="redup">Link yang sekarang langsung tidak bisa dibuka lagi. Anda tetap masuk, dan link barunya tampil di halaman ini.</p>
+      <div class="aksi"><button type="button" data-tutup>Batal</button><button class="utama">Buat link baru</button></div>
+    </form>
+  </dialog>
 @endsection

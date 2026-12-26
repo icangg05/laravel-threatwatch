@@ -23,12 +23,20 @@ class Kunjungan extends Model
 
   protected $casts = ['waktu' => 'datetime', 'status' => 'integer'];
 
-  /** Penjelasan di bawah alamat; cuplikan yang sudah terbaca di alamatnya tidak diulang. */
-  public function keterangan(): string
-  {
-    $rincian = $this->rincian !== null && ! str_contains(strtolower($this->alamat), strtolower($this->rincian)) ? $this->rincian : null;
+  /** Nama ikon untuk jenis kejadian (resources/views/ikon.blade.php). */
+  public const IKON = [
+    'serangan' => 'peringatan',
+    'login_gagal' => 'kunci',
+    'login_berhasil' => 'masuk',
+    'tidak_ada' => 'tanya',
+    'diblokir' => 'blokir',
+    'dibatasi' => 'cepat',
+  ];
 
-    return implode(' · ', array_filter([$this->aturan, $this->pengguna, $rincian]));
+  /** Cuplikan serangannya, kecuali sudah terbaca di alamatnya. */
+  public function cuplikan(): ?string
+  {
+    return $this->rincian !== null && ! str_contains(strtolower($this->alamat), strtolower($this->rincian)) ? $this->rincian : null;
   }
 
   /** "Chrome 143 · Windows" dari User-Agent; bot dan alat ditampilkan apa adanya. */

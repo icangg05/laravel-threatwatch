@@ -3,79 +3,114 @@
 @php
   use Threatwatch\Tampilan;
   $sumber = fn ($b) => ['otomatis' => 'Otomatis', 'login' => 'Otomatis, login', 'manual' => 'Oleh ' . ($b->oleh ?? 'admin')][$b->sumber] ?? $b->sumber;
+  $angka = [
+    ['blokir', 'merah', $aktif->count(), 'Sedang diblokir', 'Tidak bisa membuka situs'],
+    ['kunci', 'abu', $aktif->whereNull('sampai')->count(), 'Permanen', 'Tanpa batas waktu'],
+    ['perisai', 'hijau', $aktif->where('sumber', '!=', 'manual')->count(), 'Diblokir otomatis', 'Serangan atau gagal login'],
+    ['usulan', 'kuning', $usulan->count(), 'Usulan menunggu', 'Belum diblokir, menunggu Anda'],
+  ];
+  $saring = [
+    '' => ['daftar', 'Semua', $aktif->count()],
+    'otomatis' => ['peringatan', 'Serangan', $aktif->where('sumber', 'otomatis')->count()],
+    'login' => ['kunci', 'Login', $aktif->where('sumber', 'login')->count()],
+    'manual' => ['orang', 'Manual', $aktif->where('sumber', 'manual')->count()],
+    'permanen' => ['blokir', 'Permanen', $aktif->whereNull('sampai')->count()],
+  ];
 @endphp
 
 @section('isi')
-  <div class="kepala">
-    <h1>Blokir</h1>
-    <button class="utama" data-blokir="">Blokir IP</button>
+  <div class="strip">
+    @foreach ($angka as [$ikon, $warna, $jumlah, $nama, $arti])
+      <div><span class="lambang {{ $warna }}">@include('threatwatch::ikon', ['nama' => $ikon])</span><b>{{ number_format($jumlah, 0, ',', '.') }}</b><span>{{ $nama }}</span><small class="redup">{{ $arti }}</small></div>
+    @endforeach
   </div>
 
-  @if ($usulan->isNotEmpty())
-    <section class="kartu">
-      <h2>Usulan</h2>
-      <div>
-        <p class="redup kecil" style="margin-bottom:12px">Mode pantau tidak memblokir sendiri. IP ini akan diblokir bila modenya "lindungi".</p>
-        <table class="tumpuk">
-          <thead><tr><th>IP</th><th>Alasan</th><th>Waktu</th><th></th></tr></thead>
-          <tbody>
-            @foreach ($usulan as $b)
-              <tr>
-                <td class="penuh"><a class="ip" href="{{ route('threatwatch.lalu-lintas', ['cari' => $b->ip]) }}">{{ $b->nama() }}</a></td>
-                <td class="penuh">{{ $b->alasan }}</td>
-                <td class="redup kecil rapat">{{ Tampilan::waktu($b->dibuat_pada) }}</td>
-                <td class="dorong"><div class="aksi">
-                  <form method="post" action="{{ route('threatwatch.blokir.lepas', $b->id) }}">@csrf<button class="kecil-tombol">Abaikan</button></form>
-                  <button class="kecil-tombol" data-blokir="{{ $b->ip }}" data-alasan="{{ $b->alasan }}">Blokir</button>
-                </div></td>
-              </tr>
-            @endforeach
-          </tbody>
-        </table>
-      </div>
-    </section>
-  @endif
+  <div class="tata-blokir">
+    <div class="daftar-blokir">
+      @if ($usulan->isNotEmpty())
+        <section class="kartu usulan">
+          <div class="kartu-kepala"><div class="arti"><h2>Usulan <span class="hitung">{{ $usulan->count() }}</span></h2><p class="redup kecil">Sudah melewati batas di Pengaturan, tetapi belum diblokir. Pilih Blokir, atau Abaikan bila bukan penyerang.</p></div></div>
+          <div class="gulir" tabindex="0" role="region" aria-label="Usulan blokir">
+            <table class="ramping">
+              <colgroup><col class="l-ip"><col><col class="l-tanggal"><col class="l-dua"></colgroup>
+              <thead><tr><th>IP</th><th>Alasan</th><th>Waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
+              <tbody>
+                @foreach ($usulan as $b)
+                  <tr>
+                    <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => false, 'tulis' => $b->nama()])</td>
+                    <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}">{{ $b->alasan }}</div></td>
+                    <td class="s-waktu mono redup">{{ Tampilan::waktu($b->dibuat_pada) }}</td>
+                    <td class="s-aksi"><div class="aksi">
+                      <form method="post" action="{{ route('threatwatch.blokir.lepas', $b->id) }}">@csrf<button class="mini">Abaikan</button></form>
+                      <button class="mini bahaya" data-blokir="{{ $b->ip }}" data-alasan="{{ $b->alasan }}">Blokir</button>
+                    </div></td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+        </section>
+      @endif
 
-  <section class="kartu">
-    <h2>Sedang diblokir</h2>
-    @if ($aktif->isEmpty())
-      <p class="kosong">Tidak ada IP yang diblokir.</p>
-    @else
-      <table class="tumpuk">
-        <thead><tr><th>IP</th><th>Alasan</th><th>Sisa waktu</th><th></th></tr></thead>
-        <tbody>
-          @foreach ($aktif as $b)
-            <tr>
-              <td class="penuh"><a class="ip" href="{{ route('threatwatch.lalu-lintas', ['cari' => $b->ip]) }}">{{ $b->nama() }}</a></td>
-              <td class="penuh patah">{{ $b->alasan }}<div class="redup kecil">{{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}</div></td>
-              <td>{{ Tampilan::sisa($b->sampai) }}</td>
-              <td class="dorong"><div class="aksi">
-                @if ($b->sampai)<form method="post" action="{{ route('threatwatch.blokir.permanen', $b->id) }}">@csrf<button class="kecil-tombol">Jadikan permanen</button></form>@endif
-                <form method="post" action="{{ route('threatwatch.blokir.lepas', $b->id) }}">@csrf<button class="kecil-tombol">Lepas</button></form>
-              </div></td>
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
-    @endif
-  </section>
+      <section class="kartu aktif">
+        <div class="kartu-kepala"><div class="arti"><h2>Sedang diblokir <span class="hitung">{{ $aktif->count() }}</span></h2><p class="redup kecil">Tidak bisa membuka situs sampai waktunya habis atau Anda lepas.</p></div>
+          @if ($aktif->isNotEmpty())<span class="berikon cari-blokir">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" data-cari-blokir placeholder="Cari IP atau alasan" aria-label="Cari di daftar blokir"></span>@endif
+        </div>
+        @if ($aktif->isEmpty())
+          <p class="kosong">@include('threatwatch::ikon', ['nama' => 'perisai'])<b>Tidak ada IP yang diblokir</b>IP yang diblokir otomatis atau dari formulir akan muncul di sini.</p>
+        @else
+          <div class="saring-blokir" data-saring-blokir="tw-aktif">
+            <div class="saring" role="group" aria-label="Saring menurut asal blokir">
+              @foreach ($saring as $kunci => [$ikon, $nama, $jumlah])
+                <button type="button" value="{{ $kunci }}" aria-pressed="{{ $kunci === '' ? 'true' : 'false' }}">@include('threatwatch::ikon', ['nama' => $ikon]){{ $nama }} <small>{{ $jumlah }}</small></button>
+              @endforeach
+            </div>
+          </div>
+          <div class="gulir" tabindex="0" role="region" aria-label="IP yang sedang diblokir">
+            <table class="ramping" id="tw-aktif">
+              <colgroup><col class="l-ip"><col><col class="l-asal"><col class="l-tanggal"><col class="l-dua"></colgroup>
+              <thead><tr><th>IP</th><th>Alasan</th><th>Diblokir</th><th>Sisa waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
+              <tbody>
+                @foreach ($aktif as $b)
+                  <tr data-jenis="{{ $b->sumber }}{{ $b->sampai ? '' : ' permanen' }}">
+                    <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => true, 'tulis' => $b->nama()])</td>
+                    <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}. {{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}">{{ $b->alasan }}</div></td>
+                    <td class="s-agen redup"><div class="satu">{{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}</div></td>
+                    <td class="s-waktu">{{ Tampilan::sisa($b->sampai) }}</td>
+                    <td class="s-aksi"><div class="aksi">
+                      @if ($b->sampai)<form method="post" action="{{ route('threatwatch.blokir.permanen', $b->id) }}" data-yakin="Jadikan permanen?" data-tombol="Jadikan permanen" data-ip="{{ $b->nama() }}" data-alasan="{{ $b->alasan }}" data-lama="Permanen (tadinya {{ Tampilan::sisa($b->sampai) }})">@csrf<button class="mini" title="Jadikan permanen">Permanen</button></form>@endif
+                      <form method="post" action="{{ route('threatwatch.blokir.lepas', $b->id) }}" data-yakin="Lepas blokir IP ini?" data-tombol="Lepas" data-warna="utama" data-catatan="IP ini langsung bisa membuka situs lagi." data-ip="{{ $b->nama() }}" data-alasan="{{ $b->alasan }}" data-lama="{{ $b->sampai ? 'Berakhir ' . Tampilan::sisa($b->sampai) : 'Permanen' }}">@csrf<button class="mini">Lepas</button></form>
+                    </div></td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+            <p class="kosong" data-blokir-kosong hidden>@include('threatwatch::ikon', ['nama' => 'cari'])<b>Tidak ada yang cocok</b>Ganti saringan atau kata pencariannya.</p>
+          </div>
+        @endif
+      </section>
+    </div>
 
-  @if ($riwayat->isNotEmpty())
-    <section class="kartu">
-      <h2>Sudah selesai</h2>
-      <table class="tumpuk">
-        <thead><tr><th>IP</th><th>Alasan</th><th>Diblokir</th><th>Selesai</th></tr></thead>
-        <tbody>
-          @foreach ($riwayat as $b)
-            <tr>
-              <td class="penuh"><span class="ip">{{ $b->nama() }}</span></td>
-              <td class="penuh patah">{{ $b->alasan }}</td>
-              <td class="redup kecil rapat">{{ Tampilan::waktu($b->dibuat_pada) }}</td>
-              <td class="redup kecil">{{ $b->dilepas_pada ? 'Dilepas' . ($b->dilepas_oleh ? " ({$b->dilepas_oleh})" : '') . ', ' . Tampilan::waktu($b->dilepas_pada) : 'Habis waktunya, ' . Tampilan::waktu($b->sampai) }}</td>
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
+    <section class="kartu tambah">
+      <div class="kartu-kepala"><div class="arti"><h2>Blokir IP</h2><p class="redup kecil">Tutup akses IP yang Anda curigai, tanpa menunggu sistem.</p></div></div>
+      @include('threatwatch::formulir-blokir', ['yakin' => true])
+      <p class="redup kecil catatan">IPv6 diblokir satu jaringan (/64). Blokir berlaku di seluruh situs dan bisa dilepas kapan saja.</p>
     </section>
-  @endif
+  </div>
+@endsection
+
+@section('dialog')
+  {{-- Konfirmasi untuk formulir [data-yakin]: isinya dari atribut data-nya, atau dari isian formulirnya (dasbor.js). --}}
+  <dialog id="dialog-yakin" role="alertdialog" aria-labelledby="tw-judul-yakin" aria-describedby="tw-isi-yakin">
+    <div class="dialog-kepala"><h2 id="tw-judul-yakin"></h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
+    <div class="formulir" id="tw-isi-yakin">
+      <dl class="yakin">
+        <div><dt>Alamat IP</dt><dd class="mono" data-isi="ip"></dd></div>
+        <div><dt>Alasan</dt><dd data-isi="alasan"></dd></div>
+        <div><dt>Lama</dt><dd data-isi="lama"></dd></div>
+      </dl>
+      <p class="redup" data-isi="catatan"></p>
+      <div class="aksi"><button type="button" data-tutup autofocus>Batal</button><button type="button" data-ya></button></div>
+    </div>
+  </dialog>
 @endsection

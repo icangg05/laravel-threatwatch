@@ -20,6 +20,9 @@ final class Catatan
 
   public ?Temuan $temuan = null;
 
+  /** Kunci Penahan untuk login yang sedang dicoba; null bila aplikasinya sudah menahan sendiri. */
+  public ?string $kunciTahan = null;
+
   public function __construct(public readonly string $ip, public readonly string $jaring) {}
 
   public static function milik(Request $request): ?self

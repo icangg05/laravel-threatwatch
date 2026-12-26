@@ -1,12 +1,15 @@
+<img src="resources/logo.svg" alt="" width="72">
+
 # laravel-threatwatch
 
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
-- **Lalu lintas langsung**: siapa membuka apa, dari negara mana, dan mana yang menyerang.
+- **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
+- **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, dan alat pemindai.
 - **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup.
-- Dasbor sendiri di `/threatwatch`, dengan akun dan halaman masuk yang terpisah dari aplikasi. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
+- Dasbor sendiri di `/threatwatch`, dengan akun terpisah dari aplikasi dan link login rahasia yang tidak bisa ditebak. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
 
 ## Memasang
 
@@ -16,23 +19,24 @@ composer require icangg05/laravel-threatwatch
 php artisan threatwatch:install
 ```
 
-Perintah terakhir membuat tabel, `config/threatwatch.php`, blok di `public/.htaccess`, dan akun dasbor. Username dan sandinya ditampilkan **sekali saja**:
+Perintah terakhir membuat tabel, `config/threatwatch.php`, blok di `public/.htaccess`, dan akun dasbor. Username, sandi, dan link loginnya ditampilkan di akhir:
 
 ```
   Username    : threatwatch
   Kata sandi  : (20 huruf dan angka acak)
-  Simpan sekarang. Sandi ini tidak bisa ditampilkan lagi.
+  Link login  : https://situs-anda.id/threatwatch/(24 huruf dan angka acak)
+  Simpan ketiganya sekarang. Kata sandinya tidak bisa ditampilkan lagi.
 ```
 
-Buka `/threatwatch`, masuk dengan akun itu, lalu ganti sandinya di **Pengaturan**. Pemeriksaannya sudah aktif di semua halaman sejak perintah tadi selesai.
+Buka link itu, lalu masuk. Sandi acaknya sudah aman; bila ingin sandi sendiri, ganti di **Pengaturan**. Pemeriksaannya sudah aktif di semua halaman sejak perintah tadi selesai.
 
-Perintah ini aman diulang: yang sudah ada tidak diubah.
+Perintah ini aman diulang: yang sudah ada tidak diubah, kecuali blok `.htaccess` dari versi lama yang diperbarui.
 
 ### Di server
 
 1. Unggah kodenya seperti biasa, termasuk `composer.lock` dan `config/threatwatch.php`, lalu jalankan `composer install --no-dev`. Jangan mengunggah folder `storage/framework/threatwatch`: isinya daftar blokir dan pengaturan milik server itu sendiri.
 2. `php artisan optimize:clear`.
-3. `php artisan threatwatch:install --force`. Catat sandi yang muncul; akun di server berbeda dengan akun di komputer Anda.
+3. `php artisan threatwatch:install --force`. Catat sandi dan link login yang muncul; keduanya berbeda dengan yang di komputer Anda. Pastikan `APP_URL` di `.env` server sudah benar, karena dipakai untuk menulis linknya.
 4. `php artisan optimize`.
 
 Langkah 3 juga menambahkan blok ke `public/.htaccess` di server bila belum ada. Bila hosting memakai `.htaccess` di folder lain, tempel sendiri blok `# BEGIN Threatwatch … # END Threatwatch` di **baris paling atas** berkas itu. Jangan menimpa seluruh isinya.
@@ -42,7 +46,7 @@ Langkah 3 juga menambahkan blok ke `public/.htaccess` di server bila belum ada. 
 | Bila proyeknya… | Lakukan |
 |---|---|
 | login dengan `Auth::validate()` atau memeriksa sandi sendiri | kirim event `Failed` saat sandinya salah (contoh di bawah) |
-| mengosongkan cache setiap kali database berubah | kecualikan tabel berawalan `threatwatch_`, karena setiap kunjungan dicatat |
+| mengosongkan cache setiap kali database berubah | kecualikan tabel berawalan `threatwatch_`, karena setiap kejadian dicatat di sana |
 | punya cadangan database otomatis | lewati isi tabel `threatwatch_kunjungan` |
 | punya tes otomatis | tambahkan `<env name="THREATWATCH_AKTIF" value="false"/>` di `phpunit.xml` |
 
@@ -51,6 +55,31 @@ Langkah 3 juga menambahkan blok ke `public/.htaccess` di server bila belum ada. 
 ```php
 event(new \Illuminate\Auth\Events\Failed('web', $pengguna /* atau null */, ['email' => $email]));
 ```
+
+## Link login
+
+Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `/threatwatch` dan semua alamat di bawahnya menjawab 404, sama seperti halaman yang memang tidak ada. Setelah masuk, dasbornya dibuka di alamat biasa.
+
+- Simpan linknya di bookmark. Bila sesi Anda habis, buka lagi lewat link itu.
+- Mengganti link: **Pengaturan → Link login → Buat link baru**, atau `php artisan threatwatch:link --baru`. Link lama langsung tidak berlaku.
+- Lupa link: `php artisan threatwatch:link`.
+- Menautkannya dari menu admin aplikasi: `Threatwatch\Threatwatch::tautanMasuk()`. Tampilkan hanya kepada admin yang mengurus keamanan.
+
+Tokennya disamarkan menjadi `***` di Lalu lintas.
+
+## Penahan login
+
+Tiga kali salah sandi (dalam 10 menit) menahan percobaan berikutnya selama 60 detik, dihitung per nama dan per jaringan IP. Pesannya, "Terlalu banyak percobaan. Coba lagi dalam 60 detik.", muncul di isian email atau username form login itu, termasuk di komponen Livewire.
+
+Sebelum menahan, Threatwatch memeriksa dulu apakah aplikasinya **sudah menahan sendiri**: Breeze, Fortify, Filament, `throttle` di rute login, atau `RateLimiter` di kode loginnya. Bila sudah, tidak ada yang ditambahkan. Hasil pemeriksaannya ditulis saat `php artisan threatwatch:install`:
+
+```
+INFO  app/Http/Controllers/LoginController.php belum menahan salah sandi. Sekarang 3 kali salah sandi menahan login 60 detik.
+```
+
+`tahan_login` di `config/threatwatch.php` mengaturnya: `'otomatis'` (awal), `true` (selalu), atau `false` (tidak pernah). Ini berlaku untuk login yang memakai `Auth::attempt()`. Login yang memakai `Auth::validate()` atau memeriksa sandi sendiri tidak bisa ditahan dari luar; tambahkan `throttle:5,1` di rutenya.
+
+Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 
 ## Dua mode
 
@@ -61,7 +90,7 @@ event(new \Illuminate\Auth\Events\Failed('web', $pengguna /* atau null */, ['ema
 | 60 halaman 404 dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 hari | diblokir 1 hari |
-| Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya | diblokir 2 hari | diblokir 2 hari |
+| Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | diblokir 2 hari saat itu juga | diblokir 2 hari saat itu juga |
 
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
@@ -84,16 +113,17 @@ php artisan threatwatch:status
 php artisan threatwatch:block 203.0.113.7 --jam=48 --alasan="Cari webshell"   # tanpa --jam: permanen
 php artisan threatwatch:unblock 203.0.113.7
 php artisan threatwatch:password
+php artisan threatwatch:link            # tambahkan --baru untuk menggantinya
 ```
 
 ## Mengatur
 
 Semua pilihan dijelaskan di `config/threatwatch.php`. Yang paling sering dipakai:
 
-- `tampilan`: nama, logo, warna, dan tautan Kembali di dasbor.
+- `tampilan`: nama, logo, dan warna. Warna itu juga menjadi latar sidebar dan halaman login, jadi pilih yang gelap.
 - `tampilan.tema`: bawaannya `ikut`, yaitu mengikuti mode terang atau gelap yang sedang dipakai di aplikasi, dan terang bila aplikasi tidak punya pilihan tema. Isi `terang` atau `gelap` untuk memaksanya. Bila aplikasi menyimpan temanya dengan nama lain, tambahkan ke `kunci_tema`.
+- `zona_waktu`: bawaannya `Asia/Makassar`. Jam di dasbor diberi akhiran WIB, WITA, atau WIT sesuai isinya.
 - `kecualikan`: alamat yang polanya tidak diperiksa.
-- `jangan_catat` dan `jangan_catat_agen`: alamat atau User-Agent yang ramai tetapi tidak penting, misalnya pemantau uptime. Bila mencurigakan, tetap dicatat.
 - `matikan_aturan`: mematikan satu jenis deteksi yang sering keliru di proyek itu.
 - `simpan_hari` dan `simpan_baris`: catatan disimpan 14 hari, paling banyak 20.000 baris.
 
@@ -103,14 +133,18 @@ Angka untuk menu admin proyek Anda (blokir otomatis 24 jam terakhir dan usulan y
 
 ```bash
 composer update icangg05/laravel-threatwatch
-php artisan migrate
+php artisan threatwatch:install --force
 ```
 
-Bila blok `.htaccess` berubah di versi baru, ganti bloknya dengan isi `vendor/icangg05/laravel-threatwatch/stubs/htaccess.txt`.
+Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess`, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah.
+
+Bila servernya memakai `php artisan optimize`, jalankan `php artisan optimize:clear` lalu `php artisan optimize` sesudahnya.
+
+Bila hosting memakai `.htaccess` di folder lain, ganti sendiri bloknya dengan isi `vendor/icangg05/laravel-threatwatch/stubs/htaccess.txt`.
 
 ## Yang perlu diketahui
 
-- **Halaman cache yang dikirim langsung oleh Apache atau Cloudflare tidak tercatat** di Lalu lintas, karena tidak lewat Laravel. Halaman yang dikirim Cloudflare juga tetap terbuka bagi IP yang diblokir.
+- **Halaman cache yang dikirim langsung oleh Apache atau Cloudflare tidak diperiksa**, karena tidak lewat Laravel. Halaman yang dikirim Cloudflare juga tetap terbuka bagi IP yang diblokir.
 - **Satu IP bisa dipakai banyak orang**: kantor, wifi umum, dan operator seluler. Pilih lama blokir yang wajar, dan masukkan IP tetap kantor ke daftar putih. Batas permintaan per menit juga dihitung per IP.
 - IPv6 dihitung dan diblokir satu jaringan (/64), karena alamat setiap perangkat berganti-ganti. Bila kelompok ketiga dan keempatnya nol, blok `.htaccess` hanya mengenali alamat yang persis sama; halaman yang lewat Laravel tetap tertutup untuk seluruh jaringannya.
 - Kiriman form dari pengguna yang sudah login tidak diperiksa, karena editor di panel admin memang mengirim HTML.
@@ -124,3 +158,8 @@ vendor/bin/phpunit
 ```
 
 Pola deteksi ada di `src/Detektor.php`. Setiap pola baru wajib disertai contoh di `tests/DetektorTest.php`: yang harus kena dan yang tidak boleh kena.
+
+## Bahan pihak ketiga
+
+- Font Roboto, lisensi SIL OFL 1.1 (`resources/fonts/LICENSE`).
+- Bendera dari country-flag-icons, lisensi MIT (`resources/bendera/LICENSE`).

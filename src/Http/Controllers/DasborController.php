@@ -2,6 +2,7 @@
 
 namespace Threatwatch\Http\Controllers;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -17,6 +18,8 @@ use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
+use Threatwatch\Penahan;
+use Threatwatch\PenahanAplikasi;
 use Threatwatch\Pengaturan;
 use Threatwatch\Threatwatch;
 
@@ -28,7 +31,7 @@ final class DasborController
     864000 => '10 hari', 2592000 => '30 hari', 0 => 'Permanen',
   ];
 
-  private const PER_HALAMAN = 50;
+  private const PER_HALAMAN = 25;
 
   public function __construct(private DaftarBlokir $daftar, private Pengaturan $aturan) {}
 
@@ -38,22 +41,23 @@ final class DasborController
     $hari = collect(range(6, 0))->map(function (int $lalu) use ($zona) {
       $awal = now($zona)->startOfDay()->subDays($lalu);
       $jumlah = Kunjungan::whereBetween('waktu', [$awal->copy()->setTimezone(config('app.timezone')), $awal->copy()->endOfDay()->setTimezone(config('app.timezone'))])
-        ->whereIn('jenis', ['serangan', 'login_gagal'])->selectRaw('jenis, count(*) as n')->groupBy('jenis')->pluck('n', 'jenis');
+        ->whereIn('jenis', ['serangan', 'login_gagal', 'tidak_ada'])->selectRaw('jenis, count(*) as n')->groupBy('jenis')->pluck('n', 'jenis');
 
-      return ['tanggal' => $awal, 'serangan' => (int) ($jumlah['serangan'] ?? 0), 'login_gagal' => (int) ($jumlah['login_gagal'] ?? 0)];
+      return ['tanggal' => $awal, 'serangan' => (int) ($jumlah['serangan'] ?? 0), 'login_gagal' => (int) ($jumlah['login_gagal'] ?? 0), 'tidak_ada' => (int) ($jumlah['tidak_ada'] ?? 0)];
     });
     $this->daftar->selaraskan();
 
     return $this->tampil('ringkasan', [
       'hari' => $hari,
       'jumlahBlokir' => Blokir::aktif()->count(),
-      'kunjungan' => Kunjungan::where('waktu', '>=', now()->subDay())->count(),
       'usulan' => $this->usulan(),
-      'teratas' => Kunjungan::whereIn('jenis', ['serangan', 'login_gagal', 'diblokir'])->where('waktu', '>=', now()->subDays(7))
+      'teratas' => $teratas = Kunjungan::whereIn('jenis', ['serangan', 'login_gagal', 'diblokir'])->where('waktu', '>=', now()->subDays(7))
         ->selectRaw('jaring, max(ip) as ip, max(negara) as negara, max(waktu) as waktu, count(*) as n')
         ->groupBy('jaring')->orderByDesc('n')->limit(8)->get(),
-      'terblokir' => Blokir::aktif()->pluck('jaring')->flip(),
+      ...$this->riwayatBlokir($teratas),
       'ipAnda' => AlamatIp::dari($request),
+      'aturan' => $this->aturan->semua(),
+      'penahan' => $this->penahan(),
       'sandiAwal' => Akun::aktif()->sandi_awal,
       'htaccess' => $this->htaccessTerpasang(),
       'bisaDitulis' => is_writable(is_dir(Threatwatch::folder('blokir')) ? Threatwatch::folder('blokir') : storage_path('framework')),
@@ -65,34 +69,45 @@ final class DasborController
     $saring = $request->validate([
       'jenis' => ['nullable', Rule::in(array_keys(Kunjungan::JENIS))],
       'cari' => 'nullable|string|max:100',
-      'sebelum' => 'nullable|integer',
+      'tanggal' => ['nullable', 'regex:/^(semua|\d{4}-\d{2}-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)$/'],
+      'halaman' => 'nullable|integer|min:1',
       'sejak' => 'nullable|integer',
     ]);
 
-    $kunjungan = Kunjungan::query()
+    $rentang = $this->rentang($saring['tanggal'] ?? null);
+    $kueri = $this->diTanggal(Kunjungan::query(), $rentang)
       ->when($saring['jenis'] ?? null, fn (Builder $q, $jenis) => $q->where('jenis', $jenis))
       ->when(trim($saring['cari'] ?? ''), fn (Builder $q, $cari) => $q->where(fn (Builder $q) => $q
         ->where('ip', 'like', addcslashes($cari, '%_\\') . '%')
         ->orWhereLike('alamat', '%' . addcslashes($cari, '%_\\') . '%')
+        ->orWhereLike('asal', '%' . addcslashes($cari, '%_\\') . '%')
         ->orWhereLike('pengguna', '%' . addcslashes($cari, '%_\\') . '%')))
-      ->when($saring['sebelum'] ?? null, fn (Builder $q, $id) => $q->where('id', '<', $id))
-      ->when(isset($saring['sejak']), fn (Builder $q) => $q->where('id', '>', $saring['sejak']))
-      ->orderByDesc('id')->limit(self::PER_HALAMAN)->get();
-
-    $terblokir = Blokir::aktif()->pluck('jaring')->flip();
+      ->orderByDesc('id');
+    $halaman = fn (int $ke) => (clone $kueri)->paginate(self::PER_HALAMAN, ['*'], 'halaman', $ke)
+      ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only('jenis', 'cari', 'tanggal')));
 
     if (isset($saring['sejak'])) {
+      $kunjungan = (clone $kueri)->where('id', '>', $saring['sejak'])->limit(self::PER_HALAMAN)->get();
+
       return response()->json([
         'terakhir' => $kunjungan->first()?->id ?? (int) $saring['sejak'],
-        'html' => view('threatwatch::baris-kunjungan', compact('kunjungan', 'terblokir') + ['jaringAnda' => $this->jaringAnda()])->render(),
+        'html' => view('threatwatch::baris-kunjungan', compact('kunjungan') + $this->riwayatBlokir($kunjungan) + ['jaringAnda' => $this->jaringAnda()])->render(),
+        'nomor' => $kunjungan->isEmpty() ? '' : view('threatwatch::nomor-halaman', ['daftar' => $halaman(1)])->render(),
       ]);
     }
 
-    return $this->tampil('lalu-lintas', compact('kunjungan', 'terblokir') + [
+    $kunjungan = $halaman((int) ($saring['halaman'] ?? 1));
+    if ($kunjungan->currentPage() > $kunjungan->lastPage()) {
+      return redirect($kunjungan->url($kunjungan->lastPage())); // catatan lama sudah dibuang
+    }
+
+    return $this->tampil('lalu-lintas', compact('kunjungan') + $this->riwayatBlokir($kunjungan->getCollection()) + [
       'jenis' => $saring['jenis'] ?? null,
       'cari' => $saring['cari'] ?? '',
-      'awal' => ! isset($saring['sebelum']),
-      'masihAda' => $kunjungan->count() === self::PER_HALAMAN,
+      'tanggal' => $saring['tanggal'] ?? null,
+      'rentang' => $rentang,
+      'hariIni' => $hariIni = CarbonImmutable::now(config('threatwatch.zona_waktu'))->startOfDay(),
+      'awal' => $kunjungan->onFirstPage() && (! $rentang || $rentang[1]->gte($hariIni)),
     ]);
   }
 
@@ -100,11 +115,13 @@ final class DasborController
   {
     $this->daftar->selaraskan();
 
+    [$aktif, $usulan] = [Blokir::aktif()->orderByDesc('id')->get(), $this->usulan()];
+
     return $this->tampil('blokir', [
-      'aktif' => Blokir::aktif()->orderByDesc('id')->get(),
-      'usulan' => $this->usulan(),
-      'riwayat' => Blokir::where('usulan', false)->where(fn (Builder $q) => $q->whereNotNull('dilepas_pada')->orWhere('sampai', '<=', now()))
-        ->orderByDesc('id')->limit(30)->get(),
+      'aktif' => $aktif,
+      'usulan' => $usulan,
+      'negara' => Kunjungan::whereIn('jaring', $aktif->concat($usulan)->pluck('jaring')->unique())->whereNotNull('negara')
+        ->groupBy('jaring')->selectRaw('jaring, max(negara) as negara')->pluck('negara', 'jaring'),
     ]);
   }
 
@@ -212,17 +229,94 @@ final class DasborController
     return response()->json(['pemilik' => $pemilik]);
   }
 
+  /**
+   * Tanggal yang dipilih di Lalu lintas, dalam zona waktu dasbor: [hari pertama, hari terakhir]. Kosong = hari ini,
+   * "semua" = null.
+   *
+   * @return array{CarbonImmutable, CarbonImmutable}|null
+   */
+  private function rentang(?string $isi): ?array
+  {
+    if ($isi === 'semua') {
+      return null;
+    }
+
+    $zona = config('threatwatch.zona_waktu');
+    $hari = array_map(fn ($t) => CarbonImmutable::parse($t, $zona)->startOfDay(), $isi
+      ? array_filter(explode('..', $isi), fn ($t) => checkdate((int) substr($t, 5, 2), (int) substr($t, 8, 2), (int) substr($t, 0, 4))) : []);
+    sort($hari);
+    $hari = $hari ?: [CarbonImmutable::now($zona)->startOfDay()];
+
+    return [$hari[0], end($hari)];
+  }
+
+  /** @param array{CarbonImmutable, CarbonImmutable}|null $rentang */
+  private function diTanggal(Builder $q, ?array $rentang): Builder
+  {
+    return $rentang ? $q->whereBetween('waktu', [
+      $rentang[0]->setTimezone(config('app.timezone')), $rentang[1]->endOfDay()->setTimezone(config('app.timezone')),
+    ]) : $q;
+  }
+
+  /** Kalimat tentang penahan login untuk Status perlindungan. */
+  private function penahan(): string
+  {
+    $lama = Penahan::MAKS_SALAH . ' kali salah ditahan ' . Penahan::LAMA . ' detik';
+
+    return match (config('threatwatch.tahan_login')) {
+      true => "$lama.",
+      false => '',
+      default => Cache::remember('threatwatch:penahan', 3600, function () {
+        $login = PenahanAplikasi::telusuri();
+
+        return $login !== [] && ! in_array(false, $login, true);
+      }) ? 'Percobaan berulang ditahan oleh aplikasinya.' : "$lama.",
+    };
+  }
+
+  /**
+   * Kejadian per jam selama 24 jam terakhir, untuk grafik kecil di sidebar.
+   *
+   * @return array<int, array{jam: string, semua: int, buruk: int}>
+   */
+  private function aktivitas(): array
+  {
+    $awal = now()->startOfHour()->subHours(23);
+    $jam = 'substr(cast(waktu as char(19)), 1, 13)';
+    $isi = Kunjungan::where('waktu', '>=', $awal)->groupByRaw($jam)
+      ->selectRaw("$jam as jam, count(*) as semua, sum(case when jenis in ('serangan', 'login_gagal', 'diblokir') then 1 else 0 end) as buruk")
+      ->get()->keyBy('jam');
+
+    return array_map(function (int $i) use ($awal, $isi) {
+      $ini = $awal->copy()->addHours($i);
+      $data = $isi[$ini->format('Y-m-d H')] ?? null;
+
+      return ['jam' => $ini->setTimezone(config('threatwatch.zona_waktu'))->format('H.00 T'), 'semua' => (int) $data?->semua, 'buruk' => (int) $data?->buruk];
+    }, range(0, 23));
+  }
+
   private function tampil(string $halaman, array $data)
   {
     return response()->view("threatwatch::$halaman", $data + [
       'halaman' => $halaman,
       'mode' => $this->aturan->ambil('mode'),
       'jaringAnda' => $this->jaringAnda(),
+      'aktivitas' => $this->aktivitas(),
+      'pengguna' => $this->pengguna(),
+      'jumlahAktif' => isset($data['aktif']) ? $data['aktif']->count() : Blokir::aktif()->count(),
       'jumlahUsulan' => isset($data['usulan']) ? $data['usulan']->count() : $this->usulan()->count(),
       'lama' => self::LAMA,
       'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Googlebot palsu',
         'Banyak 404, pemindai otomatis', 'Permintaan beruntun berlebihan', 'Menyerang lagi setelah diblokir'],
     ])->header('Cache-Control', 'no-store, private');
+  }
+
+  /** Blokir terakhir tiap jaringan di daftar ini, dan mana yang masih berlaku. Kuncinya jaringannya. */
+  private function riwayatBlokir(Collection $baris): array
+  {
+    $riwayat = Blokir::where('usulan', false)->whereIn('jaring', $baris->pluck('jaring')->unique())->orderBy('id')->get()->keyBy('jaring');
+
+    return ['riwayat' => $riwayat, 'terblokir' => $riwayat->filter->berlaku()];
   }
 
   private function jaringAnda(): string

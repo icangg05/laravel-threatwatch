@@ -21,7 +21,7 @@ use Throwable;
 /**
  * Middleware global paling depan (dipasang ThreatwatchServiceProvider): menolak IP yang diblokir, membatasi permintaan
  * beruntun, dan memeriksa alamatnya. Pencatatan dan keputusan memblokir dilakukan di terminate(), setelah halaman
- * terkirim. Gangguan di sini (database mati, disk penuh) tidak boleh membuat situsnya ikut mati.
+ * terkirim, kecuali untuk login gagal. Gangguan di sini (database mati, disk penuh) tidak boleh membuat situsnya ikut mati.
  */
 final class Penjaga
 {
@@ -31,7 +31,13 @@ final class Penjaga
       return $next($request);
     }
 
-    return $this->periksa($request) ?? $next($request);
+    if ($tolak = $this->periksa($request)) {
+      return $tolak;
+    }
+
+    $respons = $next($request);
+
+    return $this->loginGagal($request) ?? $respons;
   }
 
   public function terminate(Request $request, Response $respons): void
@@ -57,13 +63,18 @@ final class Penjaga
     }
   }
 
-  public static function tolak(Request $request, int $status, string $judul, string $pesan, array $kepala = []): Response
+  public static function tolak(Request $request, int $status, string $judul, string $pesan, array $kepala = [], string $font = 'tolak'): Response
   {
     $kepala += ['Cache-Control' => 'no-store, private'];
 
     return $request->expectsJson()
       ? response()->json(['message' => $pesan], $status, $kepala)
-      : response()->view('threatwatch::ditolak', compact('status', 'judul', 'pesan'), $status, $kepala);
+      : response()->view('threatwatch::ditolak', compact('status', 'judul', 'pesan', 'font'), $status, $kepala);
+  }
+
+  private static function tolakBlokir(Request $request): Response
+  {
+    return self::tolak($request, 403, 'Akses dibatasi', 'Akses ke situs ini dari jaringan Anda sedang dibatasi oleh pengelola situs. Silakan coba lagi nanti.', font: 'blokir');
   }
 
   public static function tolakSerangan(Request $request): Response
@@ -88,6 +99,17 @@ final class Penjaga
     return false;
   }
 
+  /** Halaman penolakan bila login yang baru saja gagal ini membuat IP-nya diblokir. */
+  private function loginGagal(Request $request): ?Response
+  {
+    $catatan = Catatan::milik($request);
+    try {
+      return $catatan?->jenis === 'login_gagal' && app(Penilai::class)->loginGagal($catatan) ? self::tolakBlokir($request) : null;
+    } catch (Throwable) {
+      return null; // Tabel belum ada atau database mati.
+    }
+  }
+
   /** Respons penolakan, atau null bila boleh lanjut. */
   private function periksa(Request $request): ?Response
   {
@@ -103,7 +125,7 @@ final class Penjaga
       if ($blokir = $daftar->periksa($ip)) {
         $catatan->tandai('diblokir', $blokir['alasan']);
 
-        return self::tolak($request, 403, 'Akses dibatasi', 'Akses ke situs ini dari jaringan Anda sedang dibatasi oleh pengelola situs. Silakan coba lagi nanti.');
+        return self::tolakBlokir($request);
       }
 
       $aturan = app(Pengaturan::class);

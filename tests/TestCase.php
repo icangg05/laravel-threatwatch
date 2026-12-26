@@ -12,6 +12,7 @@ use Orchestra\Testbench\TestCase as Dasar;
 use Threatwatch\Akun;
 use Threatwatch\BotResmi;
 use Threatwatch\Pengaturan;
+use Threatwatch\TautanMasuk;
 use Threatwatch\ThreatwatchServiceProvider;
 
 abstract class TestCase extends Dasar
@@ -91,7 +92,7 @@ abstract class TestCase extends Dasar
   protected function sebagaiAdmin(): string
   {
     $sandi = Akun::buat();
-    $this->post('/threatwatch/masuk', ['username' => Akun::USERNAME, 'password' => $sandi])->assertRedirect('/threatwatch');
+    $this->post(TautanMasuk::alamat(), ['username' => Akun::USERNAME, 'password' => $sandi])->assertRedirect('/threatwatch');
 
     return $sandi;
   }

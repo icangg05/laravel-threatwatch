@@ -2,8 +2,12 @@
 
 namespace Threatwatch;
 
+use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Validation\ValidationException;
+use Livewire\Component;
 
 /**
  * Mendengarkan event login resmi Laravel (Auth::attempt, Fortify, Breeze, Filament). Login yang memakai Auth::validate()
@@ -11,20 +15,71 @@ use Illuminate\Auth\Events\Login;
  */
 final class PantauLogin
 {
+  /**
+   * Sebelum sandinya diperiksa: tolak bila nama ini baru saja tiga kali salah dari jaringan yang sama. Hanya bila
+   * aplikasinya belum menahan sendiri, kecuali config tahan_login dipaksa true atau false.
+   */
+  public function mencoba(Attempting $kejadian): void
+  {
+    $catatan = Catatan::milik(request());
+    $atur = config('threatwatch.tahan_login', 'otomatis');
+    if (! $catatan || $atur === false || ($atur !== true && PenahanAplikasi::berjalan())) {
+      return;
+    }
+
+    $isian = self::isian($kejadian->credentials);
+    $catatan->kunciTahan = Penahan::kunci($catatan->jaring, (string) reset($isian));
+    if ($sisa = Penahan::sisa($catatan->kunciTahan)) {
+      $catatan->tandai('dibatasi', 'Login ditahan ' . Penahan::LAMA . ' detik');
+      $catatan->pengguna = reset($isian) ?: null;
+      event(new Lockout(request()));
+
+      throw ValidationException::withMessages([self::kolom((string) key($isian)) => Penahan::pesan($sisa)])->status(429);
+    }
+  }
+
   public function gagal(Failed $kejadian): void
   {
-    $isian = array_filter($kejadian->credentials, fn ($nilai, $kunci) => is_string($nilai)
-      && ! preg_match('~pass|sandi|token|secret~i', (string) $kunci), ARRAY_FILTER_USE_BOTH);
-
-    Catatan::milik(request())?->loginGagal(reset($isian) ?: null, $kejadian->user !== null);
+    $isian = self::isian($kejadian->credentials);
+    $catatan = Catatan::milik(request());
+    $catatan?->loginGagal(reset($isian) ?: null, $kejadian->user !== null);
+    $catatan?->kunciTahan && Penahan::salah($catatan->kunciTahan);
   }
 
   public function berhasil(Login $kejadian): void
   {
     $user = $kejadian->user;
-    Catatan::milik(request())?->loginBerhasil(
+    $catatan = Catatan::milik(request());
+    $catatan?->kunciTahan && Penahan::lepas($catatan->kunciTahan);
+    $catatan?->loginBerhasil(
       (string) ($user->email ?? $user->username ?? $user->name ?? $user->getAuthIdentifier()),
       $kejadian->remember ? 'Ingat saya' : null,
     );
+  }
+
+  /** Isian login tanpa sandi: nama kolom => isinya. */
+  private static function isian(array $kredensial): array
+  {
+    return array_filter($kredensial, fn ($nilai, $kunci) => is_string($nilai)
+      && ! preg_match('~pass|sandi|token|secret~i', (string) $kunci), ARRAY_FILTER_USE_BOTH);
+  }
+
+  /** Tempat pesannya ditampilkan. Di komponen Livewire, isiannya sering berada di dalam objek form (form.email). */
+  private static function kolom(string $kolom): string
+  {
+    $kolom = $kolom ?: 'email';
+    foreach (class_exists(Component::class, false) ? debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS) : [] as $langkah) {
+      if (! ($langkah['object'] ?? null) instanceof Component) {
+        continue;
+      }
+      foreach (get_object_vars($langkah['object']) as $nama => $isi) {
+        if (is_object($isi) ? property_exists($isi, $kolom) : is_array($isi) && array_key_exists($kolom, $isi)) {
+          return "$nama.$kolom";
+        }
+      }
+      break;
+    }
+
+    return $kolom;
   }
 }

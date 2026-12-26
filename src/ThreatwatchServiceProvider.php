@@ -2,6 +2,7 @@
 
 namespace Threatwatch;
 
+use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Http\Kernel;
@@ -34,6 +35,7 @@ final class ThreatwatchServiceProvider extends ServiceProvider
       ? $kernel->appendMiddlewareToGroup('web', PeriksaKiriman::class)
       : $router->pushMiddlewareToGroup('web', PeriksaKiriman::class);
 
+    Event::listen(Attempting::class, [PantauLogin::class, 'mencoba']);
     Event::listen(Failed::class, [PantauLogin::class, 'gagal']);
     Event::listen(Login::class, [PantauLogin::class, 'berhasil']);
 
@@ -45,7 +47,7 @@ final class ThreatwatchServiceProvider extends ServiceProvider
 
     if ($this->app->runningInConsole()) {
       $this->publishes([__DIR__ . '/../config/threatwatch.php' => config_path('threatwatch.php')], 'threatwatch-config');
-      $this->commands([Console\Pasang::class, Console\Blokir::class, Console\Lepas::class, Console\Sandi::class, Console\Status::class]);
+      $this->commands([Console\Pasang::class, Console\Blokir::class, Console\Lepas::class, Console\Sandi::class, Console\Tautan::class, Console\Status::class]);
     }
   }
 }

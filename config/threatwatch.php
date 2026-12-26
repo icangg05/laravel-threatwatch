@@ -9,15 +9,15 @@ return [
 
   /*
   | Alamat dasbor. Akunnya terpisah dari akun aplikasi: dibuat php artisan threatwatch:install, dan sandinya diganti
-  | dari dasbor (menu Pengaturan) atau dengan php artisan threatwatch:password.
+  | dari dasbor (menu Pengaturan) atau dengan php artisan threatwatch:password. Halaman loginnya hanya terbuka lewat link
+  | bertoken (alamat ini + /token); lupa linknya: php artisan threatwatch:link.
   */
   'alamat' => env('THREATWATCH_ALAMAT', 'threatwatch'),
 
   'tampilan' => [
     'nama' => env('APP_NAME', 'Laravel'),
-    'logo' => null,          // alamat gambar logo, mis. '/img/logo.svg'
-    'warna' => '#173454',    // warna bilah atas dan tombol utama
-    'kembali' => '/',        // tautan "Kembali", mis. '/admin'
+    'logo' => null,          // null = logo Threatwatch; atau alamat gambar lain, mis. '/img/logo.svg'
+    'warna' => '#173454',    // warna lambang, tombol utama, dan halaman masuk
 
     // 'ikut' = mengikuti tema yang sedang dipakai di aplikasi ini, dan terang bila aplikasinya tidak punya pilihan tema.
     // 'terang' atau 'gelap' = selalu itu. Tombol di dasbor bisa mengubahnya untuk peramban masing-masing.
@@ -27,6 +27,12 @@ return [
   ],
 
   'zona_waktu' => env('THREATWATCH_ZONA_WAKTU', 'Asia/Makassar'),
+
+  /*
+  | Tiga kali salah sandi menahan login aplikasi 60 detik (per nama dan jaringan). 'otomatis' = hanya bila aplikasinya
+  | belum menahan sendiri; true = selalu; false = tidak pernah.
+  */
+  'tahan_login' => 'otomatis',
 
   /*
   | Nilai awal aturan. Semuanya bisa diubah dari dasbor (menu Pengaturan); nilai dari dasbor mengalahkan yang di sini.
@@ -51,19 +57,13 @@ return [
   */
   'kecualikan' => [],
 
-  /* Alamat yang tidak dicatat di Lalu lintas selama tidak ada yang mencurigakan. */
-  'jangan_catat' => ['up', 'livewire/*', 'livewire-*/*', '_debugbar/*'],
-
-  /* Sama, menurut potongan User-Agent; mis. pemantau uptime atau pemanas cache milik situs ini sendiri. */
-  'jangan_catat_agen' => [],
-
   /* Aturan deteksi yang dimatikan: wordpress, webshell, rahasia, cadangan, sqli, xss, lfi, rce, unggahan, pemindai. */
   'matikan_aturan' => [],
 
   /* Guard yang dianggap "sudah login": kiriman form mereka tidak diperiksa, karena editor memang mengirim HTML. */
   'guard' => [null],
 
-  /* Lama dan jumlah catatan kunjungan yang disimpan. */
+  /* Lama dan jumlah catatan Lalu lintas yang disimpan. */
   'simpan_hari' => 14,
   'simpan_baris' => 20000,
 

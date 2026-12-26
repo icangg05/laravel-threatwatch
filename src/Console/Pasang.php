@@ -5,8 +5,11 @@ namespace Threatwatch\Console;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Threatwatch\Akun;
+use Threatwatch\Penahan;
+use Threatwatch\PenahanAplikasi;
+use Threatwatch\TautanMasuk;
 
-/** Aman dijalankan berulang kali: yang sudah ada tidak diubah. */
+/** Aman dijalankan berulang kali: yang sudah ada tidak diubah, kecuali blok .htaccess dari versi lama. */
 final class Pasang extends Command
 {
   protected $signature = 'threatwatch:install {--force : Jangan bertanya saat APP_ENV=production} {--tanpa-htaccess : Jangan menyentuh public/.htaccess}';
@@ -26,14 +29,29 @@ final class Pasang extends Command
       return self::FAILURE;
     }
 
-    // url(), bukan route(): cache rute lama di server belum mengenal rute dasbor.
-    $this->components->info('Dasbor: ' . url((string) config('threatwatch.alamat', 'threatwatch')));
+    $this->login();
+
     $sandi = Akun::buat();
     $sandi
       ? Sandi::tampilkan($this, Akun::USERNAME, $sandi)
-      : $this->line('  Akun dasbor sudah ada. Lupa sandinya? Jalankan: php artisan threatwatch:password');
+      : $this->line(['  Akun dasbor sudah ada. Lupa sandinya? Jalankan: php artisan threatwatch:password',
+        '  Link login  : <options=bold>' . TautanMasuk::alamat() . '</>']);
 
     return self::SUCCESS;
+  }
+
+  private function login(): void
+  {
+    $login = PenahanAplikasi::telusuri();
+    $belum = array_keys($login, false, true);
+    $ditahan = Penahan::MAKS_SALAH . ' kali salah sandi menahan login ' . Penahan::LAMA . ' detik';
+
+    $this->components->info(match (true) {
+      config('threatwatch.tahan_login') === false => 'Penahan login Threatwatch dimatikan di config.',
+      $login === [] => "Kode login tidak ditemukan. Bila aplikasinya memakai Auth::attempt(), $ditahan.",
+      $belum === [] => 'Login sudah ditahan oleh aplikasinya sendiri (' . implode(', ', array_keys($login)) . '), jadi tidak ditambah.',
+      default => implode(', ', $belum) . " belum menahan salah sandi. Sekarang $ditahan.",
+    });
   }
 
   private function htaccess(): void
@@ -46,11 +64,14 @@ final class Pasang extends Command
     }
 
     $isi = File::get($berkas);
-    if (str_contains($isi, 'BEGIN Threatwatch')) {
+    $blok = trim(File::get(__DIR__ . '/../../stubs/htaccess.txt'));
+    $lama = '~# BEGIN Threatwatch\b.*?# END Threatwatch\b~s';
+    $ada = preg_match($lama, $isi, $cocok) === 1;
+    if ($ada && $cocok[0] === $blok) {
       return;
     }
 
-    File::put($berkas, File::get(__DIR__ . '/../../stubs/htaccess.txt') . "\n" . $isi);
-    $this->components->info('Blok Threatwatch ditambahkan di paling atas public/.htaccess.');
+    File::put($berkas, $ada ? preg_replace_callback($lama, fn () => $blok, $isi, 1) : "$blok\n\n$isi");
+    $this->components->info($ada ? 'Blok Threatwatch di public/.htaccess diperbarui.' : 'Blok Threatwatch ditambahkan di paling atas public/.htaccess.');
   }
 }

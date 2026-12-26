@@ -3,11 +3,13 @@
 namespace Threatwatch\Tests;
 
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Pengaturan;
+use Threatwatch\Tampilan;
 
 class DasborTest extends TestCase
 {
@@ -21,9 +23,9 @@ class DasborTest extends TestCase
   {
     foreach ([null, $this->akun()] as $pengguna) {
       $pengguna && $this->actingAs($pengguna);
-      $this->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
-      $this->getJson('/threatwatch/lalu-lintas?sejak=0')->assertUnauthorized();
-      $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 0, 'alasan' => 'x'])->assertRedirect('/threatwatch/masuk');
+      $this->get('/threatwatch')->assertNotFound();
+      $this->getJson('/threatwatch/lalu-lintas?sejak=0')->assertNotFound();
+      $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 0, 'alasan' => 'x'])->assertNotFound();
     }
     $this->assertSame(0, Blokir::count());
   }
@@ -39,16 +41,103 @@ class DasborTest extends TestCase
     app(DaftarBlokir::class)->usulkan('36.85.9.11', 'Banyak 404, pemindai otomatis');
 
     $this->sebagaiAdmin();
-    $this->get('/threatwatch')->assertOk()->assertSee('Serangan hari ini')->assertSee('Mode pantau')->assertSee(self::TAMU)->assertHeader('Cache-Control', 'no-store, private');
+    $this->get('/threatwatch')->assertOk()->assertSee('Serangan hari ini')->assertSee('404 hari ini')->assertSee('Mode pantau')->assertSee(self::TAMU)->assertHeader('Cache-Control', 'no-store, private');
     $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('Chrome 143 · Windows')->assertSee('SQL injection')->assertDontSee('<script>alert(1)', false);
-    $this->get('/threatwatch/blokir')->assertOk()->assertSee('2404:c0:1:2::/64')->assertSee('Permanen')->assertSee('1 hari 1 jam lagi')->assertSee('36.85.9.11')->assertSee('Dilepas (Budi)');
+    $this->get('/threatwatch/blokir')->assertOk()->assertSee('2404:c0:1:2::/64')->assertSee('Permanen')->assertSee('1 hari 1 jam lagi')->assertSee('36.85.9.11')->assertDontSee('36.85.9.10')
+      ->assertSee('<tr data-jenis="otomatis">', false)->assertSee('<tr data-jenis="manual permanen">', false)
+      ->assertSee('id="dialog-yakin"', false)->assertSee('data-yakin="Blokir IP ini?"', false)->assertSee('data-yakin="Jadikan permanen?"', false)->assertSee('data-yakin="Lepas blokir IP ini?"', false);
     $this->get('/threatwatch/pengaturan')->assertOk()->assertSee('Nama terlarang');
-    $this->assertSame(0, Kunjungan::whereNull('jenis')->where('alamat', 'like', '/threatwatch%')->count(), 'dasbor tidak mencatat dirinya sendiri');
+    $this->assertSame(0, Kunjungan::where('alamat', 'like', '/threatwatch%')->where('jenis', '!=', 'login_berhasil')->count(), 'dasbor tidak mencatat dirinya sendiri');
+  }
+
+  public function test_bendera_ip_terblokir_dan_nama_yang_ditebak(): void
+  {
+    $this->get('/cari', ['CF-IPCountry' => 'XX']);
+    $this->post('/login', ['email' => 'administrator', 'password' => 'x'], ['CF-IPCountry' => 'NL']);
+    $this->dari('36.85.7.7')->sebagaiAdmin(); // IP yang tadi sudah diblokir
+    $this->get('/threatwatch/lalu-lintas')->assertOk()
+      ->assertSee('alt="Belanda"', false)->assertSee('aria-label="Negara tidak diketahui"', false)
+      ->assertSee('<b class="tebakan">administrator</b>', false)->assertSee('class="ip satu terblokir"', false)->assertSee('>Diblokir</span>', false);
+    $this->get('/threatwatch/blokir')->assertOk()->assertSee('alt="Belanda"', false);
+  }
+
+  public function test_setiap_negara_punya_bendera(): void
+  {
+    $sumber = dirname(__DIR__) . '/resources';
+    $negara = array_keys(require "$sumber/negara.php");
+    $this->assertSame($negara, array_map(fn ($b) => basename($b, '.svg'), glob("$sumber/bendera/*.svg")));
+    $this->assertCount(250, $negara, '249 negara ISO 3166-1 dan Kosovo');
+  }
+
+  public function test_font_dikirim_tanpa_session(): void
+  {
+    $r = $this->get('/threatwatch/font/roboto')->assertOk()->assertHeader('Content-Type', 'font/woff2');
+    $this->assertStringContainsString('immutable', $r->headers->get('Cache-Control'));
+    $this->assertSame([], $r->headers->getCookies());
+    $this->get('/threatwatch/font/lain')->assertNotFound();
+  }
+
+  public function test_hasil_tindakan_dan_galat_menjadi_toast(): void
+  {
+    $this->sebagaiAdmin();
+    $kirim = fn (string $ip) => $this->from('/threatwatch/blokir')->followingRedirects()->post('/threatwatch/blokir', ['ip' => $ip, 'lama' => 3600, 'alasan' => 'x']);
+    $kirim('36.85.1.3')->assertSee('class="toast baik" role="status"', false)->assertSee('36.85.1.3 diblokir selama 1 jam.');
+    $kirim('127.0.0.1')->assertSee('class="toast buruk" role="alert"', false)->assertSee('IP lokal tidak bisa diblokir.');
+  }
+
+  public function test_kartu_di_halaman_blokir_punya_keterangan(): void
+  {
+    app(DaftarBlokir::class)->usulkan('36.85.1.9', 'Cari celah WordPress');
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/blokir')->assertSee('Belum diblokir, menunggu Anda')->assertSee('Sudah melewati batas di Pengaturan')
+      ->assertSee('Tidak bisa membuka situs sampai waktunya habis')->assertSee('Tutup akses IP yang Anda curigai');
+  }
+
+  public function test_nomor_halaman_lalu_lintas(): void
+  {
+    foreach (range(1, 60) as $i) {
+      Kunjungan::create(['waktu' => now(), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => "/hilang-$i.", 'status' => 404, 'jenis' => 'tidak_ada']);
+    }
+    $this->sebagaiAdmin();
+    $alamat = '/threatwatch/lalu-lintas?jenis=tidak_ada';
+    $this->get($alamat)->assertSee('<b>1–25</b> dari <b>60</b>', false)->assertSee('/hilang-60.')->assertDontSee('/hilang-35.')->assertSee('data-terakhir="', false)
+      ->assertSee('jenis=tidak_ada&amp;halaman=2" rel="next"', false);
+    $this->get("$alamat&halaman=3")->assertSee('<b>51–60</b> dari <b>60</b>', false)->assertSee('/hilang-1.')->assertDontSee('/hilang-11.')->assertDontSee('data-terakhir="', false)->assertSee('Ke yang terbaru');
+    $this->get("$alamat&halaman=99")->assertRedirect("$alamat&halaman=3");
+
+    $akhir = Kunjungan::max('id');
+    $this->assertSame('', $this->getJson("$alamat&sejak=$akhir")->json('nomor'));
+    $this->get('/hilang-lagi');
+    $baru = $this->getJson("$alamat&sejak=$akhir")->json();
+    $this->assertStringContainsString('dari <b>61</b>', $baru['nomor']);
+    $this->assertStringNotContainsString('sejak', $baru['nomor']);
+  }
+
+  public function test_rincian_menyebut_batas_blokir_dan_tombolnya_blokir_lagi_setelah_dilepas(): void
+  {
+    $this->travelTo(Carbon::parse('2026-03-02 10:00', 'Asia/Makassar'));
+    $daftar = app(DaftarBlokir::class);
+    $daftar->blokir('36.85.1.9', 172800, 'Coba login nama terlarang: admin', 'login');
+    $this->dari('36.85.1.9')->get('/')->assertForbidden();
+    $this->dari(self::TAMU)->sebagaiAdmin();
+    $lihat = fn () => $this->get('/threatwatch/lalu-lintas?tanggal=semua&jenis=diblokir')->assertOk();
+    $lihat()->assertSee('Diblokir sampai 4 Mar 10.00 WITA')->assertDontSee('>Blokir lagi<', false);
+
+    $this->travel(5)->minutes();
+    $daftar->lepas('36.85.1.9', 'Budi');
+    $lihat()->assertSee('Blokirnya sudah dilepas 10.05.00 WITA')->assertSee('>Blokir lagi<', false);
+    $this->get('/threatwatch')->assertSee('>Blokir lagi<', false);
+
+    $daftar->blokir('36.85.1.9', null, 'x', 'manual', 'Budi');
+    $lihat()->assertSee('Diblokir permanen');
+    $daftar->blokir('36.85.1.9', 60, 'x');
+    $this->travel(2)->minutes();
+    $lihat()->assertSee('Blokirnya sudah habis 10.06.00 WITA')->assertSee('>Blokir lagi<', false);
   }
 
   public function test_lalu_lintas_disaring_dan_menyegar(): void
   {
-    $this->get('/cari?q=ktp');
+    $this->get('/cari?q=ktp<script>');
     $this->get('/tidak-ada');
     $this->sebagaiAdmin();
     $this->get('/threatwatch/lalu-lintas?jenis=tidak_ada')->assertSee('/tidak-ada')->assertDontSee('q=ktp');
@@ -59,6 +148,50 @@ class DasborTest extends TestCase
     $this->assertSame(Kunjungan::max('id'), $json['terakhir']);
     $this->assertStringContainsString('/tidak-ada', $json['html']);
     $this->assertStringNotContainsString('q=ktp', $json['html']);
+  }
+
+  public function test_lalu_lintas_hari_ini_kecuali_tanggalnya_dipilih(): void
+  {
+    config(['threatwatch.zona_waktu' => 'Asia/Makassar']);
+    $this->travelTo(Carbon::parse('2026-12-26 10:00', 'Asia/Makassar'));
+    foreach (['/hari-ini' => '2026-12-26 00:00:05', '/kemarin' => '2026-12-25 23:59:55', '/minggu-lalu' => '2026-12-20 08:00:00'] as $alamat => $waktu) {
+      Kunjungan::create(['waktu' => Carbon::parse($waktu, 'Asia/Makassar')->utc(), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => $alamat, 'status' => 200]);
+    }
+    $this->sebagaiAdmin();
+
+    foreach ([
+      '' => ['/hari-ini'], 'tanggal=2026-12-25' => ['/kemarin'], 'tanggal=2026-12-25..2026-12-26' => ['/hari-ini', '/kemarin'],
+      'tanggal=2026-12-26..2026-12-25' => ['/hari-ini', '/kemarin'], 'tanggal=semua' => ['/hari-ini', '/kemarin', '/minggu-lalu'],
+      'tanggal=2026-02-31' => ['/hari-ini'],
+    ] as $tanggal => $tampak) {
+      $isi = $this->get("/threatwatch/lalu-lintas?$tanggal")->assertOk()->getContent();
+      preg_match_all('~</span> (/(?:hari-ini|kemarin|minggu-lalu))</div>~', $isi, $ada);
+      $this->assertEqualsCanonicalizing($tampak, $ada[1], $tanggal);
+      $this->assertSame(in_array('/hari-ini', $tampak, true), preg_match('~<tbody\s+data-langsung~', $isi) === 1, 'hanya menyegar bila hari ini ikut dipilih');
+    }
+
+    $this->get('/threatwatch/lalu-lintas')->assertSee('00.00.05 WITA')->assertSee('Hari ini');
+    $this->get('/threatwatch/lalu-lintas?tanggal=2026-12-25')->assertSee('25 Des 23.59 WITA')->assertSee('Kemarin');
+    $this->get('/threatwatch/lalu-lintas?tanggal=2026-12-22')->assertSee('Tidak ada catatan')->assertSee('tanggal=semua', false);
+  }
+
+  public function test_waktu_memakai_singkatan_zonanya(): void
+  {
+    $this->travelTo(Carbon::parse('2026-12-26 03:04:05', 'UTC'));
+    foreach (['Asia/Jakarta' => '10.04.05 WIB', 'Asia/Makassar' => '11.04.05 WITA', 'Asia/Jayapura' => '12.04.05 WIT'] as $zona => $tulisan) {
+      config(['threatwatch.zona_waktu' => $zona]);
+      $this->assertSame($tulisan, Tampilan::waktu(now()));
+    }
+  }
+
+  public function test_daftar_status_code_lengkap(): void
+  {
+    $status = Tampilan::status();
+    $this->assertSame([], array_diff(array_keys(\Symfony\Component\HttpFoundation\Response::$statusTexts), array_keys($status)));
+    $this->get('/tidak-ada');
+    $this->sebagaiAdmin();
+    $r = $this->get('/threatwatch/lalu-lintas')->assertSee('data-status="404" title="Not Found"', false);
+    $this->assertSame(count($status), substr_count($r->getContent(), '<div data-kode="'));
   }
 
   public function test_admin_boleh_mencari_pola_serangan_dan_tidak_ditawari_memblokir_dirinya(): void

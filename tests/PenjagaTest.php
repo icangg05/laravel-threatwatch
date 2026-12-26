@@ -11,16 +11,20 @@ use Threatwatch\DaftarBlokir;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Pencatat;
+use Threatwatch\Pengaturan;
+use Threatwatch\TautanMasuk;
 use Threatwatch\Threatwatch;
 
 class PenjagaTest extends TestCase
 {
-  public function test_kunjungan_biasa_dicatat_tanpa_jenis(): void
+  public function test_hanya_kejadian_yang_dicatat_bukan_kunjungan_biasa(): void
   {
-    $this->get('/cari?q=ktp&token=rahasia123', ['CF-IPCountry' => 'ID'])->assertOk();
+    $this->get('/cari?q=ktp', ['CF-IPCountry' => 'ID'])->assertOk();
+    $this->assertSame(0, Kunjungan::count());
 
+    $this->get('/tidak-ada?q=ktp&token=rahasia123', ['CF-IPCountry' => 'ID'])->assertNotFound();
     $k = Kunjungan::sole();
-    $this->assertSame([null, self::TAMU, 'ID', 200, '/cari?q=ktp&token=***'], [$k->jenis, $k->ip, $k->negara, $k->status, $k->alamat]);
+    $this->assertSame(['tidak_ada', self::TAMU, 'ID', 404, '/tidak-ada?q=ktp&token=***'], [$k->jenis, $k->ip, $k->negara, $k->status, $k->alamat]);
   }
 
   public function test_ip_terblokir_ditolak_dan_jalan_darurat_membukanya(): void
@@ -112,6 +116,33 @@ class PenjagaTest extends TestCase
     $this->assertSame(1, Kunjungan::where('jenis', 'serangan')->count());
   }
 
+  public function test_halaman_asal_form_dicatat(): void
+  {
+    $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
+    $jahat = ['isi' => "Uji' OR '1'='1"];
+    $livewire = fn (mixed $jalur) => ['components' => [['snapshot' => json_encode(['memo' => ['path' => $jalur]]), 'updates' => $jahat]]];
+    $asal = fn () => Kunjungan::orderByDesc('id')->first()->asal;
+
+    $this->postJson('/kontak', $livewire('ppid/permohonan'), ['Referer' => 'http://localhost/lain'])->assertOk();
+    $this->assertSame('/ppid/permohonan', $asal());
+    $this->postJson('/kontak', $livewire('/'))->assertOk();
+    $this->assertSame('/', $asal());
+    $this->postJson('/kontak', $livewire(['x']))->assertOk();
+    $this->assertNull($asal());
+
+    foreach ([['http://localhost/hubungi?token=abc', '/hubungi'], ['http://localhost', '/'], ['http://localhost/kontak', null], ['https://lain.test/hubungi', null], ['http://:80', null], ['', null]] as [$rujukan, $harap]) {
+      $this->post('/kontak', $jahat, ['Referer' => $rujukan])->assertOk();
+      $this->assertSame($harap, $asal(), $rujukan);
+    }
+    $this->post('/kontak', $jahat, ['Referer' => TautanMasuk::alamat()]);
+    $this->assertSame('/threatwatch/***', $asal());
+    $this->get('/.env', ['Referer' => 'http://localhost/hubungi']);
+    $this->assertNull($asal());
+
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/lalu-lintas?cari=ppid/permo')->assertSee('dari</span> /ppid/permohonan</div>', false)->assertSee('ke /kontak</div>', false)->assertDontSee('dari</span> /hubungi', false);
+  }
+
   public function test_banyak_404(): void
   {
     $this->lindungi(['banyak_404' => 5]);
@@ -156,10 +187,12 @@ class PenjagaTest extends TestCase
     $this->akun();
     for ($i = 0; $i < 9; $i++) {
       $this->post('/login', ['email' => 'budi@contoh.go.id', 'password' => 'salah-sekali'])->assertStatus(422);
+      $i % 3 === 2 && $this->travel(61)->seconds(); // tiap tiga kali salah, login ditahan 60 detik
     }
     $this->get('/')->assertOk();
-    $this->post('/login', ['email' => 'budi@contoh.go.id', 'password' => 'salah-sekali']);
+    $this->post('/login', ['email' => 'budi@contoh.go.id', 'password' => 'salah-sekali'])->assertForbidden()->assertSee('Akses dibatasi');
     $this->get('/')->assertForbidden();
+    $this->assertSame([422, 403], Kunjungan::where('jenis', 'login_gagal')->distinct()->orderByDesc('status')->pluck('status')->all());
 
     $this->assertSame('Salah sandi 10 kali dalam 1 jam', Blokir::sole()->alasan);
     $k = Kunjungan::where('jenis', 'login_gagal')->first();
@@ -171,11 +204,32 @@ class PenjagaTest extends TestCase
   {
     $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
     $this->akun('root');
-    $this->post('/login', ['email' => 'root', 'password' => 'x']);
+    $this->post('/login', ['email' => 'root', 'password' => 'x'])->assertStatus(422);
     $this->get('/')->assertOk();
-    $this->post('/login', ['email' => 'Admin', 'password' => 'x']);
+    $this->post('/login', ['email' => ' Admin ', 'password' => 'x'])->assertForbidden()->assertSee('Akses dibatasi');
     $this->get('/')->assertForbidden();
     $this->assertSame('Coba login nama terlarang: admin', Blokir::sole()->alasan);
+
+    $this->dari('36.85.1.3')->postJson('/login', ['email' => 'admin', 'password' => 'x'])->assertForbidden()->assertJsonStructure(['message']);
+    $this->dari('127.0.0.1')->post('/login', ['email' => 'admin', 'password' => 'x'])->assertStatus(422);
+    $this->get('/')->assertOk();
+  }
+
+  public function test_kesalahan_sebelum_blokirnya_dilepas_tidak_dihitung_lagi(): void
+  {
+    $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
+    app(Pengaturan::class)->simpan(['gagal_login' => 3]);
+    $salah = fn () => $this->post('/login', ['email' => uniqid() . '@contoh.go.id', 'password' => 'x']);
+    $salah()->assertStatus(422);
+    $salah()->assertStatus(422);
+    $salah()->assertForbidden();
+
+    $this->travel(5)->minutes();
+    app(DaftarBlokir::class)->lepas(self::TAMU, 'Budi');
+    $this->travel(5)->seconds();
+    $salah()->assertStatus(422);
+    $salah()->assertStatus(422);
+    $salah()->assertForbidden();
   }
 
   public function test_login_berhasil_dicatat(): void
@@ -204,17 +258,6 @@ class PenjagaTest extends TestCase
     $this->get('/')->assertForbidden();
   }
 
-  public function test_yang_tidak_perlu_dicatat_tetap_dicatat_bila_mencurigakan(): void
-  {
-    config(['threatwatch.jangan_catat' => ['cari'], 'threatwatch.jangan_catat_agen' => ['Pemanas/']]);
-    $this->get('/cari');
-    $this->get('/', ['User-Agent' => 'Pemanas/1.0']);
-    $this->assertSame(0, Kunjungan::count());
-    $this->get('/cari?q=<script>x</script>');
-    $this->get('/tidak-ada', ['User-Agent' => 'Pemanas/1.0']);
-    $this->assertSame(['serangan', 'tidak_ada'], Kunjungan::orderBy('id')->pluck('jenis')->all());
-  }
-
   public function test_bisa_dimatikan(): void
   {
     app(DaftarBlokir::class)->blokir(self::TAMU, 3600, 'x');
@@ -225,18 +268,18 @@ class PenjagaTest extends TestCase
 
   public function test_catatan_lama_dibuang(): void
   {
-    $this->get('/');
+    $this->get('/lama');
     $this->travel(15)->days();
-    $this->get('/cari');
+    $this->get('/baru');
     app(Pencatat::class)->bersihkan();
-    $this->assertSame(['/cari'], Kunjungan::pluck('alamat')->all());
+    $this->assertSame(['/baru'], Kunjungan::pluck('alamat')->all());
 
     config(['threatwatch.simpan_baris' => 2]);
     foreach (range(1, 4) as $i) {
-      $this->get("/cari?q=$i");
+      $this->get("/baru?q=$i");
     }
     app(Pencatat::class)->bersihkan();
-    $this->assertSame(['/cari?q=3', '/cari?q=4'], Kunjungan::orderBy('id')->pluck('alamat')->all());
+    $this->assertSame(['/baru?q=3', '/baru?q=4'], Kunjungan::orderBy('id')->pluck('alamat')->all());
   }
 
   public function test_perintah_artisan(): void

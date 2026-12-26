@@ -4,47 +4,49 @@ namespace Threatwatch\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
 use Threatwatch\Catatan;
 use Threatwatch\Models\Admin;
+use Threatwatch\Penahan;
+use Threatwatch\Penilai;
+use Threatwatch\TautanMasuk;
 
-/** Login dasbor. Tiga kali salah menahan login 1 menit; sepuluh kali dalam 1 jam memblokir IP-nya (Penilai). */
+/** Login dasbor. Tiga kali salah menahan login 1 menit; terlalu sering, atau memakai nama terlarang, memblokir IP-nya (Penilai). */
 final class MasukController
 {
-  private const MAKS_SALAH = 3;
-
-  private const LAMA_TAHAN = 60;
-
-  public function form()
+  public function form(string $token)
   {
+    abort_unless(TautanMasuk::cocok($token), 404);
+
     return Akun::aktif()
       ? redirect()->route('threatwatch.ringkasan')
-      : response()->view('threatwatch::masuk', ['adaAkun' => Admin::exists()])->header('Cache-Control', 'no-store, private');
+      : response()->view('threatwatch::masuk')->header('Cache-Control', 'no-store, private');
   }
 
-  public function masuk(Request $request): RedirectResponse
+  public function masuk(Request $request, string $token, Penilai $penilai): RedirectResponse
   {
+    abort_unless(TautanMasuk::cocok($token), 404);
     $data = $request->validate(['username' => 'required|string|max:100', 'password' => 'required|string|max:200'], [
       'username.required' => 'Tulis username.', 'password.required' => 'Tulis kata sandi.',
     ]);
 
     $ulang = fn (string $pesan) => back()->withInput(['username' => $data['username']])->withErrors(['username' => $pesan]);
-    $kunci = 'threatwatch-masuk:' . AlamatIp::jaring(AlamatIp::dari($request));
-    if (RateLimiter::tooManyAttempts($kunci, self::MAKS_SALAH)) {
-      return $ulang('Terlalu banyak percobaan. Coba lagi dalam ' . max(1, RateLimiter::availableIn($kunci)) . ' detik.');
+    $kunci = Penahan::kunci(AlamatIp::jaring(AlamatIp::dari($request)));
+    $akunAda = Admin::where('username', $data['username'])->exists();
+    // Nama terlarang tidak ikut menunggu: percobaannya diteruskan supaya IP-nya langsung diblokir (Penilai).
+    if (($akunAda || ! $penilai->terlarang($data['username'])) && $sisa = Penahan::sisa($kunci)) {
+      return $ulang(Penahan::pesan($sisa));
     }
 
     if (! Akun::masuk($data['username'], $data['password'])) {
-      RateLimiter::hit($kunci, self::LAMA_TAHAN);
-      // akunAda: salah ketik "admin" di sini cukup dihitung, tidak langsung diblokir sebagai nama terlarang.
-      Catatan::milik($request)?->loginGagal($data['username'], true, 'Login dasbor Threatwatch');
+      Penahan::salah($kunci);
+      Catatan::milik($request)?->loginGagal($data['username'], $akunAda, 'Login dasbor Threatwatch');
 
       return $ulang('Username atau kata sandi salah.');
     }
 
-    RateLimiter::clear($kunci);
+    Penahan::lepas($kunci);
     Catatan::milik($request)?->loginBerhasil($data['username'], 'Login dasbor Threatwatch');
 
     return redirect()->route('threatwatch.ringkasan');
@@ -54,7 +56,14 @@ final class MasukController
   {
     Akun::keluar();
 
-    return redirect()->route('threatwatch.masuk');
+    return redirect()->to(TautanMasuk::alamat());
+  }
+
+  public function gantiLink(): RedirectResponse
+  {
+    TautanMasuk::baru();
+
+    return back()->with('threatwatch', 'Link login diganti. Simpan yang baru, karena yang lama sudah tidak bisa dibuka.');
   }
 
   public function gantiSandi(Request $request): RedirectResponse

@@ -1,0 +1,2 @@
+{{-- $k: Kunjungan atau Blokir, $negara: kode negaranya, $merah: sedang diblokir, $tulis: tulisan lain untuk IP-nya. --}}
+<span class="alamat-ip">{{ \Threatwatch\Tampilan::bendera($negara) }}<a class="ip satu {{ $merah ? 'terblokir' : '' }}" href="{{ route('threatwatch.lalu-lintas', ['tanggal' => 'semua', 'cari' => $k->ip]) }}" title="{{ $k->ip }}{{ $merah ? ' (diblokir)' : '' }}">{{ $tulis ?? $k->ip }}</a></span>

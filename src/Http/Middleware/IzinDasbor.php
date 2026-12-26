@@ -7,15 +7,16 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Threatwatch\Akun;
 
-/** Dasbor hanya untuk akun Threatwatch (Threatwatch\Akun); login di aplikasi tidak berlaku di sini. */
+/**
+ * Dasbor hanya untuk akun Threatwatch (Threatwatch\Akun); login di aplikasi tidak berlaku di sini. Yang belum masuk
+ * mendapat 404, bukan dialihkan ke halaman login, karena itu akan membocorkan link loginnya.
+ */
 final class IzinDasbor
 {
   public function handle(Request $request, Closure $next): Response
   {
-    if (Akun::aktif()) {
-      return $next($request);
-    }
+    abort_unless((bool) Akun::aktif(), 404);
 
-    return $request->expectsJson() ? response()->json(['message' => 'Silakan masuk lagi.'], 401) : redirect()->route('threatwatch.masuk');
+    return $next($request);
   }
 }

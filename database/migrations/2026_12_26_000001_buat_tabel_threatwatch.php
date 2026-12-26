@@ -17,7 +17,7 @@ return new class extends Migration
       $t->string('metode', 10);
       $t->string('alamat', 500);
       $t->unsignedSmallInteger('status');
-      $t->string('jenis', 20)->nullable();    // Threatwatch\Models\Kunjungan::JENIS; null = kunjungan biasa
+      $t->string('jenis', 20)->nullable();    // Threatwatch\Models\Kunjungan::JENIS
       $t->string('aturan', 100)->nullable();
       $t->string('rincian', 300)->nullable();
       $t->string('pengguna', 150)->nullable();

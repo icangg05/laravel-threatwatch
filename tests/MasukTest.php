@@ -11,6 +11,8 @@ use Threatwatch\Akun;
 use Threatwatch\Models\Admin;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
+use Threatwatch\TautanMasuk;
+use Threatwatch\Threatwatch;
 
 class MasukTest extends TestCase
 {
@@ -22,17 +24,24 @@ class MasukTest extends TestCase
 
   private function masuk(string $sandi, string $username = Akun::USERNAME)
   {
-    return $this->post('/threatwatch/masuk', ['username' => $username, 'password' => $sandi]);
+    return $this->post(TautanMasuk::alamat(), ['username' => $username, 'password' => $sandi]);
+  }
+
+  public function test_logo_dan_ikon_tab_milik_threatwatch_kecuali_diganti(): void
+  {
+    $logo = \Threatwatch\Tampilan::logo();
+    $this->assertNotFalse(simplexml_load_string(base64_decode(explode(',', $logo)[1])));
+    $this->get(TautanMasuk::alamat())->assertOk()->assertSee('<link rel="icon" type="image/svg+xml" href="' . $logo . '">', false)->assertSee('<img src="' . $logo . '"', false);
+    config(['threatwatch.tampilan.logo' => '/img/lain.svg']);
+    $this->get(TautanMasuk::alamat())->assertSee('<img src="/img/lain.svg"', false);
   }
 
   public function test_akun_dibuat_sekali_dengan_sandi_acak(): void
   {
-    $this->get('/threatwatch/masuk')->assertOk()->assertSee('threatwatch:install');
     $sandi = Akun::buat();
     $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{20}$/', $sandi);
     $this->assertNull(Akun::buat());
     $this->assertStringNotContainsString($sandi, Admin::sole()->password);
-    $this->get('/threatwatch/masuk')->assertOk()->assertDontSee('threatwatch:install');
   }
 
   public function test_masuk_dan_keluar_tanpa_menyentuh_login_aplikasi(): void
@@ -42,19 +51,19 @@ class MasukTest extends TestCase
     $sandi = Akun::buat();
 
     $this->masuk('salah')->assertRedirect()->assertSessionHasErrors('username');
-    $this->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
+    $this->get('/threatwatch')->assertNotFound();
     $this->masuk($sandi)->assertRedirect('/threatwatch');
-    $this->get('/threatwatch')->assertOk()->assertSee('masih sandi awal');
-    $this->get('/threatwatch/masuk')->assertRedirect('/threatwatch');
+    $this->get('/threatwatch')->assertOk()->assertSee('Dibuat acak oleh sistem');
+    $this->get(TautanMasuk::alamat())->assertRedirect('/threatwatch');
     $this->assertTrue(Auth::user()->is($budi));
 
-    $this->post('/threatwatch/keluar')->assertRedirect('/threatwatch/masuk');
-    $this->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
+    $this->post('/threatwatch/keluar')->assertRedirect(TautanMasuk::alamat());
+    $this->get('/threatwatch')->assertNotFound();
     $this->assertTrue(Auth::user()->is($budi));
 
     Event::assertNotDispatched(Login::class);
     Event::assertNotDispatched(Failed::class);
-    $this->assertSame(['login_gagal', 'login_berhasil'], Kunjungan::whereNotNull('jenis')->orderBy('id')->pluck('jenis')->all());
+    $this->assertSame(['login_gagal', 'login_berhasil'], Kunjungan::whereNotIn('jenis', ['tidak_ada'])->orderBy('id')->pluck('jenis')->all());
     $this->assertStringNotContainsString($sandi, Kunjungan::all()->toJson());
   }
 
@@ -65,20 +74,42 @@ class MasukTest extends TestCase
       $this->masuk('salah');
     }
     $this->masuk($sandi)->assertSessionHasErrors('username');
-    $this->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
+    $this->get('/threatwatch')->assertNotFound();
     $this->travel(61)->seconds();
     $this->masuk($sandi)->assertRedirect('/threatwatch');
   }
 
-  public function test_salah_ketik_admin_tidak_langsung_diblokir_tetapi_sepuluh_kali_diblokir(): void
+  public function test_nama_terlarang_langsung_diblokir_juga_saat_login_sedang_ditahan(): void
   {
     Akun::buat();
-    $this->masuk('salah', 'admin');
-    $this->assertSame(0, Blokir::count());
-    foreach (range(1, 9) as $_) {
-      $this->travel(61)->seconds();
-      $this->masuk('salah', 'admin');
+    foreach (range(1, 3) as $_) {
+      $this->masuk('salah');
     }
+    $this->masuk('salah')->assertSessionHasErrors('username');
+    $this->assertSame(0, Blokir::count());
+    $this->masuk('salah', 'Admin')->assertForbidden()->assertSee('Akses dibatasi');
+    $this->assertSame('Coba login nama terlarang: admin', Blokir::sole()->alasan);
+    $this->get(TautanMasuk::alamat())->assertForbidden();
+  }
+
+  public function test_nama_terlarang_yang_ada_akunnya_hanya_dihitung_sebagai_salah_sandi(): void
+  {
+    Akun::buat();
+    Admin::query()->update(['username' => 'admin']);
+    $this->masuk('salah', 'admin')->assertRedirect()->assertSessionHasErrors('username');
+    $this->assertSame(0, Blokir::count());
+    $this->masuk('salah', 'root')->assertForbidden();
+    $this->assertSame('Coba login nama terlarang: root', Blokir::sole()->alasan);
+  }
+
+  public function test_sepuluh_kali_salah_diblokir(): void
+  {
+    Akun::buat();
+    foreach (range(1, 9) as $_) {
+      $this->masuk('salah')->assertRedirect();
+      $this->travel(61)->seconds();
+    }
+    $this->masuk('salah')->assertForbidden();
     $this->assertSame('Salah sandi 10 kali dalam 1 jam', Blokir::sole()->alasan);
   }
 
@@ -93,11 +124,62 @@ class MasukTest extends TestCase
 
     $perangkatLain = session('threatwatch_admin');
     $kirim([])->assertSessionHasNoErrors();
-    $this->get('/threatwatch')->assertOk()->assertDontSee('masih sandi awal');
+    $this->get('/threatwatch')->assertOk()->assertSee('Memakai sandi buatan Anda');
 
-    $this->withSession(['threatwatch_admin' => $perangkatLain])->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
+    $this->withSession(['threatwatch_admin' => $perangkatLain])->get('/threatwatch')->assertNotFound();
     $this->masuk($lama)->assertSessionHasErrors('username');
     $this->masuk($baru)->assertRedirect('/threatwatch');
+  }
+
+  public function test_halaman_login_hanya_terbuka_dengan_tokennya(): void
+  {
+    $link = TautanMasuk::alamat();
+    $this->assertMatchesRegularExpression('~/threatwatch/[A-Za-z0-9]{24}$~', $link);
+    $this->assertSame([$link, $link], [TautanMasuk::alamat(), Threatwatch::tautanMasuk()], 'tidak berganti sendiri');
+
+    $sandi = Akun::buat();
+    $isi = ['username' => Akun::USERNAME, 'password' => $sandi];
+    $this->get($link)->assertOk()->assertSee('Masuk ke dasbor')->assertHeader('Cache-Control', 'no-store, private');
+    foreach (['', '/masuk', '/' . str_repeat('a', 24), '/' . substr($link, -23), '/' . strtolower(substr($link, -24))] as $lain) {
+      $this->get("/threatwatch$lain")->assertNotFound()->assertDontSee('Masuk ke dasbor')->assertDontSee(substr($link, -24));
+    }
+    $this->post('/threatwatch/' . str_repeat('a', 24), $isi)->assertNotFound();
+    $this->get('/threatwatch')->assertNotFound();
+
+    $this->post($link, ['password' => 'salah'] + $isi)->assertSessionHasErrors('username');
+    $this->post($link, $isi)->assertRedirect('/threatwatch');
+    $this->assertSame(['/threatwatch/***'], Kunjungan::whereIn('jenis', ['login_gagal', 'login_berhasil'])->distinct()->pluck('alamat')->all(), 'tokennya tidak ikut dicatat');
+  }
+
+  public function test_link_login_diganti_dari_pengaturan_dan_artisan(): void
+  {
+    $this->post('/threatwatch/link')->assertNotFound();
+    $this->sebagaiAdmin();
+    $lama = TautanMasuk::alamat();
+    $this->get('/threatwatch/pengaturan')->assertOk()->assertSee($lama);
+
+    $this->from('/threatwatch/pengaturan')->post('/threatwatch/link')->assertRedirect('/threatwatch/pengaturan')->assertSessionHas('threatwatch');
+    $baru = TautanMasuk::alamat();
+    $this->assertNotSame($lama, $baru);
+    $this->get('/threatwatch/pengaturan')->assertOk()->assertSee($baru)->assertDontSee($lama);
+    $this->get($lama)->assertNotFound();
+
+    $this->artisan('threatwatch:link')->expectsOutputToContain($baru)->assertSuccessful()->run();
+    $this->artisan('threatwatch:link', ['--baru' => true])->doesntExpectOutputToContain($baru)->assertSuccessful()->run();
+    $this->post('/threatwatch/keluar')->assertRedirect(TautanMasuk::alamat());
+    $this->get($baru)->assertNotFound();
+  }
+
+  public function test_pemasangan_menampilkan_username_sandi_dan_link(): void
+  {
+    $pasang = fn () => $this->artisan('threatwatch:install', ['--tanpa-htaccess' => true]);
+    try {
+      $pasang()->expectsOutputToContain('Username    : ' . Akun::USERNAME)->expectsOutputToContain('Kata sandi  : ')->expectsOutputToContain('/threatwatch/')->assertSuccessful()->run();
+      $link = TautanMasuk::alamat();
+      $pasang()->expectsOutputToContain('Akun dasbor sudah ada')->expectsOutputToContain($link)->assertSuccessful()->run();
+    } finally {
+      @unlink(config_path('threatwatch.php'));
+    }
   }
 
   public function test_lupa_sandi_lewat_artisan(): void
@@ -105,7 +187,7 @@ class MasukTest extends TestCase
     $this->artisan('threatwatch:password')->assertFailed();
     $lama = $this->sebagaiAdmin();
     $this->artisan('threatwatch:password')->expectsOutputToContain(Akun::USERNAME)->assertSuccessful();
-    $this->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
+    $this->get('/threatwatch')->assertNotFound();
     $this->masuk($lama)->assertSessionHasErrors('username');
   }
 
@@ -119,8 +201,8 @@ class MasukTest extends TestCase
 
   public function test_tema(): void
   {
-    $this->get('/threatwatch/masuk')->assertSee('"tema":"ikut"', false)->assertSee('hs_theme');
+    $this->get(TautanMasuk::alamat())->assertSee('"tema":"ikut"', false)->assertSee('hs_theme');
     config(['threatwatch.tampilan.tema' => 'terang']);
-    $this->get('/threatwatch/masuk')->assertSee('"tema":"terang"', false);
+    $this->get(TautanMasuk::alamat())->assertSee('"tema":"terang"', false);
   }
 }

@@ -27,6 +27,11 @@ class Blokir extends Model
       ->where(fn (Builder $q) => $q->whereNull('sampai')->orWhere('sampai', '>', now()));
   }
 
+  public function berlaku(): bool
+  {
+    return ! $this->usulan && $this->dilepas_pada === null && ($this->sampai === null || $this->sampai->isFuture());
+  }
+
   /** IPv6 diblokir satu jaringan, jadi ditampilkan sebagai jaringannya. */
   public function nama(): string
   {

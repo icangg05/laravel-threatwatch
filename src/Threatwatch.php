@@ -26,6 +26,15 @@ final class Threatwatch
   }
 
   /**
+   * Untuk tautan "Keamanan" di menu admin aplikasi: halaman login dasbor, atau langsung dasbornya bila sudah masuk.
+   * Alamatnya rahasia, jadi tampilkan hanya kepada admin yang memang mengurus keamanan.
+   */
+  public static function tautanMasuk(): string
+  {
+    return TautanMasuk::alamat();
+  }
+
+  /**
    * Untuk angka di menu admin aplikasi: IP yang diblokir otomatis dalam 24 jam terakhir, ditambah usulan blokir yang
    * belum diputuskan. 0 bila tabelnya belum ada.
    */
