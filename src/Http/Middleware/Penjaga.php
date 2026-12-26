@@ -11,6 +11,7 @@ use Threatwatch\AlamatIp;
 use Threatwatch\Catatan;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
+use Threatwatch\Notifikasi;
 use Threatwatch\Pencatat;
 use Threatwatch\Pengaturan;
 use Threatwatch\Penghitung;
@@ -46,6 +47,7 @@ final class Penjaga
       return;
     }
 
+    $kunjungan = null;
     try {
       $status = $respons->getStatusCode();
       $temuan = $catatan->temuan;
@@ -55,11 +57,18 @@ final class Penjaga
         $catatan->jenis ??= 'tidak_ada';
       }
 
-      app(Pencatat::class)->catat($request, $respons, $catatan);
+      $kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
       app(Penilai::class)->nilai($request, $catatan, self::sudahLogin());
+      $kunjungan?->jenis === 'login_berhasil' && app(Notifikasi::class)->login($kunjungan);
       app(DaftarBlokir::class)->rapikan();
     } catch (Throwable) {
       // Tabel belum ada atau database mati: kunjungan ini tidak tercatat.
+    }
+
+    try {
+      app(Notifikasi::class)->kirim($kunjungan);
+    } catch (Throwable) {
+      // Notifikasi yang gagal tidak boleh mengganggu situsnya.
     }
   }
 

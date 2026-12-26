@@ -15,6 +15,9 @@ class Kunjungan extends Model
     'dibatasi' => 'Beruntun',
   ];
 
+  /** Isi kolom aturan untuk login ke dasbor Threatwatch sendiri. */
+  public const LOGIN_DASBOR = 'Login dasbor Threatwatch';
+
   protected $table = 'threatwatch_kunjungan';
 
   protected $guarded = [];

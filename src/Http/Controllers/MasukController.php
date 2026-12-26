@@ -8,6 +8,8 @@ use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
 use Threatwatch\Catatan;
 use Threatwatch\Models\Admin;
+use Threatwatch\Models\Kunjungan;
+use Threatwatch\Notifikasi;
 use Threatwatch\Penahan;
 use Threatwatch\Penilai;
 use Threatwatch\TautanMasuk;
@@ -41,13 +43,13 @@ final class MasukController
 
     if (! Akun::masuk($data['username'], $data['password'])) {
       Penahan::salah($kunci);
-      Catatan::milik($request)?->loginGagal($data['username'], $akunAda, 'Login dasbor Threatwatch');
+      Catatan::milik($request)?->loginGagal($data['username'], $akunAda, Kunjungan::LOGIN_DASBOR);
 
       return $ulang('Username atau kata sandi salah.');
     }
 
     Penahan::lepas($kunci);
-    Catatan::milik($request)?->loginBerhasil($data['username'], 'Login dasbor Threatwatch');
+    Catatan::milik($request)?->loginBerhasil($data['username'], Kunjungan::LOGIN_DASBOR);
 
     return redirect()->route('threatwatch.ringkasan');
   }
@@ -59,14 +61,15 @@ final class MasukController
     return redirect()->to(TautanMasuk::alamat());
   }
 
-  public function gantiLink(): RedirectResponse
+  public function gantiLink(Notifikasi $notifikasi): RedirectResponse
   {
     TautanMasuk::baru();
+    $notifikasi->pengaturan('Link login dasbor diganti', 'Link yang lama sudah tidak bisa dibuka.', self::pelaku());
 
     return back()->with('threatwatch', 'Link login diganti. Simpan yang baru, karena yang lama sudah tidak bisa dibuka.');
   }
 
-  public function gantiSandi(Request $request): RedirectResponse
+  public function gantiSandi(Request $request, Notifikasi $notifikasi): RedirectResponse
   {
     $data = $request->validate([
       'sandi_sekarang' => ['required', 'string', function ($isian, $nilai, $gagal) {
@@ -81,7 +84,13 @@ final class MasukController
       'sandi_baru.confirmed' => 'Ulangan sandi baru tidak sama.',
     ]);
     Akun::gantiSandi(Akun::aktif(), $data['sandi_baru']);
+    $notifikasi->pengaturan('Sandi dasbor diganti', 'Perangkat lain yang masih masuk otomatis keluar.', self::pelaku());
 
     return back()->with('threatwatch', 'Sandi diganti. Perangkat lain yang masih masuk otomatis keluar.');
+  }
+
+  private static function pelaku(): string
+  {
+    return Akun::aktif()->username . ' dari ' . AlamatIp::dari(request());
   }
 }

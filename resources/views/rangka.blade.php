@@ -34,7 +34,7 @@
     </a>
 
     <nav aria-label="Menu">
-      @foreach (['ringkasan' => 'Ringkasan', 'lalu-lintas' => 'Lalu lintas', 'blokir' => 'Blokir', 'pengaturan' => 'Pengaturan'] as $rute => $nama)
+      @foreach (['ringkasan' => 'Ringkasan', 'lalu-lintas' => 'Lalu lintas', 'blokir' => 'Blokir', 'notifikasi' => 'Notifikasi', 'pengaturan' => 'Pengaturan'] as $rute => $nama)
         <a class="m-{{ $rute }}" href="{{ route("threatwatch.$rute") }}" @if ($halaman === $rute) aria-current="page" @endif><span class="petak">@include('threatwatch::ikon', ['nama' => $rute])</span>{{ $nama }}
           @if ($rute === 'blokir')<span class="jumlah">@if ($jumlahUsulan)<span class="lencana" title="{{ $jumlahUsulan }} usulan menunggu">{{ $jumlahUsulan }}<span class="sembunyi"> usulan</span></span>@endif{{ $jumlahAktif ?: '' }}</span>@endif</a>
       @endforeach

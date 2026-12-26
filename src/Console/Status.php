@@ -5,7 +5,9 @@ namespace Threatwatch\Console;
 use Illuminate\Console\Command;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
+use Threatwatch\Notifikasi;
 use Threatwatch\Pengaturan;
+use Threatwatch\Telegram;
 use Threatwatch\Threatwatch;
 
 final class Status extends Command
@@ -14,11 +16,12 @@ final class Status extends Command
 
   protected $description = 'Keadaan Threatwatch: aktif, mode, serangan 24 jam, dan IP yang sedang diblokir';
 
-  public function handle(Pengaturan $aturan): int
+  public function handle(Pengaturan $aturan, Telegram $telegram): int
   {
     $sehari = fn (string $jenis) => Kunjungan::where('jenis', $jenis)->where('waktu', '>=', now()->subDay())->count();
     $this->components->twoColumnDetail('Aktif', Threatwatch::aktif() ? 'ya' : 'tidak');
     $this->components->twoColumnDetail('Mode', (string) $aturan->ambil('mode'));
+    $this->components->twoColumnDetail('Telegram', ! $telegram->siap() ? 'belum diatur' : (Notifikasi::keadaan()['galat'] ?? 'tersambung'));
     $this->components->twoColumnDetail('Serangan 24 jam', (string) $sehari('serangan'));
     $this->components->twoColumnDetail('Login gagal 24 jam', (string) $sehari('login_gagal'));
 

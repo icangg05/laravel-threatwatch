@@ -14,22 +14,22 @@ final class Pencatat
 
   public function __construct(private Penghitung $hitung) {}
 
-  public function catat(Request $request, Response $respons, Catatan $catatan): void
+  public function catat(Request $request, Response $respons, Catatan $catatan): ?Kunjungan
   {
     if ($catatan->jenis === null) {
-      return;
+      return null;
     }
 
     // IP yang terus mencoba setelah ditolak cukup sebaris per menit, supaya banjir permintaan tidak ikut membanjiri tabel.
     if (in_array($catatan->jenis, ['diblokir', 'dibatasi'], true) && $this->hitung->tambah("catat-{$catatan->jenis}", $catatan->jaring) > 1) {
-      return;
+      return null;
     }
 
     $dasbor = trim((string) config('threatwatch.alamat'), '/');
     $negara = (string) $request->headers->get('CF-IPCountry');
     $alamat = $request->is("$dasbor/*") ? TautanMasuk::samarkan($request->getRequestUri()) : $request->getRequestUri();
 
-    Kunjungan::create([
+    $kunjungan = Kunjungan::create([
       'waktu' => now(),
       'ip' => $catatan->ip,
       'jaring' => $catatan->jaring,
@@ -48,6 +48,8 @@ final class Pencatat
     if (random_int(1, 200) === 1) {
       $this->bersihkan();
     }
+
+    return $kunjungan;
   }
 
   /**

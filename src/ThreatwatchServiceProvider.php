@@ -20,6 +20,7 @@ final class ThreatwatchServiceProvider extends ServiceProvider
     $this->mergeConfigFrom(__DIR__ . '/../config/threatwatch.php', 'threatwatch');
 
     $this->app->scoped(Pengaturan::class);
+    $this->app->scoped(Notifikasi::class);
     $this->app->bind(BotResmi::class, fn () => new BotResmi);
   }
 

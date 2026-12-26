@@ -73,6 +73,12 @@ return [
   */
   'blokir_ip_lokal' => (bool) env('THREATWATCH_BLOKIR_IP_LOKAL', false),
 
+  /*
+  | Notifikasi Telegram diatur dari dasbor (menu Notifikasi). Alamat API-nya hanya perlu diganti bila servernya harus
+  | lewat perantara untuk menghubungi Telegram.
+  */
+  'telegram_api' => env('THREATWATCH_TELEGRAM_API', 'https://api.telegram.org'),
+
   /* Jaringan Cloudflare (https://www.cloudflare.com/ips/). Header CF-Connecting-IP hanya dipercaya dari sini. */
   'cloudflare' => [
     '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',

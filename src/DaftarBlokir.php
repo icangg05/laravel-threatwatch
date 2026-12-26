@@ -56,6 +56,10 @@ final class DaftarBlokir
       File::put($this->folder() . "/$nama", $isi, true);
     }
 
+    if ($sumber !== 'manual') {
+      app(Notifikasi::class)->ip('blokir', new Blokir(compact('ip', 'jaring', 'alasan', 'sampai')));
+    }
+
     // Riwayat lama jaringan ini (termasuk usulan) digantikan yang baru.
     $this->riwayat(function () use ($ip, $jaring, $alasan, $sumber, $oleh, $sampai) {
       Blokir::where('jaring', $jaring)->whereNull('dilepas_pada')->update(['dilepas_pada' => now(), 'dilepas_oleh' => 'diganti blokir baru']);
@@ -72,10 +76,15 @@ final class DaftarBlokir
       return;
     }
 
-    $this->riwayat(fn () => Blokir::where('jaring', AlamatIp::jaring($ip))->whereNull('dilepas_pada')->exists() || Blokir::create([
-      'ip' => $ip, 'jaring' => AlamatIp::jaring($ip), 'alasan' => mb_substr($alasan, 0, 150),
-      'sumber' => 'otomatis', 'usulan' => true, 'dibuat_pada' => now(),
-    ]));
+    $this->riwayat(function () use ($ip, $alasan) {
+      if (Blokir::where('jaring', AlamatIp::jaring($ip))->whereNull('dilepas_pada')->exists()) {
+        return;
+      }
+      app(Notifikasi::class)->ip('usulan', Blokir::create([
+        'ip' => $ip, 'jaring' => AlamatIp::jaring($ip), 'alasan' => mb_substr($alasan, 0, 150),
+        'sumber' => 'otomatis', 'usulan' => true, 'dibuat_pada' => now(),
+      ]));
+    });
   }
 
   public function lepas(string $ip, ?string $oleh = null): void

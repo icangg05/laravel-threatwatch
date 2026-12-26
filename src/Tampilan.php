@@ -26,18 +26,27 @@ final class Tampilan
    */
   public static function bendera(?string $kode): HtmlString
   {
-    static $jadi = [], $negara = null;
+    static $jadi = [];
 
-    return $jadi[$kode ?? ''] ??= (function () use ($kode, &$negara) {
-      $negara ??= require dirname(__DIR__) . '/resources/negara.php';
-      if (! isset($negara[$kode ?? ''])) {
+    return $jadi[$kode ?? ''] ??= (function () use ($kode) {
+      $negara = self::negara($kode);
+      if ($negara === null) {
         return new HtmlString('<span class="bendera" role="img" aria-label="Negara tidak diketahui" title="Negara tidak diketahui">'
           . view('threatwatch::ikon', ['nama' => 'bumi'])->render() . '</span>');
       }
 
       return new HtmlString(sprintf('<img class="bendera" src="data:image/svg+xml;base64,%s" alt="%s" title="%2$s" width="20" height="14">',
-        base64_encode(self::berkas("bendera/$kode.svg")), e($negara[$kode])));
+        base64_encode(self::berkas("bendera/$kode.svg")), e($negara)));
     })();
+  }
+
+  /** Nama negara dari kode dua hurufnya, atau null bila tidak dikenal. */
+  public static function negara(?string $kode): ?string
+  {
+    static $negara = null;
+    $negara ??= require dirname(__DIR__) . '/resources/negara.php';
+
+    return $negara[$kode ?? ''] ?? null;
   }
 
   /** @return array<int, array{string, string}> kode => [nama resmi, arti] */

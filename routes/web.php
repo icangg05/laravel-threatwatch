@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Threatwatch\Http\Controllers\AsetController;
 use Threatwatch\Http\Controllers\DasborController;
 use Threatwatch\Http\Controllers\MasukController;
+use Threatwatch\Http\Controllers\TelegramController;
 use Threatwatch\Http\Middleware\IzinDasbor;
 use Threatwatch\TautanMasuk;
 
@@ -24,7 +25,14 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::post('/blokir/{id}/lepas', 'lepas')->whereNumber('id')->name('blokir.lepas');
     Route::get('/pengaturan', 'pengaturan')->name('pengaturan');
     Route::post('/pengaturan', 'simpanPengaturan')->name('pengaturan.simpan');
+    Route::get('/notifikasi', 'notifikasi')->name('notifikasi');
     Route::get('/pemilik-ip', 'pemilikIp')->name('pemilik-ip');
+  });
+
+  Route::controller(TelegramController::class)->prefix('notifikasi')->name('notifikasi.')->group(function () {
+    Route::post('/', 'simpan')->name('simpan');
+    Route::post('/uji', 'uji')->name('uji');
+    Route::post('/putus', 'putus')->name('putus');
   });
 });
 

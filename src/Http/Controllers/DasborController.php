@@ -18,9 +18,11 @@ use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
+use Threatwatch\Notifikasi;
 use Threatwatch\Penahan;
 use Threatwatch\PenahanAplikasi;
 use Threatwatch\Pengaturan;
+use Threatwatch\Telegram;
 use Threatwatch\Threatwatch;
 
 final class DasborController
@@ -166,6 +168,19 @@ final class DasborController
     return $this->tampil('pengaturan', ['a' => $this->aturan->semua()]);
   }
 
+  public function notifikasi(Telegram $telegram)
+  {
+    $a = $telegram->atur();
+
+    return $this->tampil('notifikasi', [
+      'siap' => $a['token'] !== '' && $a['tujuan'] !== '',
+      'akhirToken' => substr($a['token'], -4),
+      'tujuan' => $a['tujuan'],
+      'jenis' => $a['jenis'],
+      'keadaan' => Notifikasi::keadaan(),
+    ]);
+  }
+
   public function simpanPengaturan(Request $request): RedirectResponse
   {
     $lama = Rule::in(array_filter(array_keys(self::LAMA)));
@@ -195,7 +210,13 @@ final class DasborController
     foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
+    $modeLama = $this->aturan->ambil('mode');
     $this->aturan->simpan($data);
+    if ($data['mode'] !== $modeLama) {
+      app(Notifikasi::class)->pengaturan('Mode diganti ke ' . ucfirst($data['mode']), $data['mode'] === 'pantau'
+        ? 'Serangan hanya dicatat dan diusulkan, tidak lagi diblokir sendiri.'
+        : 'Serangan langsung ditolak, dan IP yang mengulanginya diblokir.', $this->pengguna() . ' dari ' . AlamatIp::dari($request));
+    }
 
     // IP yang baru masuk daftar putih langsung dibebaskan.
     foreach ($data['daftar_putih'] === [] ? [] : Blokir::aktif()->pluck('ip') as $ip) {

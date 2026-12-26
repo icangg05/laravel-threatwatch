@@ -5,6 +5,8 @@
   'lalu-lintas' => '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   'blokir' => '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
   'pengaturan' => '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  'notifikasi' => '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4"/>',
+  'kirim' => '<path d="M20.5 3.5 10 14M20.5 3.5 14 20.5 10 14 3.5 10z"/>',
   'tema' => '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
   'kembali' => '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   'keluar' => '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h9"/>',

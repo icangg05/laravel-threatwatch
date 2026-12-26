@@ -8,6 +8,7 @@ Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). 
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, dan alat pemindai.
+- **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, atau login mencurigakan, ditambah ringkasan harian.
 - **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup.
 - Dasbor sendiri di `/threatwatch`, dengan akun terpisah dari aplikasi dan link login rahasia yang tidak bisa ditebak. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
 
@@ -95,6 +96,31 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan (untuk blokir otomatis) perayap asli Google, Bing, Apple, Yandex, dan DuckDuckGo. Perayap palsu yang hanya mengaku Googlebot tetap diblokir.
+
+## Notifikasi Telegram
+
+Diatur di dasbor, menu **Notifikasi**. Tidak perlu `.env`, antrean, atau cron.
+
+1. Di Telegram, buka [@BotFather](https://t.me/BotFather), kirim `/newbot`, lalu isi nama dan username-nya (diakhiri `bot`). Salin tokennya.
+2. Buat channel **privat**, lalu tambahkan bot itu sebagai admin dengan izin memposting pesan.
+3. Kirim satu pesan apa saja di channel itu.
+4. Buka `https://api.telegram.org/bot123456789:AAE…/getUpdates` di peramban. Kata `bot` tetap ditulis, langsung diikuti token Anda. Chat ID-nya angka setelah `"chat":{"id":`, diawali `-100`. Bila hasilnya `"result":[]`, ulangi langkah 3 lalu muat ulang.
+5. Isi token dan Chat ID di menu Notifikasi, lalu **Simpan**. Pesan uji langsung dikirim.
+
+Gambar untuk foto bot dan channel tersedia di folder [`art`](art). Satu bot dan satu channel bisa dipakai banyak situs, karena nama situsnya tertulis di setiap pesan.
+
+| Notifikasi | Kapan |
+|---|---|
+| IP diblokir otomatis | saat itu juga |
+| Usulan blokir baru | saat itu juga, di mode Pantau |
+| Login mencurigakan | berhasil setelah banyak salah sandi, atau masuk ke dasbor dari IP baru |
+| Pengaturan keamanan berubah | mode, sandi dasbor, link login, atau tujuan notifikasi diganti |
+| Ringkasan harian | kejadian kemarin, dikirim oleh kunjungan pertama setelah jam 07.00 |
+
+- Tiga IP pertama dikirim satu per satu. Berikutnya digabung, paling sering satu pesan per 10 menit.
+- Pesan dikirim setelah halaman sampai ke pengunjung. Bila Telegram tidak bisa dihubungi, pesannya dicoba lagi 5 menit kemudian.
+- Token disimpan terenkripsi dengan `APP_KEY`. Bila `APP_KEY` diganti, isi lagi tokennya.
+- IP dan nama login yang dicoba ikut terkirim ke Telegram. Sandi, link login, dan isi form tidak pernah.
 
 ## Lupa sandi dasbor
 

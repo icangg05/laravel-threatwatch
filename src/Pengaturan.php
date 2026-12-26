@@ -12,6 +12,9 @@ use Throwable;
  */
 final class Pengaturan
 {
+  /** Disimpan dengan cara yang sama, tetapi bukan aturan pemblokiran, jadi tidak ada di config. */
+  private const LAIN = ['telegram' => []];
+
   private ?array $nilai = null;
 
   public function ambil(string $kunci): mixed
@@ -22,7 +25,7 @@ final class Pengaturan
   /** @return array<string, mixed> */
   public function semua(): array
   {
-    return $this->nilai ??= array_merge((array) config('threatwatch.aturan'), $this->tersimpan());
+    return $this->nilai ??= array_merge($this->awal(), $this->tersimpan());
   }
 
   public function melindungi(): bool
@@ -33,13 +36,18 @@ final class Pengaturan
   /** @param array<string, mixed> $baru */
   public function simpan(array $baru): void
   {
-    $baru = array_intersect_key($baru, (array) config('threatwatch.aturan'));
+    $baru = array_intersect_key($baru, $this->awal());
     foreach ($baru as $kunci => $nilai) {
       DB::table('threatwatch_pengaturan')->updateOrInsert(['kunci' => $kunci], ['nilai' => json_encode($nilai)]);
     }
 
     File::delete($this->berkas());
     $this->nilai = null;
+  }
+
+  private function awal(): array
+  {
+    return (array) config('threatwatch.aturan') + self::LAIN;
   }
 
   private function tersimpan(): array
@@ -49,7 +57,7 @@ final class Pengaturan
     }
 
     try {
-      $nilai = DB::table('threatwatch_pengaturan')->whereIn('kunci', array_keys((array) config('threatwatch.aturan')))->pluck('nilai', 'kunci')->map(fn ($n) => json_decode($n, true))->all();
+      $nilai = DB::table('threatwatch_pengaturan')->whereIn('kunci', array_keys($this->awal()))->pluck('nilai', 'kunci')->map(fn ($n) => json_decode($n, true))->all();
       Threatwatch::siapkan();
       File::replace($this->berkas(), json_encode((object) $nilai));
 
