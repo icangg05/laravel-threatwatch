@@ -1,0 +1,15 @@
+<?php
+
+namespace Threatwatch;
+
+/** Pola serangan yang ditemukan Detektor. */
+final class Temuan
+{
+  public function __construct(
+    public readonly string $kunci,
+    public readonly string $label,
+    public readonly string $cuplikan,
+    /** Baru dihitung serangan bila halamannya memang tidak ada (mis. /wp-login.php di situs yang bukan WordPress). */
+    public readonly bool $bilaTidakAda = false,
+  ) {}
+}

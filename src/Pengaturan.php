@@ -1,0 +1,66 @@
+<?php
+
+namespace Threatwatch;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Throwable;
+
+/**
+ * Aturan yang berlaku: nilai awal dari config/threatwatch.php, ditimpa nilai yang disimpan dari dasbor. Disimpan di
+ * database dan disalin ke satu berkas, supaya setiap kunjungan tidak menambah kueri.
+ */
+final class Pengaturan
+{
+  private ?array $nilai = null;
+
+  public function ambil(string $kunci): mixed
+  {
+    return $this->semua()[$kunci] ?? null;
+  }
+
+  /** @return array<string, mixed> */
+  public function semua(): array
+  {
+    return $this->nilai ??= array_merge((array) config('threatwatch.aturan'), $this->tersimpan());
+  }
+
+  public function melindungi(): bool
+  {
+    return $this->ambil('mode') === 'lindungi';
+  }
+
+  /** @param array<string, mixed> $baru */
+  public function simpan(array $baru): void
+  {
+    $baru = array_intersect_key($baru, (array) config('threatwatch.aturan'));
+    foreach ($baru as $kunci => $nilai) {
+      DB::table('threatwatch_pengaturan')->updateOrInsert(['kunci' => $kunci], ['nilai' => json_encode($nilai)]);
+    }
+
+    File::delete($this->berkas());
+    $this->nilai = null;
+  }
+
+  private function tersimpan(): array
+  {
+    if (is_file($this->berkas())) {
+      return (array) json_decode((string) @file_get_contents($this->berkas()), true);
+    }
+
+    try {
+      $nilai = DB::table('threatwatch_pengaturan')->pluck('nilai', 'kunci')->map(fn ($n) => json_decode($n, true))->all();
+      File::ensureDirectoryExists(dirname($this->berkas()));
+      File::replace($this->berkas(), json_encode((object) $nilai));
+
+      return $nilai;
+    } catch (Throwable) {
+      return []; // tabel belum ada atau database mati: pakai nilai awal
+    }
+  }
+
+  private function berkas(): string
+  {
+    return Threatwatch::folder('pengaturan.json');
+  }
+}

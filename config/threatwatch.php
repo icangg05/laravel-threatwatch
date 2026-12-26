@@ -1,0 +1,78 @@
+<?php
+
+return [
+  /*
+  | Sakelar utama. false = tidak ada pemeriksaan, pencatatan, atau pemblokiran sama sekali di sisi PHP.
+  | (Blok .htaccess tetap menolak IP yang berkas blokirnya masih ada.)
+  */
+  'aktif' => (bool) env('THREATWATCH_AKTIF', true),
+
+  /*
+  | Dasbor: alamatnya, dan nama rute atau alamat halaman login untuk pengunjung yang belum masuk.
+  | Siapa yang boleh membukanya diatur Gate "threatwatch" di app/Providers/ThreatwatchServiceProvider.php.
+  */
+  'alamat' => env('THREATWATCH_ALAMAT', 'threatwatch'),
+  'masuk' => env('THREATWATCH_MASUK', 'login'),
+
+  'tampilan' => [
+    'nama' => env('APP_NAME', 'Laravel'),
+    'logo' => null,          // alamat gambar logo, mis. '/img/logo.svg'
+    'warna' => '#173454',    // warna bilah atas dan tombol utama
+    'kembali' => '/',        // tautan "Kembali", mis. '/admin'
+  ],
+
+  'zona_waktu' => env('THREATWATCH_ZONA_WAKTU', 'Asia/Makassar'),
+
+  /*
+  | Nilai awal aturan. Semuanya bisa diubah dari dasbor (menu Pengaturan); nilai dari dasbor mengalahkan yang di sini.
+  | Mode "pantau": pola serangan, banyak 404, dan permintaan beruntun hanya dicatat dan diusulkan untuk diblokir.
+  | Mode "lindungi": langsung ditolak dan diblokir. Blokir karena login dan blokir manual berlaku di kedua mode.
+  */
+  'aturan' => [
+    'mode' => 'pantau',
+    'serangan' => 3,                 // kali serangan dalam 1 jam
+    'lama_blokir' => 2 * 86400,      // detik; juga untuk nama terlarang dan banyak 404
+    'banyak_404' => 60,              // kali 404 dalam 1 menit
+    'permintaan_per_menit' => 240,
+    'gagal_login' => 10,             // kali salah sandi dalam 1 jam
+    'lama_blokir_login' => 86400,
+    'nama_terlarang' => ['admin', 'administrator', 'root', 'test', 'user', 'webmaster', 'superadmin'],
+    'daftar_putih' => [],            // IP atau rentang, mis. '203.0.113.7', '198.51.100.0/24'
+  ],
+
+  /*
+  | Alamat yang tidak diperiksa polanya dan tidak dihitung 404-nya (pola Request::is). Pemblokiran dan batas permintaan
+  | tetap berlaku.
+  */
+  'kecualikan' => [],
+
+  /* Alamat yang tidak dicatat di Lalu lintas selama tidak ada yang mencurigakan. */
+  'jangan_catat' => ['up', 'livewire/*', 'livewire-*/*', '_debugbar/*'],
+
+  /* Sama, menurut potongan User-Agent; mis. pemantau uptime atau pemanas cache milik situs ini sendiri. */
+  'jangan_catat_agen' => [],
+
+  /* Aturan deteksi yang dimatikan: wordpress, webshell, rahasia, cadangan, sqli, xss, lfi, rce, unggahan, pemindai. */
+  'matikan_aturan' => [],
+
+  /* Guard yang dianggap "sudah login": kiriman form mereka tidak diperiksa, karena editor memang mengirim HTML. */
+  'guard' => [null],
+
+  /* Lama dan jumlah catatan kunjungan yang disimpan. */
+  'simpan_hari' => 14,
+  'simpan_baris' => 20000,
+
+  /*
+  | IP lokal dan privat (127.0.0.1, 172.16.x, 192.168.x) tidak pernah diblokir: bila server berada di belakang proxy yang
+  | belum dikenali, semua pengunjung tampak ber-IP itu. Nyalakan hanya untuk mencoba-coba di komputer sendiri.
+  */
+  'blokir_ip_lokal' => (bool) env('THREATWATCH_BLOKIR_IP_LOKAL', false),
+
+  /* Jaringan Cloudflare (https://www.cloudflare.com/ips/). Header CF-Connecting-IP hanya dipercaya dari sini. */
+  'cloudflare' => [
+    '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+    '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+    '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+    '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+  ],
+];

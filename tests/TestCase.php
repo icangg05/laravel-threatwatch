@@ -1,0 +1,101 @@
+<?php
+
+namespace Threatwatch\Tests;
+
+use Illuminate\Foundation\Auth\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
+use Orchestra\Testbench\TestCase as Dasar;
+use Threatwatch\BotResmi;
+use Threatwatch\Pengaturan;
+use Threatwatch\ThreatwatchServiceProvider;
+
+abstract class TestCase extends Dasar
+{
+  protected const TAMU = '36.85.1.2';
+
+  private string $simpanan;
+
+  protected function setUp(): void
+  {
+    $this->simpanan = sys_get_temp_dir() . '/threatwatch-' . bin2hex(random_bytes(6));
+    parent::setUp();
+
+    $this->app->bind(BotResmi::class, fn () => new BotResmi(fn () => false, fn () => []));
+    $this->dari(self::TAMU);
+  }
+
+  protected function tearDown(): void
+  {
+    parent::tearDown();
+    File::deleteDirectory($this->simpanan);
+  }
+
+  protected function getPackageProviders($app): array
+  {
+    return [ThreatwatchServiceProvider::class];
+  }
+
+  protected function defineEnvironment($app): void
+  {
+    File::makeDirectory("{$this->simpanan}/framework/views", 0755, true);
+    $app->useStoragePath($this->simpanan);
+    $app['config']->set([
+      'app.key' => 'base64:' . base64_encode(str_repeat('k', 32)),
+      'view.compiled' => "{$this->simpanan}/framework/views",
+      'database.default' => 'testing',
+      'session.driver' => 'array',
+      'cache.default' => 'array',
+      'auth.providers.users.model' => User::class,
+    ]);
+    User::unguard();
+  }
+
+  protected function defineDatabaseMigrations(): void
+  {
+    $this->loadLaravelMigrations();
+    $this->artisan('migrate')->run();
+  }
+
+  protected function defineRoutes($router): void
+  {
+    Route::middleware('web')->group(function () {
+      Route::get('/', fn () => 'beranda');
+      Route::get('/cari', fn () => 'hasil cari');
+      Route::post('/kontak', fn () => 'terkirim');
+      Route::get('/login', fn () => 'form login')->name('login');
+      Route::post('/login', fn (Request $r) => Auth::attempt($r->only('email', 'password')) ? 'masuk' : response('salah', 422));
+    });
+  }
+
+  protected function dari(string $ip): static
+  {
+    return $this->withServerVariables(['REMOTE_ADDR' => $ip]);
+  }
+
+  protected function lindungi(array $lain = []): void
+  {
+    app(Pengaturan::class)->simpan(['mode' => 'lindungi'] + $lain);
+  }
+
+  protected function akun(string $email = 'budi@contoh.go.id'): User
+  {
+    return User::create(['name' => 'Budi', 'email' => $email, 'password' => Hash::make('rahasia-benar')]);
+  }
+
+  protected function sebagaiAdmin(): static
+  {
+    Gate::define('threatwatch', fn ($u) => $u->email === 'budi@contoh.go.id');
+
+    return $this->actingAs($this->akun());
+  }
+
+  protected function berkasBlokir(string $ip): string
+  {
+    return "{$this->simpanan}/framework/threatwatch/blokir/$ip";
+  }
+}

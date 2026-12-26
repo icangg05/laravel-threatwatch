@@ -1,0 +1,27 @@
+# BEGIN Threatwatch
+# IP yang diblokir ditolak di semua halaman, termasuk halaman cache yang dikirim Apache tanpa PHP. Daftarnya satu berkas
+# per IP di storage/framework/threatwatch/blokir (dibuat paket icangg05/laravel-threatwatch). IPv6: satu berkas per
+# jaringan, yaitu awalan /64. Jalan darurat: hapus berkas IP itu, dan aksesnya langsung terbuka.
+# Harus PALING ATAS, sebelum aturan cache dan Laravel. Baris ../ untuk docroot di folder public; baris satunya untuk
+# hosting yang menaruh seluruh proyek di public_html.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !\.(css|js|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|eot)$ [NC]
+    RewriteCond %{DOCUMENT_ROOT}/../storage/framework/threatwatch/blokir/%{REMOTE_ADDR} -f [OR]
+    RewriteCond %{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/%{REMOTE_ADDR} -f
+    RewriteRule ^ - [F]
+
+    RewriteCond %{REQUEST_URI} !\.(css|js|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|eot)$ [NC]
+    RewriteCond %{REMOTE_ADDR} ^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}): [NC]
+    RewriteCond %{DOCUMENT_ROOT}/../storage/framework/threatwatch/blokir/%1 -f
+    RewriteRule ^ - [F]
+    RewriteCond %{REQUEST_URI} !\.(css|js|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|eot)$ [NC]
+    RewriteCond %{REMOTE_ADDR} ^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}): [NC]
+    RewriteCond %{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/%1 -f
+    RewriteRule ^ - [F]
+</IfModule>
+# Halaman penolakannya ditulis di sini: halaman galat 403 bawaan hosting akan ikut ditolak dan berputar-putar.
+<If "-f '%{DOCUMENT_ROOT}/../storage/framework/threatwatch/blokir/%{REMOTE_ADDR}' || -f '%{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/%{REMOTE_ADDR}' || (%{REMOTE_ADDR} =~ /^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):/i && (-f '%{DOCUMENT_ROOT}/../storage/framework/threatwatch/blokir/$1' || -f '%{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/$1'))">
+    ErrorDocument 403 "<!DOCTYPE html><html lang='id'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='robots' content='noindex'><title>Akses dibatasi</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6f9;color:#1d2733;font:16px/1.6 system-ui,sans-serif}main{max-width:30rem;padding:2rem 1.5rem;text-align:center}p{margin:.5rem 0 0;color:#4d5a69}b{display:block;font-size:4rem;line-height:1;color:#173454}h1{margin:1rem 0 0;font-size:1.4rem}@media(prefers-color-scheme:dark){body{background:#12171e;color:#eef2f7}p{color:#a9b5c3}b{color:#9cc3ee}}</style><main><b>403</b><h1>Akses dibatasi</h1><p>Akses ke situs ini dari jaringan Anda sedang dibatasi oleh pengelola situs. Silakan coba lagi nanti.</p></main></html>"
+</If>
+# END Threatwatch

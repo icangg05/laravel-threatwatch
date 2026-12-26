@@ -1,0 +1,61 @@
+<?php
+
+namespace Threatwatch\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Kunjungan extends Model
+{
+  public const JENIS = [
+    'serangan' => 'Serangan',
+    'login_gagal' => 'Login gagal',
+    'login_berhasil' => 'Login berhasil',
+    'tidak_ada' => '404',
+    'diblokir' => 'Diblokir',
+    'dibatasi' => 'Beruntun',
+  ];
+
+  protected $table = 'threatwatch_kunjungan';
+
+  protected $guarded = [];
+
+  public $timestamps = false;
+
+  protected $casts = ['waktu' => 'datetime', 'status' => 'integer'];
+
+  /** Penjelasan di bawah alamat; cuplikan yang sudah terbaca di alamatnya tidak diulang. */
+  public function keterangan(): string
+  {
+    $rincian = $this->rincian !== null && ! str_contains(strtolower($this->alamat), strtolower($this->rincian)) ? $this->rincian : null;
+
+    return implode(' · ', array_filter([$this->aturan, $this->pengguna, $rincian]));
+  }
+
+  /** "Chrome 143 · Windows" dari User-Agent; bot dan alat ditampilkan apa adanya. */
+  public function peramban(): string
+  {
+    $agen = (string) $this->agen;
+    if ($agen === '') {
+      return 'Tanpa identitas';
+    }
+    if (preg_match('~[\w.-]*(bot|crawl|spider|slurp|curl|wget|python|go-http|java/|okhttp|scan|http-?client|guzzle)[\w./-]*~i', $agen, $m)) {
+      return mb_strimwidth($m[0], 0, 40, '…');
+    }
+
+    $sistem = match (true) {
+      str_contains($agen, 'Android') => 'Android',
+      (bool) preg_match('~iPhone|iPad~', $agen) => 'iOS',
+      str_contains($agen, 'Windows') => 'Windows',
+      str_contains($agen, 'Mac OS X') => 'macOS',
+      str_contains($agen, 'Linux') => 'Linux',
+      default => null,
+    };
+    foreach (['Edge' => 'Edg[A-Z]*', 'Opera' => 'OPR', 'Samsung Internet' => 'SamsungBrowser', 'Firefox' => '(?:Firefox|FxiOS)', 'Chrome' => '(?:Chrome|CriOS)', 'Safari' => 'Version'] as $nama => $pola) {
+      if (preg_match("~\b$pola/(\d+)~", $agen, $m)) {
+        return "$nama {$m[1]}" . ($sistem ? " · $sistem" : '');
+      }
+    }
+
+    return $sistem ?? mb_strimwidth($agen, 0, 40, '…');
+  }
+}

@@ -1,0 +1,34 @@
+<?php
+
+namespace Threatwatch;
+
+use Threatwatch\Models\Blokir;
+use Throwable;
+
+final class Threatwatch
+{
+  public static function aktif(): bool
+  {
+    return (bool) config('threatwatch.aktif');
+  }
+
+  public static function folder(string $isi = ''): string
+  {
+    return storage_path('framework/threatwatch' . ($isi === '' ? '' : "/$isi"));
+  }
+
+  /**
+   * Untuk angka di menu admin aplikasi: IP yang diblokir otomatis dalam 24 jam terakhir, ditambah usulan blokir yang
+   * belum diputuskan. 0 bila tabelnya belum ada.
+   */
+  public static function jumlahBaru(): int
+  {
+    try {
+      return Blokir::whereNull('dilepas_pada')->where(fn ($q) => $q
+        ->where(fn ($q) => $q->where('usulan', false)->where('sumber', '!=', 'manual')->where('dibuat_pada', '>=', now()->subDay()))
+        ->orWhere('usulan', true))->count();
+    } catch (Throwable) {
+      return 0;
+    }
+  }
+}

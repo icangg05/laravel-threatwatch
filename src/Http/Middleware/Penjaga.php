@@ -1,0 +1,124 @@
+<?php
+
+namespace Threatwatch\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+use Threatwatch\AlamatIp;
+use Threatwatch\Catatan;
+use Threatwatch\DaftarBlokir;
+use Threatwatch\Detektor;
+use Threatwatch\Pencatat;
+use Threatwatch\Pengaturan;
+use Threatwatch\Penghitung;
+use Threatwatch\Penilai;
+use Threatwatch\Threatwatch;
+use Throwable;
+
+/**
+ * Middleware global paling depan (dipasang ThreatwatchServiceProvider): menolak IP yang diblokir, membatasi permintaan
+ * beruntun, dan memeriksa alamatnya. Pencatatan dan keputusan memblokir dilakukan di terminate(), setelah halaman
+ * terkirim. Gangguan di sini (database mati, disk penuh) tidak boleh membuat situsnya ikut mati.
+ */
+final class Penjaga
+{
+  public function handle(Request $request, Closure $next): Response
+  {
+    if (! Threatwatch::aktif()) {
+      return $next($request);
+    }
+
+    return $this->periksa($request) ?? $next($request);
+  }
+
+  public function terminate(Request $request, Response $respons): void
+  {
+    if (! $catatan = Catatan::milik($request)) {
+      return;
+    }
+
+    try {
+      $status = $respons->getStatusCode();
+      $temuan = $catatan->temuan;
+      if ($temuan && $catatan->jenis !== 'diblokir' && (! $temuan->bilaTidakAda || in_array($status, [400, 403, 404, 405, 410], true))) {
+        $catatan->tandai('serangan', $temuan->label, $temuan->cuplikan);
+      } elseif ($status === 404 && ! $request->is(...(array) config('threatwatch.kecualikan'))) {
+        $catatan->jenis ??= 'tidak_ada';
+      }
+
+      app(Pencatat::class)->catat($request, $respons, $catatan);
+      app(Penilai::class)->nilai($request, $catatan, self::sudahLogin());
+      app(DaftarBlokir::class)->rapikan();
+    } catch (Throwable) {
+      // Tabel belum ada atau database mati: kunjungan ini tidak tercatat.
+    }
+  }
+
+  public static function tolak(Request $request, int $status, string $judul, string $pesan, array $kepala = []): Response
+  {
+    $kepala += ['Cache-Control' => 'no-store, private'];
+
+    return $request->expectsJson()
+      ? response()->json(['message' => $pesan], $status, $kepala)
+      : response()->view('threatwatch::ditolak', compact('status', 'judul', 'pesan'), $status, $kepala);
+  }
+
+  public static function tolakSerangan(Request $request): Response
+  {
+    return self::tolak($request, 403, 'Permintaan ditolak', 'Isi permintaan ini menyerupai serangan, jadi tidak diproses. Bila menurut Anda ini keliru, hubungi pengelola situs.');
+  }
+
+  public static function sudahLogin(): bool
+  {
+    try {
+      foreach ((array) config('threatwatch.guard') as $guard) {
+        if (Auth::guard($guard)->check()) {
+          return true;
+        }
+      }
+    } catch (Throwable) {
+    }
+
+    return false;
+  }
+
+  /** Respons penolakan, atau null bila boleh lanjut. */
+  private function periksa(Request $request): ?Response
+  {
+    try {
+      $ip = AlamatIp::dari($request);
+      $request->attributes->set(Catatan::class, $catatan = new Catatan($ip, AlamatIp::jaring($ip)));
+      $daftar = app(DaftarBlokir::class);
+
+      if ($daftar->putih($ip)) {
+        return null;
+      }
+
+      if ($blokir = $daftar->periksa($ip)) {
+        $catatan->tandai('diblokir', $blokir['alasan']);
+
+        return self::tolak($request, 403, 'Akses dibatasi', 'Akses ke situs ini dari jaringan Anda sedang dibatasi oleh pengelola situs. Silakan coba lagi nanti.');
+      }
+
+      $aturan = app(Pengaturan::class);
+      $batas = (int) $aturan->ambil('permintaan_per_menit');
+      if ($batas > 0 && ($kali = app(Penghitung::class)->tambah('permintaan', $catatan->jaring)) > $batas) {
+        $catatan->tandai('dibatasi', "Lebih dari $batas permintaan per menit");
+        if ($aturan->melindungi()) {
+          return self::tolak($request, 429, 'Terlalu banyak permintaan', 'Tunggu sebentar, lalu muat ulang halaman ini.', ['Retry-After' => 60 - now()->second]);
+        }
+      }
+
+      $catatan->temuan = app(Detektor::class)->alamat($request);
+      if ($catatan->temuan && ! $catatan->temuan->bilaTidakAda && $aturan->melindungi()) {
+        return self::tolakSerangan($request);
+      }
+    } catch (Throwable $galat) {
+      report($galat);
+    }
+
+    return null;
+  }
+}
