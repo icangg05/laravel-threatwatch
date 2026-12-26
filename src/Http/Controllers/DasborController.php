@@ -15,6 +15,7 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
+use Threatwatch\BotResmi;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
 use Threatwatch\Ekspor;
@@ -38,7 +39,7 @@ final class DasborController
 
   private const PER_HALAMAN = 25;
 
-  public function __construct(private DaftarBlokir $daftar, private Pengaturan $aturan) {}
+  public function __construct(private DaftarBlokir $daftar, private Pengaturan $aturan, private BotResmi $bot) {}
 
   public function ringkasan(Request $request)
   {
@@ -96,11 +97,13 @@ final class DasborController
 
     if (isset($saring['sejak'])) {
       $kunjungan = (clone $kueri)->where('id', '>', $saring['sejak'])->limit(self::PER_HALAMAN)->get();
+      $pertama = $kunjungan->isEmpty() ? null : $halaman(1);
 
       return response()->json([
         'terakhir' => $kunjungan->first()?->id ?? (int) $saring['sejak'],
         'html' => view('threatwatch::baris-kunjungan', compact('kunjungan') + $this->riwayatBlokir($kunjungan) + ['jaringAnda' => $this->jaringAnda()])->render(),
-        'nomor' => $kunjungan->isEmpty() ? '' : view('threatwatch::nomor-halaman', ['daftar' => $halaman(1)])->render(),
+        'nomor' => $pertama ? view('threatwatch::nomor-halaman', ['daftar' => $pertama])->render() : '',
+        'jumlah' => $pertama?->total(),
       ]);
     }
 
@@ -119,15 +122,22 @@ final class DasborController
     ]);
   }
 
-  /** Catatan yang sedang disaring, sebagai berkas JSON. */
+  /** Catatan yang sedang disaring, sebagai berkas JSON: semuanya, atau sekian yang terbaru. */
   public function unduh(Request $request, Ekspor $ekspor): Response
   {
     $saring = $request->validate($this->saringan());
     $rentang = $this->rentang($saring['tanggal'] ?? null);
+    $kueri = $this->disaring($saring, $rentang);
+    $ada = $kueri->clone()->count();
+    $banyak = (int) ($request->validate(
+      ['banyak' => "nullable|integer|min:1|max:$ada"],
+      ['banyak.max' => 'Yang cocok hanya ' . number_format($ada, 0, ',', '.') . ' catatan, jadi tidak bisa mengunduh lebih dari itu.'],
+      ['banyak' => 'jumlah catatan'],
+    )['banyak'] ?? 0) ?: null;
     $hari = $rentang ? array_unique([$rentang[0]->toDateString(), $rentang[1]->toDateString()]) : ['semua'];
-    $isi = $ekspor->json($this->disaring($saring, $rentang), ['tanggal' => implode(' s.d. ', $hari), 'jenis' => $saring['jenis'] ?? 'semua', 'cari' => $saring['cari'] ?? '']);
+    $isi = $ekspor->json($kueri, ['tanggal' => implode(' s.d. ', $hari), 'jenis' => $saring['jenis'] ?? 'semua', 'cari' => $saring['cari'] ?? ''], $banyak);
 
-    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="threatwatch-' . implode('-', array_filter([$saring['jenis'] ?? '', ...$hari])) . '.json"']);
+    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="threatwatch-' . implode('-', array_filter([$saring['jenis'] ?? '', ...$hari, $banyak ? "$banyak-terbaru" : ''])) . '.json"']);
   }
 
   public function blokir()
@@ -372,12 +382,22 @@ final class DasborController
     ])->header('Cache-Control', 'no-store, private');
   }
 
-  /** Blokir terakhir tiap jaringan di daftar ini, dan mana yang masih berlaku. Kuncinya jaringannya. */
+  /** Blokir terakhir tiap jaringan di daftar ini, mana yang masih berlaku, dan mana perayap resmi. Kuncinya jaringannya. */
   private function riwayatBlokir(Collection $baris): array
   {
     $riwayat = Blokir::where('usulan', false)->whereIn('jaring', $baris->pluck('jaring')->unique())->orderBy('id')->get()->keyBy('jaring');
 
-    return ['riwayat' => $riwayat, 'terblokir' => $riwayat->filter->berlaku()];
+    return ['riwayat' => $riwayat, 'terblokir' => $riwayat->filter->berlaku(), 'perayap' => $this->perayap($baris)];
+  }
+
+  /** @return array<string, string> jaringan => mesin pencarinya. Hanya yang mengaku perayap yang diperiksa lewat DNS. */
+  private function perayap(Collection $baris): array
+  {
+    $mengaku = Kunjungan::whereIn('jaring', $baris->pluck('jaring')->unique())
+      ->where(fn (Builder $q) => array_map(fn ($kata) => $q->orWhereLike('agen', "%$kata%"), BotResmi::MENGAKU))
+      ->distinct()->pluck('jaring', 'ip');
+
+    return collect($this->bot->kenali($mengaku->keys()->all()))->mapWithKeys(fn ($mesin, $ip) => [$mengaku[$ip] => $mesin])->all();
   }
 
   private function jaringAnda(): string

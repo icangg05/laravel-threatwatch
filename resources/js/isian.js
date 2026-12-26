@@ -116,6 +116,14 @@
     segarkan()
   })
 
+  // Menu kecil di sebuah tombol [data-menu="id"], isinya tautan dan boleh satu formulir.
+  document.querySelectorAll('[data-menu]').forEach((tombol) => {
+    const kotak = document.getElementById(tombol.dataset.menu)
+    tempel(kotak, tombol, 216, () => kotak.querySelector('a').focus({ preventScroll: true }))
+    kotak.addEventListener('click', (e) => e.target.closest('a') && kotak.hidePopover())
+    kotak.addEventListener('submit', () => kotak.hidePopover())
+  })
+
   // Tanggal di Lalu lintas: pilihan cepat dan kalender. Klik pertama memilih satu hari, klik kedua menjadikannya rentang.
   const tombol = document.querySelector('[data-tanggal]')
   if (!tombol) return

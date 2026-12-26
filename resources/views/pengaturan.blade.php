@@ -26,14 +26,14 @@
         <div class="kartu-isi isian-dua">
           <label class="isian"><span class="nama">Salah sandi dalam 1 jam</span><input type="number" name="gagal_login" min="3" max="100" required value="{{ $isi('gagal_login') }}"><small>Setelah sekian kali, IP-nya diblokir di seluruh situs.</small></label>
           <div class="isian"><label class="nama" for="tw-lama-login">Lama blokir</label><select id="tw-lama-login" name="lama_blokir_login" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_login') === $d)>{{ $n }}</option>@endforeach</select></div>
-          <label class="isian lebar"><span class="nama">Nama terlarang</span><textarea class="mono" name="nama_terlarang" rows="4" spellcheck="false">{{ $isi('nama_terlarang') }}</textarea><small>Satu nama per baris. Mencoba login dengan nama ini langsung diblokir, kecuali memang ada akun yang memakainya.</small></label>
+          <label class="isian lebar"><span class="nama">Nama terlarang</span><textarea class="mono" name="nama_terlarang" rows="4" spellcheck="false">{{ $isi('nama_terlarang') }}</textarea><small>Satu nama per baris. Mencoba login dengan nama ini, juga sebagai email seperti admin@gmail.com, langsung diblokir, kecuali memang ada akun yang memakainya.</small></label>
         </div>
       </section>
 
       <section class="kartu">
         <div class="kartu-kepala"><h2>Serangan</h2></div>
         <div class="kartu-isi isian-dua">
-          <label class="isian"><span class="nama">Serangan dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>Contoh 3: serangan ketiga dari IP yang sama membuat IP itu diblokir.</small></label>
+          <label class="isian"><span class="nama">Serangan berbeda dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>Contoh 3: tiga serangan berbeda dari IP yang sama membuat IP itu diblokir. Serangan yang sama persis dihitung sekali, lalu bertambah satu setiap 10 kali diulang.</small></label>
           <div class="isian"><label class="nama" for="tw-lama">Lama blokir</label><select id="tw-lama" name="lama_blokir" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir') === $d)>{{ $n }}</option>@endforeach</select><small>Berlaku juga untuk nama terlarang dan banyak 404.</small></div>
           <label class="isian"><span class="nama">Halaman 404 dalam 1 menit</span><input type="number" name="banyak_404" min="10" max="1000" required value="{{ $isi('banyak_404') }}"><small>Tanda pemindai yang menebak-nebak alamat.</small></label>
           <label class="isian"><span class="nama">Permintaan per menit</span><input type="number" name="permintaan_per_menit" min="60" max="10000" required value="{{ $isi('permintaan_per_menit') }}"><small>Lebih dari ini ditahan sampai menit berikutnya, tidak diblokir.</small></label>

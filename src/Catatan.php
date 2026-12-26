@@ -18,6 +18,9 @@ final class Catatan
   /** Nama yang dipakai login gagal memang milik sebuah akun. */
   public bool $akunAda = false;
 
+  /** Bagian depan email yang dipakai login gagal, bila itu nama terlarang (PantauLogin::namaDepan). */
+  public ?string $namaDepan = null;
+
   public ?Temuan $temuan = null;
 
   /** Kunci Penahan untuk login yang sedang dicoba; null bila aplikasinya sudah menahan sendiri. */

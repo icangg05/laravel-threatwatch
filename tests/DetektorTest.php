@@ -60,6 +60,10 @@ class DetektorTest extends TestCase
       ['wordpress', '/wp-login.php', true], ['wordpress', '/blog/wp-content/plugins/x/readme.txt', true], ['wordpress', '/xmlrpc.php', true],
       ['wordpress', '/wp-content/uploads/', true], ['wordpress', '/wp-content/plugins/x/gambar.jpg', true], ['wordpress', '/wp-content/uploads/2019/07/x.php', true], ['cadangan', '/uploads/db.sql', true],
       ['webshell', '/cache.php', true], ['webshell', '/images/shell.phtml', true], ['webshell', '/about.PHP', true], ['webshell', '/index.php.php', true],
+      ['wordpress', '/WordPress', true], ['wordpress', '/wp/', true], ['wordpress', '/wp-old', true], ['cadangan', '/OLD', true], ['cadangan', '/backup/', true], ['cadangan', '/oldsite', true],
+      ['rahasia', '/storage/logs/laravel.log', true], ['rahasia', '/docker-compose.yml', true], ['rahasia', '/vendor/ignition/health-check', true], ['rahasia', '/_debugbar/open?op=get&id=X', true],
+      ['aplikasi', '/administrator/components/com_fabrik/fabrik.xml', true], ['aplikasi', '/core/CHANGELOG.txt', true], ['aplikasi', '/login.action', true], ['aplikasi', '/app/kibana', true],
+      ['aplikasi', '/Telerik.Web.UI.WebResource.axd?type=rau', true], ['aplikasi', '/manager/html', true], ['rce', '/login?--env=local', false], ['rce', '/?%2D%2Denv=production&a=1', false],
       ['cadangan', '/backup.zip', true], ['cadangan', '/db.sql', true], ['cadangan', '/site-2026.tar.gz', true], ['cadangan', '/dump.sql.gz', true],
       ['lfi', '/unduh/..%2f..%2f..%2fetc/passwd', false], ['xss', '/cari/<script>alert(1)</script>', false],
     ]);
@@ -79,6 +83,8 @@ class DetektorTest extends TestCase
       ['/'], ['/berita/pemkot-raih-wtp-2026'], ['/index.php'], ['/index.php/berita'], ['/.well-known/security.txt'], ['/robots.txt'], ['/sitemap.xml'],
       ['/ppid/dokumen/lkpj-2025.pdf'], ['/unduh/data-penduduk-2026.zip'], ['/unduh/formulir.zip'], ['/wp-content/uploads/2019/07/WhatsApp-Image-2019-07-01-at-10.20.30.jpeg'], ['/wp-content/uploads/2020/01/Formulir%20KTP.pdf'], ['/environment'], ['/admin/masuk'], ['/cari?q=Jum%27at+Agung&hal=2'],
       ['/livewire/livewire.min.js?id=abc'], ['/build/assets/app-Bx1.js'], ['/opd/dinas-php'], ['/cari?q=wp-login.php'], ['/konfigurasi'], ['/data/sql-server'], ['/webapp'],
+      ['/horizon/api/stats'], ['/autodiscover/autodiscover.xml'], ['/geoserver/wms?layers=batas'], ['/components/com_content/foto.jpg'], ['/administrator'], ['/2024'], ['/blog'], ['/berita/new'], ['/old-town'],
+      ['/backup-data-center'], ['/testimoni'], ['/demografi'], ['/dokumen/login'], ['/pindah-dari-wordpress'], ['/katalog'], ['/cari?q=--env=local'], ['/cari?q=laravel+--env'],
       ['/ppid?urut=tahun&arah=desc&kategori[]=1&kategori[]=2'], ['/verifikasi/10/abc?expires=1767&signature=a1--'], ['/cari?utm_source=fb&fbclid=IwAR0_--x'],
     ]);
   }

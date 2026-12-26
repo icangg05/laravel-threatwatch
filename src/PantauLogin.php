@@ -6,8 +6,11 @@ use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
+use Throwable;
 
 /**
  * Mendengarkan event login resmi Laravel (Auth::attempt, Fortify, Breeze, Filament). Login yang memakai Auth::validate()
@@ -40,10 +43,14 @@ final class PantauLogin
 
   public function gagal(Failed $kejadian): void
   {
+    if (! $catatan = Catatan::milik(request())) {
+      return;
+    }
+
     $isian = self::isian($kejadian->credentials);
-    $catatan = Catatan::milik(request());
-    $catatan?->loginGagal(reset($isian) ?: null, $kejadian->user !== null);
-    $catatan?->kunciTahan && Penahan::salah($catatan->kunciTahan);
+    $catatan->loginGagal(reset($isian) ?: null, $kejadian->user !== null);
+    $catatan->namaDepan = $kejadian->user ? null : self::namaDepan($kejadian->guard, (string) key($isian), (string) reset($isian));
+    $catatan->kunciTahan && Penahan::salah($catatan->kunciTahan);
   }
 
   public function berhasil(Login $kejadian): void
@@ -55,6 +62,28 @@ final class PantauLogin
       (string) ($user->email ?? $user->username ?? $user->name ?? $user->getAuthIdentifier()),
       $kejadian->remember ? 'Ingat saya' : null,
     );
+  }
+
+  /**
+   * "superadmin@gmail.com" dinilai sebagai "superadmin", kecuali ada akun dengan nama depan itu: pemiliknya bisa saja hanya
+   * salah menulis domainnya. Penyedia akun yang tidak bisa ditanyai dianggap punya, supaya tidak ada yang keliru diblokir.
+   */
+  private static function namaDepan(?string $guard, string $kolom, string $isian): ?string
+  {
+    $depan = mb_strtolower(trim(Str::before($isian, '@')));
+    if (! str_contains($isian, '@') || ! app(Penilai::class)->terlarang($depan)) {
+      return null;
+    }
+
+    try {
+      $adaAkun = Auth::guard($guard)->getProvider()->retrieveByCredentials([
+        $kolom => fn ($kueri) => $kueri->where(fn ($q) => $q->where($kolom, $depan)->orWhere($kolom, 'like', "$depan@%")),
+      ]);
+    } catch (Throwable) {
+      return null;
+    }
+
+    return $adaAkun ? null : $depan;
   }
 
   /** Isian login tanpa sandi: nama kolom => isinya. */

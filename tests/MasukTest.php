@@ -67,6 +67,27 @@ class MasukTest extends TestCase
     $this->assertStringNotContainsString($sandi, Kunjungan::all()->toJson());
   }
 
+  public function test_keluar_dari_aplikasi_tidak_mengeluarkan_dari_dasbor(): void
+  {
+    $budi = $this->akun();
+    $tersimpan = fn () => str_contains(session()->getHandler()->read(session()->getId()), 'threatwatch_admin');
+    $this->sebagaiAdmin();
+    foreach (['/logout', '/panel/logout'] as $alamat) {
+      $this->actingAs($budi)->withSession(['keranjang' => 'isi'])->get('/threatwatch')->assertOk()->assertSessionHas('keranjang');
+      $lama = session()->getId();
+      $this->post($alamat)->assertOk()->assertSessionMissing('keranjang');
+      $this->assertGuest();
+      $this->assertNotSame($lama, session()->getId());
+      $this->assertTrue($tersimpan(), $alamat);
+      $this->get('/threatwatch')->assertOk();
+    }
+
+    $this->post('/threatwatch/keluar')->assertRedirect(TautanMasuk::alamat());
+    $this->assertFalse($tersimpan());
+    $this->actingAs($budi)->post('/logout')->assertOk();
+    $this->get('/threatwatch')->assertNotFound();
+  }
+
   public function test_tiga_kali_salah_menahan_login_satu_menit(): void
   {
     $sandi = Akun::buat();
@@ -97,6 +118,8 @@ class MasukTest extends TestCase
     Akun::buat();
     Admin::query()->update(['username' => 'admin']);
     $this->masuk('salah', 'admin')->assertRedirect()->assertSessionHasErrors('username');
+    // Pemegang link ini yang menulis emailnya di aplikasi hanya salah tempat.
+    $this->masuk('salah', 'superadmin@contoh.go.id')->assertRedirect()->assertSessionHasErrors('username');
     $this->assertSame(0, Blokir::count());
     $this->masuk('salah', 'root')->assertForbidden();
     $this->assertSame('Coba login nama terlarang: root', Blokir::sole()->alasan);

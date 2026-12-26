@@ -72,7 +72,10 @@
       const isi = Object.fromEntries(new FormData(kirim))
       isi.lama = kirim.lama?.selectedOptions[0].text
       isi.catatan = 'Seluruh situs tertutup bagi IP ini. Anda bisa melepasnya kapan saja.'
-      yakin.querySelectorAll('[data-isi]').forEach((d) => { d.textContent = kirim.dataset[d.dataset.isi] ?? isi[d.dataset.isi] })
+      yakin.querySelectorAll('[data-isi]').forEach((d) => {
+        d.textContent = kirim.dataset[d.dataset.isi] ?? isi[d.dataset.isi] ?? ''
+        if (d.matches('dd')) d.parentElement.hidden = !d.textContent // usulan belum punya lama blokir
+      })
       yakin.querySelector('h2').textContent = kirim.dataset.yakin
       ya.textContent = kirim.dataset.tombol
       ya.className = kirim.dataset.warna ?? 'bahaya'
@@ -144,12 +147,13 @@
     const baris = e.target.closest('[data-rincian]')?.closest('tr')
     if (baris) rincian(baris, !baris.classList.contains('buka'))
   })
-  bukaSemua?.addEventListener('click', () => {
-    const buka = bukaSemua.getAttribute('aria-pressed') !== 'true'
-    bukaSemua.setAttribute('aria-pressed', buka)
-    bukaSemua.querySelector('span').textContent = buka ? 'Tutup semua' : 'Buka semua'
-    document.querySelectorAll('.kunjungan tbody tr').forEach((b) => rincian(b, buka))
-  })
+  // Di dalam kartu (halaman Blokir) hanya membuka baris kartu itu.
+  document.querySelectorAll('[data-semua-rincian]').forEach((tombol) => tombol.addEventListener('click', () => {
+    const buka = tombol.getAttribute('aria-pressed') !== 'true'
+    tombol.setAttribute('aria-pressed', buka)
+    tombol.querySelector('span').textContent = buka ? 'Tutup semua' : 'Buka semua'
+    ;(tombol.closest('.kartu') ?? document).querySelectorAll('[data-rincian]').forEach((b) => rincian(b.closest('tr'), buka))
+  }))
 
   // Arti status code: dari tombolnya, atau dari kode di sebuah baris (langsung ke kode itu).
   const status = document.getElementById('dialog-status')
@@ -195,6 +199,15 @@
     if (ke !== Number(isian.defaultValue)) location.href = isian.dataset.lompat.replace('987654321', ke)
   })
 
+  // Unduhan: tidak bisa lebih dari catatan yang ada, juga setelah daftarnya bertambah.
+  const aturUnduhan = (jumlah) => {
+    const menu = document.getElementById('tw-unduh')
+    if (!menu) return
+    menu.querySelectorAll('[data-banyak]').forEach((a) => { a.hidden = Number(a.dataset.banyak) > jumlah })
+    menu.querySelector('[name=banyak]').max = jumlah
+    menu.querySelector('[data-maks]').textContent = jumlah.toLocaleString('id')
+  }
+
   // Lalu lintas menyegar sendiri selama halaman terlihat.
   const daftar = document.querySelector('[data-langsung]')
   if (!daftar) return
@@ -233,6 +246,7 @@
       if (jalan) keadaan('Langsung', '')
       if (data.terakhir === terakhir) return
       terakhir = data.terakhir
+      aturUnduhan(data.jumlah)
       document.querySelector('[data-kosong]')?.remove()
       daftar.insertAdjacentHTML('afterbegin', data.html)
       if (bukaSemua.getAttribute('aria-pressed') === 'true') daftar.querySelectorAll('tr:not(.buka)').forEach((b) => rincian(b, true))

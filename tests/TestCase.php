@@ -4,6 +4,7 @@ namespace Threatwatch\Tests;
 
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -64,7 +65,18 @@ abstract class TestCase extends Dasar
 
   protected function defineRoutes($router): void
   {
-    Route::middleware('web')->group(function () {
+    $keluar = function (Request $r) {
+      Auth::logout();
+      $r->session()->invalidate();
+      $r->session()->regenerateToken();
+
+      return 'sudah keluar';
+    };
+    // Seperti panel Filament: susunan middleware sendiri, tanpa grup web.
+    Route::middleware(StartSession::class)->post('/panel/logout', $keluar);
+
+    Route::middleware('web')->group(function () use ($keluar) {
+      Route::post('/logout', $keluar);
       Route::get('/', fn () => 'beranda');
       Route::get('/cari', fn () => 'hasil cari');
       Route::post('/kontak', fn () => 'terkirim');

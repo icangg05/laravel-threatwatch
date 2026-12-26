@@ -6,8 +6,9 @@ use Illuminate\Support\Str;
 use Threatwatch\Models\Admin;
 
 /**
- * Login dasbor. Sengaja tidak memakai Auth milik aplikasi: tabel, session, dan sandinya terpisah, dan event Login tidak
- * dikirim, supaya pendengar event di aplikasi (mis. pencatat login terakhir) tidak menerima akun yang tidak dikenalnya.
+ * Login dasbor. Sengaja tidak memakai Auth milik aplikasi: tabel dan sandinya terpisah, dan event Login tidak dikirim,
+ * supaya pendengar event di aplikasi (mis. pencatat login terakhir) tidak menerima akun yang tidak dikenalnya. Yang
+ * dipakai bersama hanya session-nya, jadi loginnya dititipkan sebentar saat aplikasi mengosongkan session.
  */
 final class Akun
 {
@@ -43,6 +44,22 @@ final class Akun
   public static function keluar(): void
   {
     request()->session()->forget(self::SESI);
+  }
+
+  /** Aplikasi akan mengeluarkan penggunanya (event Logout), biasanya disusul session()->invalidate(). */
+  public static function titip(): void
+  {
+    $sesi = request()->hasSession() ? request()->session()->get(self::SESI) : null;
+    $sesi && request()->attributes->set(self::SESI, $sesi);
+  }
+
+  /** Jawabannya sudah jadi dan session-nya belum disimpan: login dasbor dikembalikan ke session yang baru. */
+  public static function kembalikan(): void
+  {
+    $sesi = request()->attributes->get(self::SESI);
+    if ($sesi && ! request()->session()->has(self::SESI)) {
+      request()->session()->put(self::SESI, $sesi);
+    }
   }
 
   /** Akun pertama. Mengembalikan sandinya (hanya sekali ini terlihat), atau null bila akunnya sudah ada. */

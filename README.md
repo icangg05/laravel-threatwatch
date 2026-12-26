@@ -4,10 +4,10 @@
 
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
-- **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat.
+- **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
-- **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, dan alat pemindai.
+- **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
 - **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, atau login mencurigakan, ditambah ringkasan harian.
 - **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup.
 - Dasbor sendiri di `/threatwatch`, dengan akun terpisah dari aplikasi dan link login rahasia yang tidak bisa ditebak. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
@@ -72,6 +72,7 @@ event(new \Illuminate\Auth\Events\Failed('web', $pengguna /* atau null */, ['ema
 Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `/threatwatch` dan semua alamat di bawahnya menjawab 404, sama seperti halaman yang memang tidak ada. Setelah masuk, dasbornya dibuka di alamat biasa.
 
 - Simpan linknya di bookmark. Bila sesi Anda habis, buka lagi lewat link itu.
+- Keluar dari aplikasi tidak ikut mengeluarkan Anda dari dasbor. Di komputer bersama, pakai juga tombol **Keluar** di dasbor.
 - Mengganti link: **Pengaturan → Link login → Buat link baru**, atau `php artisan threatwatch:link --baru`. Link lama langsung tidak berlaku.
 - Lupa link: `php artisan threatwatch:link`.
 - Menautkannya dari menu admin aplikasi: `Threatwatch\Threatwatch::tautanMasuk()`. Tampilkan hanya kepada admin yang mengurus keamanan.
@@ -97,19 +98,23 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | | Pantau (awal) | Lindungi |
 |---|---|---|
 | Pola serangan | dicatat | ditolak (403) |
-| 3 serangan dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari |
+| 3 serangan berbeda dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari |
 | 60 halaman 404 dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 hari | diblokir 1 hari |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | diblokir 2 hari saat itu juga | diblokir 2 hari saat itu juga |
 
+Serangan yang sama persis (alamat dan isinya) dihitung sekali, lalu bertambah satu setiap 10 kali diulang. Orang yang memuat ulang satu tautan rusak tidak ikut diblokir, sedangkan yang menghantam satu alamat terus-menerus tetap kena.
+
+Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail.com` dinilai sebagai `admin`. Bila ada akun dengan nama depan itu, misalnya `admin@situs-anda.id`, percobaannya hanya dihitung sebagai salah sandi, karena pemiliknya bisa saja salah menulis domain.
+
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
-Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan (untuk blokir otomatis) perayap asli Google, Bing, Apple, Yandex, dan DuckDuckGo. Perayap palsu yang hanya mengaku Googlebot tetap diblokir.
+Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing asli** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
 
 ## Mengunduh catatan
 
-**Lalu lintas → Unduh JSON** mengunduh semua catatan yang cocok dengan saringan yang sedang dibuka (jenis, tanggal, dan pencarian), paling banyak 5.000 yang terbaru. Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
+**Lalu lintas → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
 
 Isinya data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Bagikan seperlunya.
 

@@ -17,6 +17,7 @@ final class Detektor
     'wordpress' => 'Cari celah WordPress',
     'webshell' => 'Cari webshell (cache.php, dll)',
     'rahasia' => 'Cari file rahasia (.env, .git)',
+    'aplikasi' => 'Cari celah aplikasi lain',
     'cadangan' => 'Cari file backup/database',
     'sqli' => 'Coba suntik database (SQL injection)',
     'xss' => 'Coba suntik skrip (XSS)',
@@ -33,12 +34,14 @@ final class Detektor
 
   /**
    * Serangan hanya bila halamannya tidak ada: aplikasi yang memang punya alamat ini tidak terganggu. Gambar dan dokumen di
-   * wp-content/uploads dikecualikan: tautannya masih beredar bila situs ini dulu memakai WordPress.
+   * wp-content/uploads dikecualikan: tautannya masih beredar bila situs ini dulu memakai WordPress. Alamat yang diminta
+   * berulang oleh dasbor atau aplikasi email biasa (horizon/api, autodiscover.xml) sengaja tidak masuk.
    */
   private const ALAMAT_BILA_TIDAK_ADA = [
-    'wordpress' => '~(^|/)(wp-(login|admin|content(?!/uploads/.+\.(jpe?g|png|gif|webp|avif|svg|bmp|ico|heic|mp[34]|webm|pdf|docx?|xlsx?|pptx?|zip|rar)$)|includes|config|json|cron|signup)|xmlrpc\.php|wlwmanifest\.xml)~',
-    'rahasia' => '~(^|/)(composer\.(json|lock)$|id_rsa|credentials(\.|$)|server-status|phpmyadmin|pma/|adminer|cgi-bin/|_ignition/|telescope/requests|actuator|vendor/phpunit)|phpinfo|eval-stdin~',
-    'cadangan' => '~\.(sql|bak|swp|dump|mdb|sqlite3?)(\.(gz|zip|tar|bz2))?$|(^|/)(backup|back|bak|dump|database|db|www|web|site|website|public_html|htdocs|html|public|admin|sql|data|files|old|new|test)[\w.-]{0,12}\.(zip|rar|7z|tar|tgz|gz|bz2)$~',
+    'wordpress' => '~(^|/)(wp-(login|admin|content(?!/uploads/.+\.(jpe?g|png|gif|webp|avif|svg|bmp|ico|heic|mp[34]|webm|pdf|docx?|xlsx?|pptx?|zip|rar)$)|includes|config|json|cron|signup)|xmlrpc\.php|wlwmanifest\.xml)|^/+(wp\d?|wordpress|wp-old)/*$~',
+    'rahasia' => '~(^|/)(composer\.(json|lock)$|id_rsa|credentials(\.|$)|server-status|phpmyadmin|pma/|adminer|cgi-bin/|_ignition/|_debugbar/open|telescope/requests|actuator|vendor/(phpunit|ignition|composer)|storage/logs|docker-compose|dockerfile$)|phpinfo|eval-stdin|\.(log|ya?ml)$~',
+    'aplikasi' => '~(^|/)(administrator/(components|manifests|templates|language|index\.php)|changelog\.(txt|md)$|app/kibana|solr/|manager/html|boaform|hnap1|geoserver/web|owa/auth|ecp/current|autodiscover/autodiscover\.json|remote/(login|fgt_lang))|\.(action|axd|ashx|asmx|cfm|do|jsf)$~',
+    'cadangan' => '~\.(sql|bak|swp|dump|mdb|sqlite3?)(\.(gz|zip|tar|bz2))?$|(^|/)(backup|back|bak|dump|database|db|www|web|site|website|public_html|htdocs|html|public|admin|sql|data|files|old|new|test)[\w.-]{0,12}\.(zip|rar|7z|tar|tgz|gz|bz2)$|^/+(old(-?site)?|backups?|bak|new(-?site)?|test(ing)?|staging|dev|demo)/*$~',
     'webshell' => '~\.(php\d?|phtml|phar|aspx?|jsp|cgi)(/|$)~',
   ];
 
@@ -101,7 +104,7 @@ final class Detektor
       return $this->temuan('pemindai', $m[0]);
     }
 
-    $mentah = explode('?', (string) $request->getRequestUri(), 2)[0];
+    [$mentah, $kueri] = explode('?', (string) $request->getRequestUri(), 2) + [1 => ''];
     $jalur = $this->uraikan($mentah);
     foreach (self::ALAMAT as $kunci => $pola) {
       if ($this->nyala($kunci) && preg_match($pola, $jalur)) {
@@ -110,6 +113,10 @@ final class Detektor
     }
     if ($this->nyala('lfi') && preg_match('~(^|/)\.\.([/\\\\]|$)~', $jalur)) {
       return $this->temuan('lfi', $jalur);
+    }
+    // ?--env=local: PHP yang register_argc_argv-nya menyala membacanya sebagai argumen, dan Laravel lama ikut berganti lingkungan.
+    if ($this->nyala('rce') && str_starts_with($this->uraikan($kueri), '--env')) {
+      return $this->temuan('rce', explode('&', $kueri)[0]);
     }
     if ($temuan = $this->teks($mentah) ?? $this->kumpulan($request->query->all())) {
       return $temuan;

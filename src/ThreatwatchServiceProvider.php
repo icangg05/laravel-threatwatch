@@ -5,7 +5,9 @@ namespace Threatwatch;
 use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Routing\Events\ResponsePrepared;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +41,11 @@ final class ThreatwatchServiceProvider extends ServiceProvider
     Event::listen(Attempting::class, [PantauLogin::class, 'mencoba']);
     Event::listen(Failed::class, [PantauLogin::class, 'gagal']);
     Event::listen(Login::class, [PantauLogin::class, 'berhasil']);
+
+    // Keluar dari aplikasi tidak ikut mengeluarkan dari dasbor. Lewat event, bukan middleware, karena panel seperti Filament
+    // tidak memakai grup web.
+    Event::listen(Logout::class, fn () => Akun::titip());
+    Event::listen(ResponsePrepared::class, fn () => Akun::kembalikan());
 
     if (! $this->app->routesAreCached()) {
       Route::middleware('web')

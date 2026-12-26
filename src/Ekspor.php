@@ -13,8 +13,8 @@ use Threatwatch\Models\Kunjungan;
  */
 final class Ekspor
 {
-  /** Catatan terbaru yang disertakan. Ringkasannya tetap menghitung semua yang cocok. */
-  public const MAKS = 5000;
+  /** Pilihan cepat banyaknya catatan terbaru, selain semua dan jumlah yang diketik sendiri. */
+  public const PILIHAN = [50, 100, 200];
 
   private const TENTANG = [
     'waktu' => 'waktu kejadian, dengan selisih zona waktunya',
@@ -29,8 +29,11 @@ final class Ekspor
 
   public function __construct(private Pengaturan $aturan) {}
 
-  /** @param  array<string, mixed>  $saringan  saringan yang sedang dipakai, untuk keterangan */
-  public function json(Builder $kueri, array $saringan): string
+  /**
+   * @param  array<string, mixed>  $saringan  saringan yang sedang dipakai, untuk keterangan
+   * @param  int|null  $banyak  hanya sekian catatan terbaru; null = semua. Ringkasannya selalu menghitung semua yang cocok.
+   */
+  public function json(Builder $kueri, array $saringan, ?int $banyak = null): string
   {
     $kelompok = fn (string $kolom) => (object) $kueri->clone()->reorder()->whereNotNull($kolom)->groupBy($kolom)
       ->selectRaw("$kolom as nama, count(*) as n")->orderByDesc('n')->pluck('n', 'nama')->map(fn ($n) => (int) $n)->all();
@@ -38,7 +41,7 @@ final class Ekspor
     $kepala = [
       'dibuat' => $this->waktu(now()),
       'saringan' => $saringan,
-      'jumlah' => ['cocok' => $jumlah, 'disertakan' => min($jumlah, self::MAKS)],
+      'jumlah' => ['cocok' => $jumlah, 'disertakan' => min($jumlah, $banyak ?? $jumlah)],
       'arti_kolom' => self::TENTANG,
       'aturan_berlaku' => array_diff_key($this->aturan->semua(), ['telegram' => 1]),
       'per_jenis' => $kelompok('jenis'),
@@ -49,13 +52,17 @@ final class Ekspor
       'sedang_diblokir' => $this->blokir(Blokir::aktif()),
       'usulan_blokir' => $this->blokir(Blokir::where('usulan', true)->whereNull('dilepas_pada')),
     ];
-    $baris = $kueri->clone()->limit(self::MAKS)->get()->map(fn (Kunjungan $k) => $this->tulis($this->isi([
-      'waktu' => $this->waktu($k->waktu), ...$k->only(['jenis', 'aturan', 'rincian', 'ip', 'negara', 'metode', 'alamat', 'asal', 'status', 'pengguna', 'agen']),
-    ])));
+    // Dibaca satu per satu, karena "semua" bisa puluhan ribu catatan.
+    $baris = [];
+    foreach ($kueri->clone()->when($banyak, fn (Builder $q) => $q->limit($banyak))->cursor() as $k) {
+      $baris[] = $this->tulis($this->isi([
+        'waktu' => $this->waktu($k->waktu), ...$k->only(['jenis', 'aturan', 'rincian', 'ip', 'negara', 'metode', 'alamat', 'asal', 'status', 'pengguna', 'agen']),
+      ]));
+    }
 
     // Satu catatan satu baris: mudah dibaca, dan ukurannya jauh lebih kecil daripada JSON yang dirapikan penuh.
     return "{\n" . collect($kepala)->map(fn ($isi, $nama) => $this->tulis($nama) . ': ' . $this->tulis($isi) . ",\n")->implode('')
-      . '"kunjungan": [' . ($baris->isEmpty() ? '' : "\n" . $baris->implode(",\n") . "\n") . "]\n}\n";
+      . '"kunjungan": [' . ($baris ? "\n" . implode(",\n", $baris) . "\n" : '') . "]\n}\n";
   }
 
   private function blokir(Builder $kueri): array

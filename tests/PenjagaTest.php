@@ -2,9 +2,12 @@
 
 namespace Threatwatch\Tests;
 
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Threatwatch\BotResmi;
 use Threatwatch\DaftarBlokir;
@@ -25,6 +28,19 @@ class PenjagaTest extends TestCase
     $this->get('/tidak-ada?q=ktp&token=rahasia123', ['CF-IPCountry' => 'ID'])->assertNotFound();
     $k = Kunjungan::sole();
     $this->assertSame(['tidak_ada', self::TAMU, 'ID', 404, '/tidak-ada?q=ktp&token=***'], [$k->jenis, $k->ip, $k->negara, $k->status, $k->alamat]);
+  }
+
+  public function test_berkas_yang_dicari_sendiri_oleh_peramban_tidak_dicatat(): void
+  {
+    $this->lindungi(['banyak_404' => 3]);
+    foreach (['/favicon.ico', '/app-ads.txt', '/llms-full.txt', '/.well-known/passkey-endpoints', '/apple-touch-icon-120x120-precomposed.png', '/Autodiscover/Autodiscover.xml'] as $alamat) {
+      $this->get($alamat)->assertNotFound();
+    }
+    $this->assertSame(0, Kunjungan::count());
+
+    $this->get('/.well-known/cache.php')->assertNotFound();
+    $this->get('/unduh/ads.txt')->assertNotFound();
+    $this->assertSame(['serangan', 'tidak_ada'], Kunjungan::orderBy('id')->pluck('jenis')->all());
   }
 
   public function test_ip_terblokir_ditolak_dan_jalan_darurat_membukanya(): void
@@ -84,7 +100,7 @@ class PenjagaTest extends TestCase
   public function test_mode_pantau_hanya_mengusulkan(): void
   {
     for ($i = 0; $i < 4; $i++) {
-      $this->get("/cari?q=1'+OR+'1'='1")->assertOk();
+      $this->get("/cari?q=$i'+OR+'1'='1")->assertOk();
     }
     $this->assertSame(4, Kunjungan::where('jenis', 'serangan')->count());
     $this->assertTrue(Blokir::sole()->usulan);
@@ -104,6 +120,32 @@ class PenjagaTest extends TestCase
     $b = Blokir::sole();
     $this->assertSame(['otomatis', false, 'Cari webshell (cache.php, dll)'], [$b->sumber, $b->usulan, $b->alasan]);
     $this->assertEqualsWithDelta(48, now()->diffInHours($b->sampai), 0.1);
+  }
+
+  public function test_serangan_yang_sama_persis_dihitung_sekali_per_sepuluh_kali(): void
+  {
+    $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
+    $this->lindungi();
+    for ($i = 1; $i <= 20; $i++) {
+      $this->get("/wp-login.php?ulang=$i")->assertNotFound();
+    }
+    $this->get('/')->assertOk();
+    $this->get('/wp-login.php')->assertNotFound();
+    $this->get('/')->assertForbidden();
+
+    $this->dari('36.85.1.3');
+    foreach (['/old', '/Old', '/OLD'] as $alamat) {
+      $this->get($alamat)->assertNotFound();
+    }
+    $this->get('/')->assertForbidden();
+
+    $this->dari('36.85.1.4');
+    foreach ([1, 1, 1, 2] as $isi) {
+      $this->post('/kontak', ['isi' => "$isi' OR '1'='1"])->assertForbidden();
+    }
+    $this->get('/')->assertOk();
+    $this->post('/kontak', ['isi' => "3' OR '1'='1"]);
+    $this->get('/')->assertForbidden();
   }
 
   public function test_kiriman_tamu_diperiksa_kiriman_admin_tidak(): void
@@ -213,6 +255,29 @@ class PenjagaTest extends TestCase
     $this->dari('36.85.1.3')->postJson('/login', ['email' => 'admin', 'password' => 'x'])->assertForbidden()->assertJsonStructure(['message']);
     $this->dari('127.0.0.1')->post('/login', ['email' => 'admin', 'password' => 'x'])->assertStatus(422);
     $this->get('/')->assertOk();
+  }
+
+  public function test_nama_terlarang_dalam_bentuk_email(): void
+  {
+    $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
+    Route::middleware('web')->post('/login-sendiri', function (Request $r) {
+      event(new Failed('guard-buatan', null, ['email' => $r->input('email')]));
+
+      return response('salah', 422);
+    });
+    $this->akun('admin@contoh.go.id');
+    $coba = fn (string $email, string $alamat = '/login') => $this->post($alamat, ['email' => $email, 'password' => 'x']);
+
+    // Pemilik akun yang salah menulis domainnya, nama yang hanya mirip, dan penyedia akun yang tidak bisa ditanyai.
+    $coba('Admin@contoh.com')->assertStatus(422);
+    $coba('adminkeuangan@contoh.com')->assertStatus(422);
+    $coba('root@contoh.com', '/login-sendiri')->assertStatus(422);
+    $this->get('/')->assertOk();
+
+    $coba('SuperAdmin@gmail.com')->assertForbidden()->assertSee('Akses dibatasi');
+    $this->get('/')->assertForbidden();
+    $this->assertSame('Coba login nama terlarang: superadmin', Blokir::sole()->alasan);
+    $this->assertSame('SuperAdmin@gmail.com', Kunjungan::where(['jenis' => 'login_gagal', 'status' => 403])->sole()->pengguna);
   }
 
   public function test_kesalahan_sebelum_blokirnya_dilepas_tidak_dihitung_lagi(): void

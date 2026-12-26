@@ -47,6 +47,10 @@ final class DaftarBlokir
     if ($tolak = $this->alasanTidakBoleh($ip)) {
       return $tolak;
     }
+    // Yang otomatis sudah diperiksa di Penilai.
+    if ($sumber === 'manual' && $mesin = app(BotResmi::class)->milik($ip)) {
+      return "Ini perayap asli $mesin, sudah diperiksa lewat DNS. Bila diblokir, situs ini bisa hilang dari pencarian $mesin.";
+    }
 
     $sampai = $detik === null ? null : now()->addSeconds($detik);
     $jaring = AlamatIp::jaring($ip);

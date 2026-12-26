@@ -41,7 +41,7 @@ return [
   */
   'aturan' => [
     'mode' => 'pantau',
-    'serangan' => 3,                 // kali serangan dalam 1 jam
+    'serangan' => 3,                 // serangan berbeda dalam 1 jam; yang sama persis bertambah satu setiap 10 kali diulang
     'lama_blokir' => 2 * 86400,      // detik; juga untuk nama terlarang dan banyak 404
     'banyak_404' => 60,              // kali 404 dalam 1 menit
     'permintaan_per_menit' => 240,
@@ -57,7 +57,7 @@ return [
   */
   'kecualikan' => [],
 
-  /* Aturan deteksi yang dimatikan: wordpress, webshell, rahasia, cadangan, sqli, xss, lfi, rce, unggahan, pemindai. */
+  /* Aturan deteksi yang dimatikan: wordpress, webshell, rahasia, aplikasi, cadangan, sqli, xss, lfi, rce, unggahan, pemindai. */
   'matikan_aturan' => [],
 
   /* Guard yang dianggap "sudah login": kiriman form mereka tidak diperiksa, karena editor memang mengirim HTML. */

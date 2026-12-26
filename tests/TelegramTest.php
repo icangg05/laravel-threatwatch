@@ -146,18 +146,18 @@ class TelegramTest extends TestCase
   public function test_ip_diblokir_dan_usulan_dikabarkan(): void
   {
     $this->sambungkan();
-    foreach (['/.env', '/.git/config', '/.env?<b>x</b>=1'] as $alamat) {
+    foreach (['/.env', '/.git/config', '/.aws/config?<b>x</b>=1'] as $alamat) {
       $this->get($alamat, ['CF-IPCountry' => 'ID']);
     }
     [$teks] = $this->terkirim();
     $this->assertCount(1, $this->terkirim());
-    $this->assertStringStartsWith("⚠️ <b>Usulan blokir</b> · Laravel (lokal)\n\nIP: <code>36.85.1.2</code> 🇮🇩 Indonesia\nAlasan: <b>Cari file rahasia (.env, .git)</b>\nHalaman: <code>/.env?", $teks);
+    $this->assertStringStartsWith("⚠️ <b>Usulan blokir</b> · Laravel (lokal)\n\nIP: <code>36.85.1.2</code> 🇮🇩 Indonesia\nAlasan: <b>Cari file rahasia (.env, .git)</b>\nHalaman: <code>/.aws/config?", $teks);
     $this->assertStringNotContainsString('<b>x</b>', $teks);
 
     $this->lindungi();
     $this->dari('45.1.1.1');
-    foreach (range(1, 4) as $_) {
-      $this->get('/.env');
+    foreach (['/.env', '/.git/config', '/.aws/config', '/'] as $alamat) {
+      $this->get($alamat)->assertForbidden();
     }
     $this->assertCount(2, $this->terkirim());
     $this->assertStringContainsString("<b>IP diblokir</b> · Laravel (lokal)\n\nIP: <code>45.1.1.1</code>\n", $this->terkirim()[1]);
@@ -289,8 +289,8 @@ class TelegramTest extends TestCase
   public function test_tanpa_telegram_tidak_ada_yang_dikirim(): void
   {
     $this->lindungi();
-    foreach (range(1, 4) as $_) {
-      $this->get('/.env');
+    foreach (['/.env', '/.git/config', '/.aws/config', '/'] as $alamat) {
+      $this->get($alamat)->assertForbidden();
     }
     $this->assertSame([], $this->terkirim());
     $this->assertFileDoesNotExist(Threatwatch::folder('telegram.json'));

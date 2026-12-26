@@ -5,6 +5,7 @@ namespace Threatwatch\Tests;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Threatwatch\BotResmi;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
@@ -47,7 +48,8 @@ class DasborTest extends TestCase
     $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('Chrome 143 · Windows')->assertSee('SQL injection')->assertDontSee('<script>alert(1)', false);
     $this->get('/threatwatch/blokir')->assertOk()->assertSee('2404:c0:1:2::/64')->assertSee('Permanen')->assertSee('1 hari 1 jam lagi')->assertSee('36.85.9.11')->assertDontSee('36.85.9.10')
       ->assertSee('<tr data-jenis="otomatis">', false)->assertSee('<tr data-jenis="manual permanen">', false)
-      ->assertSee('id="dialog-yakin"', false)->assertSee('data-yakin="Blokir IP ini?"', false)->assertSee('data-yakin="Jadikan permanen?"', false)->assertSee('data-yakin="Lepas blokir IP ini?"', false);
+      ->assertSee('id="dialog-yakin"', false)->assertSee('data-yakin="Blokir IP ini?"', false)->assertSee('data-yakin="Jadikan permanen?"', false)->assertSee('data-yakin="Lepas blokir IP ini?"', false)->assertSee('data-yakin="Abaikan usulan ini?"', false)
+      ->assertSee('Buka semua')->assertSee('IP: 2404:c0:1:2::1')->assertSee('Diblokir permanen')->assertSee('Diblokir sampai ');
     $this->get('/threatwatch/pengaturan')->assertOk()->assertSee('Nama terlarang');
     $this->assertSame(0, Kunjungan::where('alamat', 'like', '/threatwatch%')->where('jenis', '!=', 'login_berhasil')->count(), 'dasbor tidak mencatat dirinya sendiri');
   }
@@ -61,6 +63,42 @@ class DasborTest extends TestCase
       ->assertSee('alt="Belanda"', false)->assertSee('aria-label="Negara tidak diketahui"', false)
       ->assertSee('<b class="tebakan">administrator</b>', false)->assertSee('class="ip satu terblokir"', false)->assertSee('>Diblokir</span>', false);
     $this->get('/threatwatch/blokir')->assertOk()->assertSee('alt="Belanda"', false);
+  }
+
+  public function test_perayap_asli_berlabel_dan_tidak_bisa_diblokir_manual(): void
+  {
+    [$bing, $palsu, $sewaan] = ['52.167.144.195', '36.85.8.8', '34.1.2.3'];
+    $nama = [$bing => 'msnbot-52-167-144-195.search.msn.com', $palsu => 'msnbot-1.search.msn.com', $sewaan => '3.2.1.34.bc.googleusercontent.com'];
+    $tanya = new \ArrayObject;
+    $this->app->bind(BotResmi::class, fn () => new BotResmi(
+      function ($ip) use ($nama, $tanya) {
+        $tanya->append($ip);
+
+        return $nama[$ip] ?? false;
+      },
+      fn ($n) => ['msnbot-52-167-144-195.search.msn.com' => [$bing], '3.2.1.34.bc.googleusercontent.com' => [$sewaan]][$n] ?? [],
+    ));
+    foreach ([$bing => 'bingbot/2.0', $palsu => 'bingbot/2.0', $sewaan => 'Googlebot/2.1', '36.85.8.9' => 'Chrome/143.0'] as $ip => $agen) {
+      $this->dari($ip)->get('/tidak-ada', ['User-Agent' => "Mozilla/5.0 (compatible; $agen)"])->assertNotFound();
+    }
+    $this->dari(self::TAMU)->sebagaiAdmin();
+
+    $isi = $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('>Bing asli</span>', false)->assertDontSee('Google asli')->assertDontSee("data-blokir=\"$bing\"", false)->getContent();
+    foreach ([$palsu, $sewaan, '36.85.8.9'] as $ip) {
+      $this->assertStringContainsString("data-blokir=\"$ip\"", $isi);
+    }
+    $this->assertCount(3, $tanya, 'yang tidak mengaku perayap tidak diperiksa');
+    $this->get('/threatwatch/lalu-lintas')->assertSee('>Bing asli</span>', false);
+    $this->assertCount(3, $tanya, 'hasilnya diingat');
+
+    $blokir = fn (string $ip) => $this->from('/threatwatch/blokir')->post('/threatwatch/blokir', ['ip' => $ip, 'lama' => 3600, 'alasan' => 'x']);
+    $blokir($bing)->assertSessionHasErrors('ip');
+    $this->get('/threatwatch/blokir')->assertSee('Ini perayap asli Bing');
+    $this->artisan('threatwatch:block', ['ip' => $bing])->assertFailed();
+    $this->assertNull(app(DaftarBlokir::class)->periksa($bing));
+    $blokir($palsu)->assertSessionHasNoErrors();
+    $blokir($sewaan)->assertSessionHasNoErrors();
+    $this->assertSame([$palsu, $sewaan], Blokir::aktif()->orderBy('id')->pluck('ip')->all());
   }
 
   public function test_setiap_negara_punya_bendera(): void
@@ -191,7 +229,8 @@ class DasborTest extends TestCase
 
     $this->sebagaiAdmin();
     $this->get('/threatwatch/lalu-lintas?jenis=serangan&tanggal=semua')->assertOk()
-      ->assertSee('href="' . e(route('threatwatch.lalu-lintas.unduh', ['jenis' => 'serangan', 'tanggal' => 'semua'])) . '" download', false);
+      ->assertSee('href="' . e(route('threatwatch.lalu-lintas.unduh', ['jenis' => 'serangan', 'tanggal' => 'semua'])) . '" data-banyak="0">Semua catatan', false)
+      ->assertSee('data-banyak="50" hidden', false)->assertSee('max="2"', false);
 
     $unduh = fn (string $saring) => $this->get("/threatwatch/lalu-lintas/unduh?$saring")->assertOk()->assertHeader('Content-Type', 'application/json; charset=UTF-8');
     $isi = json_decode($unduh('jenis=serangan&tanggal=semua')->assertHeader('Content-Disposition', 'attachment; filename="threatwatch-serangan-semua.json"')->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -210,6 +249,24 @@ class DasborTest extends TestCase
     $this->assertStringNotContainsString(basename(TautanMasuk::alamat()), $hariIni, 'link login disamarkan');
     $this->assertSame([], json_decode($unduh('cari=tidak-cocok')->getContent(), true)['kunjungan']);
     $this->get('/threatwatch/lalu-lintas?cari=tidak-cocok')->assertDontSee('Unduh JSON');
+    $reset = 'href="' . route('threatwatch.lalu-lintas') . '"><svg';
+    $this->get('/threatwatch/lalu-lintas')->assertDontSee('Reset filter');
+    foreach (['cari=tidak-cocok', 'jenis=serangan', 'tanggal=semua'] as $saring) {
+      $this->get("/threatwatch/lalu-lintas?$saring")->assertSee('Reset filter')->assertSee($reset, false);
+    }
+
+    Kunjungan::query()->delete();
+    Kunjungan::insert(array_map(fn ($n) => ['waktu' => now()->subSeconds(120 - $n), 'jenis' => 'tidak_ada', 'ip' => self::TAMU, 'jaring' => self::TAMU, 'metode' => 'GET', 'alamat' => "/hilang-$n", 'status' => 404], range(1, 120)));
+    $isi = json_decode($unduh('jenis=tidak_ada&banyak=50')->assertHeader('Content-Disposition', 'attachment; filename="threatwatch-tidak_ada-' . now(config('threatwatch.zona_waktu'))->toDateString() . '-50-terbaru.json"')->getContent(), true);
+    $this->assertSame([['cocok' => 120, 'disertakan' => 50], ['tidak_ada' => 120], 50], [$isi['jumlah'], $isi['per_jenis'], count($isi['kunjungan'])]);
+    $this->assertSame(['/hilang-120', '/hilang-71'], [$isi['kunjungan'][0]['alamat'], $isi['kunjungan'][49]['alamat']], 'yang terbaru');
+    $this->assertSame([100, 7, 120, 120], array_map(fn ($banyak) => count(json_decode($unduh("jenis=tidak_ada&banyak=$banyak")->getContent(), true)['kunjungan']), ['100', '7', '120', '']));
+    foreach (['0', '-5', 'abc', '1.5', '121', '200'] as $salah) {
+      $this->getJson("/threatwatch/lalu-lintas/unduh?banyak=$salah")->assertUnprocessable();
+    }
+    $this->from('/threatwatch/lalu-lintas')->get('/threatwatch/lalu-lintas/unduh?jenis=tidak_ada&banyak=121')->assertRedirect('/threatwatch/lalu-lintas')->assertSessionHasErrors(['banyak' => 'Yang cocok hanya 120 catatan, jadi tidak bisa mengunduh lebih dari itu.']);
+    $this->assertSame([120, null], [$this->getJson('/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=0')->json('jumlah'), $this->getJson('/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=999999')->json('jumlah')]);
+    $this->get('/threatwatch/lalu-lintas?jenis=tidak_ada')->assertSee('max="120"', false)->assertSee('data-banyak="100">', false)->assertSee('data-banyak="200" hidden', false)->assertSee('<input type="hidden" name="jenis" value="tidak_ada">', false);
   }
 
   public function test_waktu_memakai_singkatan_zonanya(): void

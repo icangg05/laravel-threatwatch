@@ -27,6 +27,9 @@ use Throwable;
  */
 final class Penjaga
 {
+  /** Dicari sendiri oleh peramban, ponsel, aplikasi email, dan mesin pencari di setiap situs; tidak adanya bukan kejadian. */
+  private const DICARI_SENDIRI = '~^/(\.well-known/|((app-)?ads|llms(-full)?|robots|humans|security)\.txt$|favicon\.ico$|apple-touch-icon[\w-]*\.png$|browserconfig\.xml$|autodiscover/autodiscover\.xml$)~i';
+
   public function handle(Request $request, Closure $next): Response
   {
     // Di sini, bukan di rute: cache rute lama di server belum mengenal rute baru.
@@ -59,7 +62,7 @@ final class Penjaga
       $temuan = $catatan->temuan;
       if ($temuan && $catatan->jenis !== 'diblokir' && (! $temuan->bilaTidakAda || in_array($status, [400, 403, 404, 405, 410], true))) {
         $catatan->tandai('serangan', $temuan->label, $temuan->cuplikan);
-      } elseif ($status === 404 && ! $request->is(...(array) config('threatwatch.kecualikan'))) {
+      } elseif ($status === 404 && ! $request->is(...(array) config('threatwatch.kecualikan')) && ! preg_match(self::DICARI_SENDIRI, $request->getPathInfo())) {
         $catatan->jenis ??= 'tidak_ada';
       }
 

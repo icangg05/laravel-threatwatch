@@ -38,8 +38,22 @@
       <button>Cari</button>
     </form>
     <button type="button" data-tanggal data-dari="{{ $rentang ? $rentang[0]->toDateString() : '' }}" data-sampai="{{ $rentang ? $rentang[1]->toDateString() : '' }}" data-hari-ini="{{ $hariIni->toDateString() }}" data-terlama="{{ $hariIni->subDays((int) config('threatwatch.simpan_hari'))->toDateString() }}" aria-haspopup="dialog" aria-expanded="false" aria-label="Tanggal: {{ $namaTanggal }}">@include('threatwatch::ikon', ['nama' => 'kalender']){{ $namaTanggal }}</button>
+    {{-- Kembali ke awal: semua kejadian hari ini. --}}
+    @if ($jenis || $cari !== '' || $tanggal)<a class="tombol reset" href="{{ route('threatwatch.lalu-lintas') }}">@include('threatwatch::ikon', ['nama' => 'tutup'])Reset filter</a>@endif
     <div class="alat-kanan">
-      @if ($kunjungan->isNotEmpty())<a class="tombol" href="{{ route('threatwatch.lalu-lintas.unduh', array_filter(['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal])) }}" download title="Semua catatan yang cocok dengan saringan ini, paling banyak {{ number_format(Threatwatch\Ekspor::MAKS, 0, ',', '.') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh JSON</a>@endif
+      @if ($kunjungan->isNotEmpty())
+        <button type="button" data-menu="tw-unduh" aria-expanded="false">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh JSON</button>
+        <div class="melayang menu" id="tw-unduh" popover>
+          @foreach (['' => 'Semua catatan'] + array_combine(Threatwatch\Ekspor::PILIHAN, array_map(fn ($n) => "$n terbaru", Threatwatch\Ekspor::PILIHAN)) as $banyak => $nama)
+            <a href="{{ route('threatwatch.lalu-lintas.unduh', array_filter(['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal, 'banyak' => $banyak])) }}" data-banyak="{{ (int) $banyak }}"@if ((int) $banyak > $kunjungan->total()) hidden @endif>{{ $nama }}</a>
+          @endforeach
+          <form action="{{ route('threatwatch.lalu-lintas.unduh') }}">
+            @foreach (array_filter(['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal]) as $isian => $nilai)<input type="hidden" name="{{ $isian }}" value="{{ $nilai }}">@endforeach
+            <label for="tw-banyak">Jumlah sendiri, maks. <span data-maks>{{ number_format($kunjungan->total(), 0, ',', '.') }}</span></label>
+            <div><input id="tw-banyak" type="number" name="banyak" min="1" max="{{ $kunjungan->total() }}" required inputmode="numeric" autocomplete="off"><button class="utama">Unduh</button></div>
+          </form>
+        </div>
+      @endif
       <button type="button" data-status="">@include('threatwatch::ikon', ['nama' => 'info'])Arti status</button>
       <button type="button" data-semua-rincian aria-pressed="false">@include('threatwatch::ikon', ['nama' => 'buka-semua'])<span>Buka semua</span></button>
     </div>
