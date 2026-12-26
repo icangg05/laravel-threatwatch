@@ -187,7 +187,7 @@ final class DasborController
     return back()->with('threatwatch', 'Pengaturan disimpan dan langsung berlaku.');
   }
 
-  /** Pemilik jaringan sebuah IP dari RDAP (pengganti Whois), disimpan sehari. */
+  /** Pemilik jaringan sebuah IP dari RDAP, disimpan sehari. */
   public function pemilikIp(Request $request): JsonResponse
   {
     $ip = AlamatIp::baku($request->validate(['ip' => 'required|ip'])['ip']);

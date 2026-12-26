@@ -1,6 +1,6 @@
 # laravel-threatwatch
 
-Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas), mirip Wordfence di WordPress.
+Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
 - **Lalu lintas langsung**: siapa membuka apa, dari negara mana, dan mana yang menyerang.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.

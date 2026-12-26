@@ -12,7 +12,6 @@ class DetektorTest extends TestCase
   public static function serangan(): array
   {
     return self::beriNama([
-      // Tiga pola pertama dari pesan yang benar-benar masuk lewat form kontak portal, 25 Des 2026.
       ['sqli', "Uji' OR '1'='1"], ['sqli', "Uji' AND '1'='2"], ['sqli', "1' AND 1=1--"],
       ['sqli', '1 UNION SELECT username, password FROM users'], ['sqli', '1/**/union/**/all/**/select/**/1,2,3'], ['sqli', '-1 UNION ALL SELECT NULL,NULL#'],
       ['sqli', "1' AND SLEEP(5)-- -"], ['sqli', "1); WAITFOR DELAY '0:0:5'--"], ['sqli', "x'; DROP TABLE users;--"], ['sqli', "admin'--"], ['sqli', "admin' #"],
@@ -33,8 +32,8 @@ class DetektorTest extends TestCase
       ['Mohon info PBB 2026 = berapa? Saya bayar 1 atau 2 kali'], ['Saya tidur (sleep (8 hours)) lalu bangun'], ['Permohonan lewat system (PPID) online'],
       ['Harga; cat tembok 5 kg, cat kayu 2 kg'], ['Bahasa: JavaScript: The Good Parts'], ['Pilih dari daftar: union, select, atau join'], ['Please select all options from the list'],
       ['Email: budi@contoh.go.id; telp 0401-312345'], ['Rp 1.000.000,- (satu juta rupiah)'], ['a < b dan b > c, jadi a < c'], ['Nilai x<5 atau y>10'], ['Jalan "Ahmad Yani" no. 5 or 6'],
-      ["Program 'Kendari Bertakwa' and 'Smart City'"], ['5 or 6 orang, 10 and 20'], ['Drop box di kantor; insert dokumen ke map'], ['Baris satu -- baris dua'], ["Tanda kutip tunggal di akhir'"],
-      ['Kami order by phone 2 kali'], ['C# dan F# #kendari'], ["Toko 'Maju' #1 di Kendari"], ['https://kendarikota.go.id/berita/apbd-2026?hal=2&urut=baru#isi'], ['50% diskon, 100%'],
+      ["Program 'Kota Bersih' and 'Smart City'"], ['5 or 6 orang, 10 and 20'], ['Drop box di kantor; insert dokumen ke map'], ['Baris satu -- baris dua'], ["Tanda kutip tunggal di akhir'"],
+      ['Kami order by phone 2 kali'], ['C# dan F# #kota'], ["Toko 'Maju' #1 di kota"], ['https://contoh.go.id/berita/apbd-2026?hal=2&urut=baru#isi'], ['50% diskon, 100%'],
       ["Bagaimana cara 'mengurus' KTP?\n-- Terima kasih"], ['Surat No. 045.2/1234/2026 || Tembusan'], ['Lihat ../lampiran.pdf'], ['Sistem {{ nama }} pada template'], ['It\'s 5 or 6; I\'d like "both"'],
       ['Saya menjual "A" or "B"'], ['Ibu Hj. Sitti Nur\'ain, S.Pd., M.Si. (Kepala Dinas) = PPK'], ["Apakah '1' atau '2' = benar"], ['http://localhost/data?x=1&y=2'], ['onclick = tombol ditekan'],
     ]);
@@ -76,7 +75,7 @@ class DetektorTest extends TestCase
   public static function alamatBiasa(): array
   {
     return self::beriNama([
-      ['/'], ['/berita/pemkot-kendari-raih-wtp-2026'], ['/index.php'], ['/index.php/berita'], ['/.well-known/security.txt'], ['/robots.txt'], ['/sitemap.xml'],
+      ['/'], ['/berita/pemkot-raih-wtp-2026'], ['/index.php'], ['/index.php/berita'], ['/.well-known/security.txt'], ['/robots.txt'], ['/sitemap.xml'],
       ['/ppid/dokumen/lkpj-2025.pdf'], ['/unduh/data-penduduk-2026.zip'], ['/unduh/formulir.zip'], ['/environment'], ['/admin/masuk'], ['/cari?q=Jum%27at+Agung&hal=2'],
       ['/livewire/livewire.min.js?id=abc'], ['/build/assets/app-Bx1.js'], ['/opd/dinas-php'], ['/cari?q=wp-login.php'], ['/konfigurasi'], ['/data/sql-server'], ['/webapp'],
       ['/ppid?urut=tahun&arah=desc&kategori[]=1&kategori[]=2'], ['/verifikasi/10/abc?expires=1767&signature=a1--'], ['/cari?utm_source=fb&fbclid=IwAR0_--x'],
