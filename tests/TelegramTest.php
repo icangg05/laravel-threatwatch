@@ -18,7 +18,8 @@ use Threatwatch\Threatwatch;
 
 class TelegramTest extends TestCase
 {
-  private const TOKEN = '123456789:AAEhBOweik6ad9r_QXMENQjcrGbqCr4K-bc';
+  /** Token karangan. Sengaja dipisah dua dan bertuliskan contoh, supaya tidak dikira token asli oleh pemindai rahasia GitHub. */
+  private const TOKEN = '123456789:' . 'CONTOH-BUKAN-TOKEN-ASLI-UNTUK-TES-01';
 
   private const TUJUAN = '-1001234567890';
 
@@ -68,7 +69,7 @@ class TelegramTest extends TestCase
 
     $simpanan = DB::table('threatwatch_pengaturan')->where('kunci', 'telegram')->value('nilai') . File::get(Threatwatch::folder('telegram.json'));
     $this->assertStringNotContainsString(substr(self::TOKEN, 0, 20), $simpanan);
-    $this->get('/threatwatch/notifikasi')->assertSee('Tersambung')->assertSee('Kanal Uji')->assertSee('…K-bc')->assertDontSee(substr(self::TOKEN, 0, 20))->assertSee(self::TUJUAN);
+    $this->get('/threatwatch/notifikasi')->assertSee('Tersambung')->assertSee('Kanal Uji')->assertSee('…' . substr(self::TOKEN, -4))->assertDontSee(substr(self::TOKEN, 0, 20))->assertSee(self::TUJUAN);
 
     // Hanya pilihannya yang diubah: token lama dipakai terus, dan tidak ada pesan uji lagi.
     $this->post('/threatwatch/notifikasi', ['token' => '', 'tujuan' => self::TUJUAN, 'jenis' => ['usulan']])->assertSessionHas('threatwatch', 'Pilihan notifikasi disimpan.');
