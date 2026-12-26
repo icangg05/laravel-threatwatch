@@ -4,36 +4,34 @@ namespace Threatwatch\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\ServiceProvider;
+use Threatwatch\Akun;
 
+/** Aman dijalankan berulang kali: yang sudah ada tidak diubah. */
 final class Pasang extends Command
 {
-  protected $signature = 'threatwatch:install {--tanpa-migrasi : Jangan menjalankan migrate} {--tanpa-htaccess : Jangan menyentuh public/.htaccess}';
+  protected $signature = 'threatwatch:install {--force : Jangan bertanya saat APP_ENV=production} {--tanpa-htaccess : Jangan menyentuh public/.htaccess}';
 
-  protected $description = 'Pasang Threatwatch: config, izin dasbor, tabel, dan blok .htaccess';
+  protected $description = 'Pasang Threatwatch: config, blok .htaccess, tabel, dan akun dasbor';
 
   public function handle(): int
   {
     $this->callSilently('vendor:publish', ['--tag' => 'threatwatch-config']);
     $this->components->info('config/threatwatch.php siap.');
 
-    $berkas = app_path('Providers/ThreatwatchServiceProvider.php');
-    if (! is_file($berkas)) {
-      File::ensureDirectoryExists(dirname($berkas));
-      File::copy(__DIR__ . '/../../stubs/ThreatwatchServiceProvider.stub', $berkas);
-      ServiceProvider::addProviderToBootstrapFile('App\\Providers\\ThreatwatchServiceProvider');
-      $this->components->info('app/Providers/ThreatwatchServiceProvider.php dibuat. Tentukan di sana siapa yang boleh membuka dasbor.');
-    }
-
     $this->option('tanpa-htaccess') || $this->htaccess();
-    if (! $this->option('tanpa-migrasi') && $this->call('migrate') !== self::SUCCESS) {
-      $this->components->warn('Tabelnya belum dibuat. Jalankan: php artisan migrate --force');
+
+    if ($this->call('migrate', $this->option('force') ? ['--force' => true] : []) !== self::SUCCESS) {
+      $this->components->warn('Tabelnya belum dibuat. Jalankan: php artisan threatwatch:install --force');
 
       return self::FAILURE;
     }
 
-    $this->newLine();
-    $this->components->info('Selesai. Dasbor: ' . url((string) config('threatwatch.alamat')));
+    // url(), bukan route(): cache rute lama di server belum mengenal rute dasbor.
+    $this->components->info('Dasbor: ' . url((string) config('threatwatch.alamat', 'threatwatch')));
+    $sandi = Akun::buat();
+    $sandi
+      ? Sandi::tampilkan($this, Akun::USERNAME, $sandi)
+      : $this->line('  Akun dasbor sudah ada. Lupa sandinya? Jalankan: php artisan threatwatch:password');
 
     return self::SUCCESS;
   }

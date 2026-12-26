@@ -7,10 +7,8 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Threatwatch\Http\Middleware\IzinDasbor;
 use Threatwatch\Http\Middleware\Penjaga;
 use Threatwatch\Http\Middleware\PeriksaKiriman;
 
@@ -39,18 +37,15 @@ final class ThreatwatchServiceProvider extends ServiceProvider
     Event::listen(Failed::class, [PantauLogin::class, 'gagal']);
     Event::listen(Login::class, [PantauLogin::class, 'berhasil']);
 
-    // Tertutup sampai aplikasi menentukan siapa yang boleh (app/Providers/ThreatwatchServiceProvider.php).
-    Gate::has('threatwatch') || Gate::define('threatwatch', fn ($pengguna = null) => $this->app->environment('local'));
-
     if (! $this->app->routesAreCached()) {
-      Route::middleware(['web', IzinDasbor::class])
+      Route::middleware('web')
         ->prefix((string) config('threatwatch.alamat'))->name('threatwatch.')
         ->group(__DIR__ . '/../routes/web.php');
     }
 
     if ($this->app->runningInConsole()) {
       $this->publishes([__DIR__ . '/../config/threatwatch.php' => config_path('threatwatch.php')], 'threatwatch-config');
-      $this->commands([Console\Pasang::class, Console\Blokir::class, Console\Lepas::class, Console\Status::class]);
+      $this->commands([Console\Pasang::class, Console\Blokir::class, Console\Lepas::class, Console\Sandi::class, Console\Status::class]);
     }
   }
 }

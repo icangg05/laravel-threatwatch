@@ -27,6 +27,19 @@ final class Catatan
     return $request->attributes->get(self::class);
   }
 
+  /** Sandinya tidak pernah ikut ke sini. */
+  public function loginGagal(?string $pengguna, bool $akunAda, ?string $aturan = null): void
+  {
+    $this->tandai('login_gagal', $aturan ?? ($akunAda ? 'Sandi salah' : 'Akun tidak ada'));
+    [$this->pengguna, $this->akunAda] = [$pengguna, $akunAda];
+  }
+
+  public function loginBerhasil(string $pengguna, ?string $aturan = null): void
+  {
+    $this->tandai('login_berhasil', $aturan);
+    $this->pengguna = $pengguna;
+  }
+
   public function tandai(string $jenis, ?string $aturan = null, ?string $rincian = null): void
   {
     [$this->jenis, $this->aturan, $this->rincian] = [$jenis, $aturan, $rincian];

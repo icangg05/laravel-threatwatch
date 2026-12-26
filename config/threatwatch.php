@@ -8,17 +8,22 @@ return [
   'aktif' => (bool) env('THREATWATCH_AKTIF', true),
 
   /*
-  | Dasbor: alamatnya, dan nama rute atau alamat halaman login untuk pengunjung yang belum masuk.
-  | Siapa yang boleh membukanya diatur Gate "threatwatch" di app/Providers/ThreatwatchServiceProvider.php.
+  | Alamat dasbor. Akunnya terpisah dari akun aplikasi: dibuat php artisan threatwatch:install, dan sandinya diganti
+  | dari dasbor (menu Pengaturan) atau dengan php artisan threatwatch:password.
   */
   'alamat' => env('THREATWATCH_ALAMAT', 'threatwatch'),
-  'masuk' => env('THREATWATCH_MASUK', 'login'),
 
   'tampilan' => [
     'nama' => env('APP_NAME', 'Laravel'),
     'logo' => null,          // alamat gambar logo, mis. '/img/logo.svg'
     'warna' => '#173454',    // warna bilah atas dan tombol utama
     'kembali' => '/',        // tautan "Kembali", mis. '/admin'
+
+    // 'ikut' = mengikuti tema yang sedang dipakai di aplikasi ini, dan terang bila aplikasinya tidak punya pilihan tema.
+    // 'terang' atau 'gelap' = selalu itu. Tombol di dasbor bisa mengubahnya untuk peramban masing-masing.
+    'tema' => 'ikut',
+    // Nama penyimpanan (localStorage) tempat aplikasi menaruh pilihan temanya; yang pertama ditemukan dipakai.
+    'kunci_tema' => ['theme', 'appearance', 'tema', 'color-theme', 'flux.appearance', 'hs_theme'],
   ],
 
   'zona_waktu' => env('THREATWATCH_ZONA_WAKTU', 'Asia/Makassar'),

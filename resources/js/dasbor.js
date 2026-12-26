@@ -1,4 +1,17 @@
 (() => {
+  document.querySelector('[data-ganti-tema]').addEventListener('click', () => threatwatchTema.ganti())
+
+  // Ponsel: sidebar dibuka dari tombol menu, ditutup dengan tombolnya, tirai, atau Esc.
+  const bukaMenu = document.querySelector('[data-buka-menu]')
+  const aturMenu = (buka) => {
+    document.body.classList.toggle('menu-buka', buka)
+    bukaMenu.setAttribute('aria-expanded', buka)
+    ;(buka ? document.querySelector('.sisi [data-tutup-menu]') : bukaMenu).focus()
+  }
+  bukaMenu.addEventListener('click', () => aturMenu(true))
+  document.querySelectorAll('[data-tutup-menu]').forEach((e) => e.addEventListener('click', () => aturMenu(false)))
+  addEventListener('keydown', (e) => e.key === 'Escape' && document.body.classList.contains('menu-buka') && aturMenu(false))
+
   // Dialog "Blokir IP": dibuka tombol [data-blokir="IP"], alasannya ditebak dari kejadiannya.
   const dialog = document.getElementById('dialog-blokir')
   const f = dialog.querySelector('form')
@@ -61,6 +74,7 @@
       const url = new URL(location.href)
       url.searchParams.set('sejak', terakhir)
       const r = await fetch(url, { headers: { Accept: 'application/json' } })
+      if (r.status === 401) return location.reload() // session habis: ke halaman masuk
       if (!r.ok) throw new Error(r.status)
       const data = await r.json()
       kabar.textContent = 'Menyegar sendiri'

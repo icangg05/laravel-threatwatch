@@ -50,7 +50,7 @@ final class Pengaturan
 
     try {
       $nilai = DB::table('threatwatch_pengaturan')->pluck('nilai', 'kunci')->map(fn ($n) => json_decode($n, true))->all();
-      File::ensureDirectoryExists(dirname($this->berkas()));
+      Threatwatch::siapkan();
       File::replace($this->berkas(), json_encode((object) $nilai));
 
       return $nilai;

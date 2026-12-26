@@ -43,4 +43,16 @@
 
     <div><button class="utama">Simpan</button></div>
   </form>
+
+  <form class="kartu" id="sandi" method="post" action="{{ route('threatwatch.sandi') }}">
+    @csrf
+    <h2>Sandi dasbor</h2>
+    <div class="isian-dua">
+      <input type="hidden" name="username" value="{{ \Threatwatch\Akun::aktif()->username }}" autocomplete="username">
+      <label class="isian" style="grid-column:1/-1">Sandi sekarang <input type="password" name="sandi_sekarang" autocomplete="current-password" required></label>
+      <label class="isian">Sandi baru <input type="password" name="sandi_baru" autocomplete="new-password" minlength="12" maxlength="72" required><small>Minimal 12 karakter.</small></label>
+      <label class="isian">Ulangi sandi baru <input type="password" name="sandi_baru_confirmation" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+      <div><button>Ganti sandi</button></div>
+    </div>
+  </form>
 @endsection

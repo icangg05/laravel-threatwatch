@@ -7,11 +7,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
+use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
@@ -54,6 +54,7 @@ final class DasborController
         ->groupBy('jaring')->orderByDesc('n')->limit(8)->get(),
       'terblokir' => Blokir::aktif()->pluck('jaring')->flip(),
       'ipAnda' => AlamatIp::dari($request),
+      'sandiAwal' => Akun::aktif()->sandi_awal,
       'htaccess' => $this->htaccessTerpasang(),
       'bisaDitulis' => is_writable(is_dir(Threatwatch::folder('blokir')) ? Threatwatch::folder('blokir') : storage_path('framework')),
     ]);
@@ -217,6 +218,7 @@ final class DasborController
       'halaman' => $halaman,
       'mode' => $this->aturan->ambil('mode'),
       'jaringAnda' => $this->jaringAnda(),
+      'jumlahUsulan' => isset($data['usulan']) ? $data['usulan']->count() : $this->usulan()->count(),
       'lama' => self::LAMA,
       'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Googlebot palsu',
         'Banyak 404, pemindai otomatis', 'Permintaan beruntun berlebihan', 'Menyerang lagi setelah diblokir'],
@@ -255,14 +257,8 @@ final class DasborController
     return false;
   }
 
-  private function pengguna(): ?string
+  private function pengguna(): string
   {
-    foreach ((array) config('threatwatch.guard') as $guard) {
-      if ($u = Auth::guard($guard)->user()) {
-        return mb_substr((string) ($u->name ?? $u->email ?? $u->getAuthIdentifier()), 0, 150);
-      }
-    }
-
-    return null;
+    return Akun::aktif()->username;
   }
 }

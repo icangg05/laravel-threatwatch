@@ -2,6 +2,7 @@
 
 namespace Threatwatch;
 
+use Illuminate\Support\Facades\File;
 use Threatwatch\Models\Blokir;
 use Throwable;
 
@@ -15,6 +16,13 @@ final class Threatwatch
   public static function folder(string $isi = ''): string
   {
     return storage_path('framework/threatwatch' . ($isi === '' ? '' : "/$isi"));
+  }
+
+  /** Buat folder datanya. Isinya milik satu server saja, jadi tidak ikut git. */
+  public static function siapkan(string $isi = ''): void
+  {
+    File::ensureDirectoryExists(self::folder($isi));
+    is_file(self::folder('.gitignore')) || File::put(self::folder('.gitignore'), "*\n");
   }
 
   /**

@@ -51,7 +51,7 @@ final class DaftarBlokir
     $sampai = $detik === null ? null : now()->addSeconds($detik);
     $jaring = AlamatIp::jaring($ip);
     $isi = json_encode(['ip' => $ip, 'sampai' => $sampai?->getTimestamp(), 'alasan' => $alasan], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    File::ensureDirectoryExists($this->folder());
+    Threatwatch::siapkan('blokir');
     foreach (array_unique([$ip, $jaring]) as $nama) {
       File::put($this->folder() . "/$nama", $isi, true);
     }
@@ -140,7 +140,7 @@ final class DaftarBlokir
   /** Seluruh foldernya hilang (mis. storage dikosongkan saat deploy): dibuat lagi dari riwayat. */
   private function pulihkan(): void
   {
-    File::ensureDirectoryExists($this->folder());
+    Threatwatch::siapkan('blokir');
     $this->riwayat(function () {
       foreach (Blokir::aktif()->get() as $b) {
         $isi = json_encode(['ip' => $b->ip, 'sampai' => $b->sampai?->getTimestamp(), 'alasan' => $b->alasan], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

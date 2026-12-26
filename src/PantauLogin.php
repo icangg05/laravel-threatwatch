@@ -13,28 +13,18 @@ final class PantauLogin
 {
   public function gagal(Failed $kejadian): void
   {
-    if (! $catatan = Catatan::milik(request())) {
-      return;
-    }
+    $isian = array_filter($kejadian->credentials, fn ($nilai, $kunci) => is_string($nilai)
+      && ! preg_match('~pass|sandi|token|secret~i', (string) $kunci), ARRAY_FILTER_USE_BOTH);
 
-    $catatan->tandai('login_gagal', $kejadian->user ? 'Sandi salah' : 'Akun tidak ada');
-    $catatan->akunAda = $kejadian->user !== null;
-    foreach ($kejadian->credentials as $kunci => $nilai) {
-      if (is_string($nilai) && ! preg_match('~pass|sandi|token|secret~i', (string) $kunci)) {
-        $catatan->pengguna = $nilai;
-        break;
-      }
-    }
+    Catatan::milik(request())?->loginGagal(reset($isian) ?: null, $kejadian->user !== null);
   }
 
   public function berhasil(Login $kejadian): void
   {
-    if (! $catatan = Catatan::milik(request())) {
-      return;
-    }
-
-    $catatan->tandai('login_berhasil', $kejadian->remember ? 'Ingat saya' : null);
     $user = $kejadian->user;
-    $catatan->pengguna = (string) ($user->email ?? $user->username ?? $user->name ?? $user->getAuthIdentifier());
+    Catatan::milik(request())?->loginBerhasil(
+      (string) ($user->email ?? $user->username ?? $user->name ?? $user->getAuthIdentifier()),
+      $kejadian->remember ? 'Ingat saya' : null,
+    );
   }
 }

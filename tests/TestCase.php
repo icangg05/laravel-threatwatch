@@ -6,10 +6,10 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Orchestra\Testbench\TestCase as Dasar;
+use Threatwatch\Akun;
 use Threatwatch\BotResmi;
 use Threatwatch\Pengaturan;
 use Threatwatch\ThreatwatchServiceProvider;
@@ -87,11 +87,13 @@ abstract class TestCase extends Dasar
     return User::create(['name' => 'Budi', 'email' => $email, 'password' => Hash::make('rahasia-benar')]);
   }
 
-  protected function sebagaiAdmin(): static
+  /** Masuk ke dasbor dengan akun Threatwatch; mengembalikan sandinya. */
+  protected function sebagaiAdmin(): string
   {
-    Gate::define('threatwatch', fn ($u) => $u->email === 'budi@contoh.go.id');
+    $sandi = Akun::buat();
+    $this->post('/threatwatch/masuk', ['username' => Akun::USERNAME, 'password' => $sandi])->assertRedirect('/threatwatch');
 
-    return $this->actingAs($this->akun());
+    return $sandi;
   }
 
   protected function berkasBlokir(string $ip): string

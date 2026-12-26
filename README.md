@@ -6,17 +6,9 @@ Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). 
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, dan alat pemindai.
 - **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup.
-- Dasbor sendiri di `/threatwatch`. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
+- Dasbor sendiri di `/threatwatch`, dengan akun dan halaman masuk yang terpisah dari aplikasi. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
 
 ## Memasang
-
-Repo ini pribadi, jadi Composer butuh token GitHub yang boleh membacanya. Cukup sekali per komputer:
-
-```bash
-composer config --global github-oauth.github.com TOKEN_ANDA
-```
-
-Lalu di setiap proyek:
 
 ```bash
 composer config repositories.threatwatch vcs https://github.com/icangg05/laravel-threatwatch
@@ -24,25 +16,31 @@ composer require icangg05/laravel-threatwatch
 php artisan threatwatch:install
 ```
 
-Bila `.env` proyek berisi `APP_ENV=production`, perintah terakhir meminta persetujuan sebelum membuat tabel; jawab `yes`. Ia membuat tabel, `config/threatwatch.php`, izin dasbor, dan blok di `public/.htaccess`. Pemeriksaannya langsung aktif di semua halaman.
+Perintah terakhir membuat tabel, `config/threatwatch.php`, blok di `public/.htaccess`, dan akun dasbor. Username dan sandinya ditampilkan **sekali saja**:
 
-**Tinggal satu yang harus diisi:** siapa yang boleh membuka dasbor, di `app/Providers/ThreatwatchServiceProvider.php`:
-
-```php
-Gate::define('threatwatch', fn ($pengguna) => $pengguna->role === 'admin');
 ```
+  Username    : threatwatch
+  Kata sandi  : (20 huruf dan angka acak)
+  Simpan sekarang. Sandi ini tidak bisa ditampilkan lagi.
+```
+
+Buka `/threatwatch`, masuk dengan akun itu, lalu ganti sandinya di **Pengaturan**. Pemeriksaannya sudah aktif di semua halaman sejak perintah tadi selesai.
+
+Perintah ini aman diulang: yang sudah ada tidak diubah.
 
 ### Di server
 
-1. Unggah kodenya seperti biasa, termasuk `composer.lock` dan `config/threatwatch.php`.
-2. `php artisan migrate --force`, lalu `php artisan optimize:clear` dan `php artisan optimize`.
-3. Bila `.htaccess` di server berbeda dengan di proyek, tempel hanya blok `# BEGIN Threatwatch … # END Threatwatch` di **baris paling atas**. Jangan menimpa seluruh berkasnya.
+1. Unggah kodenya seperti biasa, termasuk `composer.lock` dan `config/threatwatch.php`, lalu jalankan `composer install --no-dev`. Jangan mengunggah folder `storage/framework/threatwatch`: isinya daftar blokir dan pengaturan milik server itu sendiri.
+2. `php artisan optimize:clear`.
+3. `php artisan threatwatch:install --force`. Catat sandi yang muncul; akun di server berbeda dengan akun di komputer Anda.
+4. `php artisan optimize`.
+
+Langkah 3 juga menambahkan blok ke `public/.htaccess` di server bila belum ada. Bila hosting memakai `.htaccess` di folder lain, tempel sendiri blok `# BEGIN Threatwatch … # END Threatwatch` di **baris paling atas** berkas itu. Jangan menimpa seluruh isinya.
 
 ### Periksa sebelum mengaktifkan
 
 | Bila proyeknya… | Lakukan |
 |---|---|
-| halaman loginnya bukan rute bernama `login` | isi `masuk` di config dengan nama rute atau alamatnya |
 | login dengan `Auth::validate()` atau memeriksa sandi sendiri | kirim event `Failed` saat sandinya salah (contoh di bawah) |
 | mengosongkan cache setiap kali database berubah | kecualikan tabel berawalan `threatwatch_`, karena setiap kunjungan dicatat |
 | punya cadangan database otomatis | lewati isi tabel `threatwatch_kunjungan` |
@@ -62,12 +60,16 @@ event(new \Illuminate\Auth\Events\Failed('web', $pengguna /* atau null */, ['ema
 | 3 serangan dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari |
 | 60 halaman 404 dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
-| Salah sandi 10 kali dalam 1 jam | diblokir 1 hari | diblokir 1 hari |
+| Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 hari | diblokir 1 hari |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya | diblokir 2 hari | diblokir 2 hari |
 
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan (untuk blokir otomatis) perayap asli Google, Bing, Apple, Yandex, dan DuckDuckGo. Perayap palsu yang hanya mengaku Googlebot tetap diblokir.
+
+## Lupa sandi dasbor
+
+`php artisan threatwatch:password` membuat sandi baru dan mengeluarkan semua yang masih masuk.
 
 ## Darurat: Anda sendiri terblokir
 
@@ -81,6 +83,7 @@ Lewat terminal: `php artisan threatwatch:unblock 203.0.113.7`. Untuk mematikan s
 php artisan threatwatch:status
 php artisan threatwatch:block 203.0.113.7 --jam=48 --alasan="Cari webshell"   # tanpa --jam: permanen
 php artisan threatwatch:unblock 203.0.113.7
+php artisan threatwatch:password
 ```
 
 ## Mengatur
@@ -88,6 +91,7 @@ php artisan threatwatch:unblock 203.0.113.7
 Semua pilihan dijelaskan di `config/threatwatch.php`. Yang paling sering dipakai:
 
 - `tampilan`: nama, logo, warna, dan tautan Kembali di dasbor.
+- `tampilan.tema`: bawaannya `ikut`, yaitu mengikuti mode terang atau gelap yang sedang dipakai di aplikasi, dan terang bila aplikasi tidak punya pilihan tema. Isi `terang` atau `gelap` untuk memaksanya. Bila aplikasi menyimpan temanya dengan nama lain, tambahkan ke `kunci_tema`.
 - `kecualikan`: alamat yang polanya tidak diperiksa.
 - `jangan_catat` dan `jangan_catat_agen`: alamat atau User-Agent yang ramai tetapi tidak penting, misalnya pemantau uptime. Bila mencurigakan, tetap dicatat.
 - `matikan_aturan`: mematikan satu jenis deteksi yang sering keliru di proyek itu.

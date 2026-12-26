@@ -124,7 +124,7 @@ final class Detektor
   /** Isi form, JSON, kiriman Livewire, dan nama berkas yang diunggah. */
   public function kiriman(Request $request): ?Temuan
   {
-    if ($this->dikecualikan($request)) {
+    if ($request->is(...(array) config('threatwatch.kecualikan'))) {
       return null;
     }
 

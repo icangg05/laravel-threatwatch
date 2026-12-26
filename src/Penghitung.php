@@ -16,6 +16,7 @@ final class Penghitung
     $folder = $induk . '/' . gmdate('YmdHi');
 
     if (! is_dir($folder)) {
+      Threatwatch::siapkan('hitung');
       File::makeDirectory($folder, recursive: true, force: true);
       foreach (File::directories($induk) as $lama) {
         basename($lama) < basename($folder) && File::deleteDirectory($lama);

@@ -17,11 +17,14 @@ class DasborTest extends TestCase
     $this->withoutMiddleware([ValidateCsrfToken::class]);
   }
 
-  public function test_hanya_untuk_yang_berizin(): void
+  public function test_hanya_untuk_akun_threatwatch(): void
   {
-    $this->get('/threatwatch')->assertRedirect('/login');
-    $this->actingAs($this->akun('lain@contoh.go.id'))->get('/threatwatch')->assertForbidden();
-    $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 0, 'alasan' => 'x'])->assertForbidden();
+    foreach ([null, $this->akun()] as $pengguna) {
+      $pengguna && $this->actingAs($pengguna);
+      $this->get('/threatwatch')->assertRedirect('/threatwatch/masuk');
+      $this->getJson('/threatwatch/lalu-lintas?sejak=0')->assertUnauthorized();
+      $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 0, 'alasan' => 'x'])->assertRedirect('/threatwatch/masuk');
+    }
     $this->assertSame(0, Blokir::count());
   }
 
@@ -40,7 +43,7 @@ class DasborTest extends TestCase
     $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('Chrome 143 · Windows')->assertSee('SQL injection')->assertDontSee('<script>alert(1)', false);
     $this->get('/threatwatch/blokir')->assertOk()->assertSee('2404:c0:1:2::/64')->assertSee('Permanen')->assertSee('1 hari 1 jam lagi')->assertSee('36.85.9.11')->assertSee('Dilepas (Budi)');
     $this->get('/threatwatch/pengaturan')->assertOk()->assertSee('Nama terlarang');
-    $this->assertSame(0, Kunjungan::where('alamat', 'like', '/threatwatch%')->count(), 'dasbor tidak mencatat dirinya sendiri');
+    $this->assertSame(0, Kunjungan::whereNull('jenis')->where('alamat', 'like', '/threatwatch%')->count(), 'dasbor tidak mencatat dirinya sendiri');
   }
 
   public function test_lalu_lintas_disaring_dan_menyegar(): void
@@ -61,7 +64,8 @@ class DasborTest extends TestCase
   public function test_admin_boleh_mencari_pola_serangan_dan_tidak_ditawari_memblokir_dirinya(): void
   {
     $this->lindungi(['serangan' => 1]);
-    $this->sebagaiAdmin()->get('/cari');
+    $this->sebagaiAdmin();
+    $this->get('/cari');
     $this->get('/threatwatch/lalu-lintas?cari=' . urlencode("' OR '1'='1"))->assertOk();
     $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('>Anda<', false)->assertDontSee('data-blokir="' . self::TAMU . '"', false);
     $this->assertSame(0, Blokir::count());
@@ -72,7 +76,7 @@ class DasborTest extends TestCase
     $this->sebagaiAdmin();
     $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 3600, 'alasan' => 'Tebak password login'])->assertSessionHasNoErrors();
     $b = Blokir::sole();
-    $this->assertSame(['manual', 'Budi'], [$b->sumber, $b->oleh]);
+    $this->assertSame(['manual', 'threatwatch'], [$b->sumber, $b->oleh]);
 
     $this->post("/threatwatch/blokir/{$b->id}/permanen")->assertSessionHasNoErrors();
     $b = Blokir::aktif()->sole();

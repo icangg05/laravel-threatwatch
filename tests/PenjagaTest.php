@@ -53,6 +53,7 @@ class PenjagaTest extends TestCase
   {
     app(DaftarBlokir::class)->blokir('2404:c0:1:2:aaaa::1', null, 'x');
     $this->assertFileExists($this->berkasBlokir('2404:c0:1:2'));
+    $this->assertStringEqualsFile(Threatwatch::folder('.gitignore'), "*\n");
     $this->dari('2404:c0:1:2:bbbb::9')->get('/')->assertForbidden();
     $this->dari('2404:c0:1:3::9')->get('/')->assertOk();
 

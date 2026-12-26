@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
+use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
 use Threatwatch\Catatan;
 use Threatwatch\DaftarBlokir;
@@ -73,6 +74,9 @@ final class Penjaga
   public static function sudahLogin(): bool
   {
     try {
+      if (Akun::aktif()) {
+        return true;
+      }
       foreach ((array) config('threatwatch.guard') as $guard) {
         if (Auth::guard($guard)->check()) {
           return true;

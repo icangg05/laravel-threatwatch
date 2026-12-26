@@ -15,6 +15,9 @@
     <span class="cap {{ $mode }}">Mode {{ $mode }}</span>
   </div>
 
+  @if ($sandiAwal)
+    <p class="kabar ingat">Kata sandi dasbor masih sandi awal dari pemasangan. <a href="{{ route('threatwatch.pengaturan') }}#sandi">Ganti sandi</a></p>
+  @endif
   @if ($mode === 'pantau')
     <p class="kabar ingat">Mode pantau: serangan dicatat, tetapi belum diblokir. Salah sandi berulang dan blokir manual sudah berlaku.
       @if ($usulan->isNotEmpty())<a href="{{ route('threatwatch.blokir') }}">Lihat {{ $usulan->count() }} usulan blokir</a>@else<a href="{{ route('threatwatch.pengaturan') }}">Ubah mode</a>@endif</p>
