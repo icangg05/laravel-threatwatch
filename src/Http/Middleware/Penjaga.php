@@ -24,7 +24,8 @@ use Throwable;
 /**
  * Middleware global paling depan (dipasang ThreatwatchServiceProvider): menolak IP yang diblokir, membatasi permintaan
  * beruntun, dan memeriksa alamatnya. Pencatatan dan keputusan memblokir dilakukan di terminate(), setelah halaman
- * terkirim, kecuali untuk login gagal. Gangguan di sini (database mati, disk penuh) tidak boleh membuat situsnya ikut mati.
+ * terkirim, kecuali untuk login gagal dan serangan. Gangguan di sini (database mati, disk penuh) tidak boleh membuat
+ * situsnya ikut mati.
  */
 final class Penjaga
 {
@@ -42,13 +43,9 @@ final class Penjaga
       return $next($request);
     }
 
-    if ($tolak = $this->periksa($request)) {
-      return $tolak;
-    }
+    $respons = $this->periksa($request) ?? $next($request);
 
-    $respons = $next($request);
-
-    return $this->loginGagal($request) ?? $respons;
+    return $this->loginGagal($request) ?? $this->serangan($request, $respons) ?? $respons;
   }
 
   public function terminate(Request $request, Response $respons): void
@@ -57,18 +54,18 @@ final class Penjaga
       return;
     }
 
-    $kunjungan = null;
+    $kunjungan = $catatan->kunjungan;
     try {
-      $status = $respons->getStatusCode();
-      $temuan = $catatan->temuan;
-      if ($temuan && $catatan->jenis !== 'diblokir' && (! $temuan->bilaTidakAda || in_array($status, [400, 403, 404, 405, 410], true))) {
-        $catatan->tandai('serangan', $temuan->label, $temuan->cuplikan);
-      } elseif ($status === 404 && ! $request->is(...(array) config('threatwatch.kecualikan')) && ! preg_match(self::DICARI_SENDIRI, $request->getPathInfo())) {
+      if ($this->menyerang($catatan, $respons)) {
+        $catatan->tandai('serangan', $catatan->temuan->label, $catatan->temuan->cuplikan);
+      } elseif ($respons->getStatusCode() === 404 && ! $request->is(...(array) config('threatwatch.kecualikan')) && ! preg_match(self::DICARI_SENDIRI, $request->getPathInfo())) {
         $catatan->jenis ??= 'tidak_ada';
       }
 
-      $kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
-      app(Penilai::class)->nilai($request, $catatan, self::sudahLogin());
+      if (! $kunjungan) {
+        $kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
+        app(Penilai::class)->nilai($request, $catatan, self::sudahLogin());
+      }
       $kunjungan?->jenis === 'login_berhasil' && app(Notifikasi::class)->login($kunjungan);
       app(DaftarBlokir::class)->rapikan();
     } catch (Throwable) {
@@ -130,6 +127,42 @@ final class Penjaga
     $catatan = Catatan::milik($request);
     try {
       return $catatan?->jenis === 'login_gagal' && app(Penilai::class)->loginGagal($catatan) ? self::tolakBlokir($request) : null;
+    } catch (Throwable) {
+      return null; // Tabel belum ada atau database mati.
+    }
+  }
+
+  /** Temuan pada alamat yang memang dilayani aplikasinya bukan serangan. */
+  private function menyerang(Catatan $catatan, Response $respons): bool
+  {
+    return $catatan->temuan && $catatan->jenis !== 'diblokir'
+      && (! $catatan->temuan->bilaTidakAda || in_array($respons->getStatusCode(), [400, 403, 404, 405, 410], true));
+  }
+
+  /**
+   * Mode lindungi: serangan dicatat dan dinilai sebelum dijawab, karena pemindai mengirim permintaan berikutnya begitu
+   * jawabannya tiba. Halaman penolakan bila IP-nya sekarang diblokir, juga oleh permintaan lain yang datang bersamaan.
+   */
+  private function serangan(Request $request, Response $respons): ?Response
+  {
+    $catatan = Catatan::milik($request);
+    try {
+      if (! $catatan || ! $this->menyerang($catatan, $respons) || ! app(Pengaturan::class)->melindungi()) {
+        return null;
+      }
+
+      $daftar = app(DaftarBlokir::class);
+      if ($blokir = $daftar->periksa($catatan->ip)) {
+        $catatan->tandai('diblokir', $blokir['alasan']);
+
+        return self::tolakBlokir($request);
+      }
+
+      $catatan->tandai('serangan', $catatan->temuan->label, $catatan->temuan->cuplikan);
+      $catatan->kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
+      app(Penilai::class)->nilai($request, $catatan, false);
+
+      return $daftar->periksa($catatan->ip) ? self::tolakBlokir($request) : null;
     } catch (Throwable) {
       return null; // Tabel belum ada atau database mati.
     }

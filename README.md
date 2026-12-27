@@ -110,6 +110,8 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 
 Serangan yang sama persis (alamat dan isinya) dihitung sekali, lalu bertambah satu setiap 10 kali diulang. Orang yang memuat ulang satu tautan rusak tidak ikut diblokir, sedangkan yang menghantam satu alamat terus-menerus tetap kena.
 
+Di mode Lindungi serangan dinilai sebelum dijawab, jadi permintaan sesudah serangan ketiga langsung ditolak. Yang dikirim pemindai tepat bersamaan masih bisa tercatat lebih dari tiga, karena semuanya sudah masuk sebelum hitungannya sampai.
+
 Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yang diminta berulang dihitung sekali. Orang yang membuka halaman dengan banyak gambar rusak tidak ikut diblokir.
 
 **Hukuman bertingkat.** IP yang kembali setelah blokirnya habis diblokir lebih lama:

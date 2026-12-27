@@ -114,7 +114,7 @@ class PenjagaTest extends TestCase
     $this->get("/cari?q=1'+OR+'1'='1")->assertForbidden()->assertSee('menyerupai serangan');
     $this->get('/')->assertOk();
     $this->get('/.env')->assertForbidden();
-    $this->get('/cache.php')->assertNotFound();
+    $this->get('/cache.php')->assertForbidden()->assertSee('jaringan Anda');
     $this->get('/')->assertForbidden()->assertSee('jaringan Anda');
 
     $b = Blokir::sole();
@@ -127,7 +127,7 @@ class PenjagaTest extends TestCase
   {
     $this->get("/cari?q=1'+OR+'1'='1")->assertForbidden();
     $this->get('/.env')->assertForbidden();
-    $this->get('/cache.php')->assertNotFound();
+    $this->get('/cache.php')->assertForbidden();
     $b = Blokir::aktif()->where('jaring', $ip)->sole();
 
     return [$b->sampai ? (int) round(now()->diffInHours($b->sampai)) : null, $b->alasan];
@@ -258,13 +258,45 @@ class PenjagaTest extends TestCase
     });
     $this->get('/wp-login.php')->assertNotFound();
     $this->get('/xmlrpc.php')->assertNotFound();
-    $this->get('/lambat.php')->assertNotFound();
+    $this->get('/lambat.php')->assertForbidden()->assertSee('jaringan Anda');
     $this->assertSame([null, 'x'], [Blokir::sole()->sampai, Blokir::sole()->alasan]);
+    $this->assertSame('diblokir', Kunjungan::latest('id')->first()->jenis);
 
     $this->assertNull($daftar->blokir(self::TAMU, 60, 'y'), 'sudah terblokir, bukan ditolak');
     $this->assertSame(1, Blokir::count());
     $daftar->blokir(self::TAMU, 60, 'z', 'manual', 'Budi');
     $this->assertSame('z', Blokir::aktif()->sole()->alasan, 'admin tetap bisa mengganti blokirnya');
+  }
+
+  /** Jawaban sudah siap, tetapi terminate() belum sempat jalan: di situlah permintaan pemindai berikutnya tiba. */
+  private function sebelumSelesai(string $alamat): array
+  {
+    $permintaan = Request::create($alamat, server: ['REMOTE_ADDR' => self::TAMU]);
+    $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+    $respons = $kernel->handle($permintaan);
+
+    return [$respons->getStatusCode(), fn () => $kernel->terminate($permintaan, $respons)];
+  }
+
+  public function test_serangan_dinilai_sebelum_dijawab(): void
+  {
+    $this->lindungi();
+    $jawaban = array_map($this->sebelumSelesai(...), ['/docker-compose.yml', '/phpinfo.php', '/composer.json', '/info.php']);
+    $this->assertSame([404, 404, 403, 403], array_column($jawaban, 0));
+    $this->assertSame(['/docker-compose.yml', '/phpinfo.php', '/composer.json'], Kunjungan::orderBy('id')->pluck('alamat')->all());
+
+    array_map(fn ($j) => $j[1](), $jawaban);
+    $this->assertEquals(['serangan' => 3, 'diblokir' => 1], Kunjungan::pluck('jenis')->countBy()->all(), 'tidak dicatat dua kali');
+    $this->assertSame('Cari file rahasia (.env, .git)', Blokir::sole()->alasan);
+  }
+
+  public function test_mode_pantau_menilai_serangan_sesudah_dijawab(): void
+  {
+    $jawaban = array_map($this->sebelumSelesai(...), ['/.env', '/phpinfo.php', '/composer.json', '/info.php']);
+    $this->assertSame([[404, 404, 404, 404], 0], [array_column($jawaban, 0), Kunjungan::count()]);
+
+    array_map(fn ($j) => $j[1](), $jawaban);
+    $this->assertSame([4, true], [Kunjungan::where('jenis', 'serangan')->count(), Blokir::sole()->usulan]);
   }
 
   public function test_config_lama_tetap_mendapat_hukuman_bertingkat(): void
@@ -284,12 +316,12 @@ class PenjagaTest extends TestCase
       $this->get("/wp-login.php?ulang=$i")->assertNotFound();
     }
     $this->get('/')->assertOk();
-    $this->get('/wp-login.php')->assertNotFound();
+    $this->get('/wp-login.php')->assertForbidden();
     $this->get('/')->assertForbidden();
 
     $this->dari('36.85.1.3');
-    foreach (['/old', '/Old', '/OLD'] as $alamat) {
-      $this->get($alamat)->assertNotFound();
+    foreach (['/old' => 404, '/Old' => 404, '/OLD' => 403] as $alamat => $status) {
+      $this->get($alamat)->assertStatus($status);
     }
     $this->get('/')->assertForbidden();
 

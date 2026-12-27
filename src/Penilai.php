@@ -9,8 +9,9 @@ use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 
 /**
- * Memutuskan apakah pengirim sebuah permintaan sudah pantas diblokir. Login gagal dinilai sebelum jawabannya dikirim, jadi
- * yang diblokir langsung melihat halaman penolakan; serangan dan 404 dinilai sesudahnya, supaya pengunjung tidak menunggu.
+ * Memutuskan apakah pengirim sebuah permintaan sudah pantas diblokir. Login gagal, dan serangan di mode lindungi, dinilai
+ * sebelum jawabannya dikirim, jadi yang diblokir langsung melihat halaman penolakan; sisanya dinilai sesudahnya, supaya
+ * pengunjung tidak menunggu.
  */
 final class Penilai
 {

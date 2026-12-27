@@ -3,8 +3,9 @@
 namespace Threatwatch;
 
 use Illuminate\Http\Request;
+use Threatwatch\Models\Kunjungan;
 
-/** Apa yang diketahui tentang permintaan yang sedang berjalan; ditulis ke database setelah respons terkirim. */
+/** Apa yang diketahui tentang permintaan yang sedang berjalan; biasanya ditulis ke database setelah respons terkirim. */
 final class Catatan
 {
   public ?string $jenis = null;
@@ -22,6 +23,9 @@ final class Catatan
   public ?string $namaDepan = null;
 
   public ?Temuan $temuan = null;
+
+  /** Barisnya di Lalu lintas, bila sudah ditulis dan dinilai sebelum respons terkirim. */
+  public ?Kunjungan $kunjungan = null;
 
   /** Kunci Penahan untuk login yang sedang dicoba; null bila aplikasinya sudah menahan sendiri. */
   public ?string $kunciTahan = null;
