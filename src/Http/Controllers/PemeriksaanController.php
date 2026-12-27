@@ -5,6 +5,8 @@ namespace Threatwatch\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Threatwatch\Ekspor;
 use Threatwatch\Htaccess;
 use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
@@ -33,8 +35,16 @@ final class PemeriksaanController
       'cadangan' => Pembaru::cadangan(),
       'halangan' => Pembaru::halangan(),
       'terhapus' => Pemeriksa::terakhirDihapus(),
-      'kelompok' => collect($h['berubah'] ?? [])->groupBy(fn (array $b) => self::kelompok($b[0]))->sortKeys(),
+      'kelompok' => collect($h['berubah'] ?? [])->groupBy(fn (array $b) => Pemeriksa::kelompok($b[0]))->sortKeys(),
     ]);
+  }
+
+  /** Semua berkas berbahaya menurut hasil terakhir, sebagai berkas JSON. */
+  public function unduh(Ekspor $ekspor): Response
+  {
+    abort_unless((bool) $h = Pemeriksa::hasil(), 404);
+
+    return $ekspor->unduhan($ekspor->berbahaya($h, $this->pemeriksa->semuaBahaya()), 'berkas-berbahaya-' . Ekspor::hari($h['waktu']));
   }
 
   public function langkah(Request $request): JsonResponse
@@ -97,13 +107,5 @@ final class PemeriksaanController
   private static function sebut(array $berkas): string
   {
     return count($berkas) === 1 ? $berkas[0] : number_format(count($berkas), 0, ',', '.') . ' berkas';
-  }
-
-  /** Folder untuk mengelompokkan berkas yang berubah: satu paket di vendor, atau dua tingkat pertama. */
-  private static function kelompok(string $berkas): string
-  {
-    $bagian = array_slice(explode('/', $berkas), 0, -1);
-
-    return implode('/', array_slice($bagian, 0, ($bagian[0] ?? '') === 'vendor' ? 3 : 2)) ?: 'Folder utama';
   }
 }

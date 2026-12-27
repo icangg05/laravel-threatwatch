@@ -38,6 +38,7 @@
       <section class="kartu">
         <div class="kartu-kepala"><div class="arti"><h2>Berkas berbahaya @if ($hasil)<span class="hitung">{{ $n($jumlahBahaya) }}</span>@endif</h2>
           <p class="redup kecil">{{ $hasil ? "{$n($hasil['banyak'])} berkas diperiksa, terakhir {$jam($hasil['waktu'])}." : 'Webshell, skrip asing, dan sisipan judi online.' }}</p></div>
+          @if ($bahaya)<a class="tombol" href="{{ route('threatwatch.pemeriksaan.unduh') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh JSON</a>@endif
           @if (count($bahaya) > 1)<span class="berikon cari-blokir">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" data-cari-temuan placeholder="Cari berkas atau folder" aria-label="Cari di daftar temuan"></span>@endif</div>
         @if (! $hasil)
           <p class="kosong">@include('threatwatch::ikon', ['nama' => 'pemeriksaan'])<b>Belum pernah diperiksa</b>Tekan Periksa sekarang. Kode yang ada sekarang menjadi patokan untuk mengenali perubahan berikutnya.</p>

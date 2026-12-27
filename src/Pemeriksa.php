@@ -67,6 +67,20 @@ final class Pemeriksa
     return $h['jumlah_bahaya'] ?? count($h['bahaya'] ?? []); // hasil dari versi sebelum 1.5.4 belum menyimpan jumlahnya
   }
 
+  /** Semua temuan berbahaya, juga yang tidak muat di hasil.json, untuk diunduh. @return list<array> */
+  public function semuaBahaya(): array
+  {
+    return ($h = self::hasil()) ? $this->bahaya(self::baca('sidik') ?? ['berkas' => []], $h)[0] : [];
+  }
+
+  /** Folder untuk mengelompokkan berkas: satu paket di vendor, atau dua tingkat pertama. */
+  public static function kelompok(string $berkas): string
+  {
+    $bagian = array_slice(explode('/', $berkas), 0, -1);
+
+    return implode('/', array_slice($bagian, 0, ($bagian[0] ?? '') === 'vendor' ? 3 : 2)) ?: 'Folder utama';
+  }
+
   /** Yang perlu ditangani, untuk angka di menu: tiap temuan berbahaya, satu untuk kode yang berubah, dan tiap masalah kesehatan yang berat. */
   public static function jumlah(): int
   {
@@ -476,15 +490,13 @@ final class Pemeriksa
   /** Susun hasil.json dari catatan berkasnya, lalu simpan keduanya. */
   private function simpan(array $sidik, array $h): void
   {
-    [$bahaya, $berubah, $dilewati] = [[], [], []];
+    [$berubah, $dilewati] = [[], []];
     $pemeriksa = new PemeriksaBerkas($h['web']);
     foreach ($sidik['berkas'] as $alamat => $c) {
       if ($c['l'] ?? 0) {
         $c['h'] === '' || $dilewati[] = [$pemeriksa->tulis($alamat), $c['h']];
       }
-      if (self::berbahaya($c)) {
-        $bahaya[$alamat] = $c;
-      } elseif (self::berubah($c)) {
+      if (! self::berbahaya($c) && self::berubah($c)) {
         $berubah[] = [$pemeriksa->tulis($alamat), match (true) {
           $c['h'] === '' => 'hilang',
           $c['d'] === '' => 'baru',
@@ -492,15 +504,7 @@ final class Pemeriksa
         }, self::waktu($c)];
       }
     }
-    // Yang paling gawat dan paling dekat ke folder utama lebih dulu, supaya tidak tenggelam atau terpotong MAKS_TAMPIL.
-    uksort($bahaya, fn ($a, $b) => [self::kegawatan($bahaya[$a]['t'][0]), substr_count($a, '/'), $a] <=> [self::kegawatan($bahaya[$b]['t'][0]), substr_count($b, '/'), $b]);
-    $jumlah = count($bahaya);
-    $bahaya = array_slice($bahaya, 0, self::MAKS_TAMPIL, true);
-    $bahaya = array_map(fn ($alamat, $c) => $this->temuan($h['web'], $alamat, $c), array_keys($bahaya), $bahaya);
-    if (! empty($h['luar']['halaman']) && self::tandaHalaman($h['luar']) !== ($h['halaman_aman'] ?? null)) {
-      array_unshift($bahaya, self::temuanHalaman($h['luar']['halaman']));
-      $jumlah++;
-    }
+    [$bahaya, $jumlah] = $this->bahaya($sidik, $h, self::MAKS_TAMPIL);
     sort($berubah);
 
     self::tulis('sidik', $sidik);
@@ -515,12 +519,32 @@ final class Pemeriksa
     @touch(self::jalur('hasil'), $h['waktu']); // jadwal berikutnya dihitung dari pemeriksaannya, bukan dari tombol yang ditekan
   }
 
-  /** @return array{id: string, berkas: string, jenis: string, cuplikan: string, waktu: ?int, hapus: bool} */
+  /**
+   * Temuan berbahaya. Yang paling gawat dan paling dekat ke folder utama lebih dulu, supaya tidak tenggelam atau terpotong $maks.
+   *
+   * @return array{list<array>, int} temuannya, dan jumlah sebenarnya
+   */
+  private function bahaya(array $sidik, array $h, ?int $maks = null): array
+  {
+    $bahaya = array_filter($sidik['berkas'], self::berbahaya(...));
+    uksort($bahaya, fn ($a, $b) => [self::kegawatan($bahaya[$a]['t'][0]), substr_count($a, '/'), $a] <=> [self::kegawatan($bahaya[$b]['t'][0]), substr_count($b, '/'), $b]);
+    $jumlah = count($bahaya);
+    $bahaya = array_slice($bahaya, 0, $maks, true);
+    $temuan = array_map(fn ($alamat, $c) => $this->temuan($h['web'], $alamat, $c), array_keys($bahaya), $bahaya);
+    if (! empty($h['luar']['halaman']) && self::tandaHalaman($h['luar']) !== ($h['halaman_aman'] ?? null)) {
+      array_unshift($temuan, self::temuanHalaman($h['luar']['halaman']));
+      $jumlah++;
+    }
+
+    return [$temuan, $jumlah];
+  }
+
+  /** @return array{id: string, berkas: string, jenis: string, cuplikan: string, waktu: ?int, ukuran: int, hapus: bool} */
   private function temuan(string $web, string $alamat, array $c): array
   {
     $pemeriksa = new PemeriksaBerkas($web);
 
-    return ['id' => self::id($alamat), 'berkas' => $pemeriksa->tulis($alamat), 'jenis' => $c['t'][0], 'cuplikan' => $c['t'][1], 'waktu' => self::waktu($c), 'hapus' => $pemeriksa->bisaDihapus($alamat, $c)];
+    return ['id' => self::id($alamat), 'berkas' => $pemeriksa->tulis($alamat), 'jenis' => $c['t'][0], 'cuplikan' => $c['t'][1], 'waktu' => self::waktu($c), 'ukuran' => (int) $c['s'], 'hapus' => $pemeriksa->bisaDihapus($alamat, $c)];
   }
 
   private static function temuanHalaman(array $h): array

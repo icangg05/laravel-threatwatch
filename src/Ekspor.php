@@ -4,12 +4,15 @@ namespace Threatwatch;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 
 /**
- * Isi Lalu lintas sebagai JSON untuk dievaluasi di luar dasbor. Selain catatannya, disertakan aturan yang berlaku, ringkasan,
- * dan daftar blokir, supaya satu berkas itu cukup untuk menilai apakah deteksinya tepat.
+ * Isi Lalu lintas dan berkas berbahaya sebagai JSON untuk dievaluasi di luar dasbor. Selain isinya, disertakan keterangan dan
+ * ringkasannya (untuk Lalu lintas juga aturan yang berlaku dan daftar blokir), supaya satu berkas itu cukup untuk menilai
+ * apakah deteksinya tepat.
  */
 final class Ekspor
 {
@@ -27,7 +30,53 @@ final class Ekspor
     'catatan' => 'Kunjungan biasa tidak dicatat, dan IP yang sudah diblokir dicatat paling banyak sekali semenit. Kolom yang kosong tidak ditulis.',
   ];
 
+  private const TENTANG_BERKAS = [
+    'berkas' => 'letaknya, dari folder proyek atau folder website',
+    'jenis' => 'lihat arti_jenis',
+    'cuplikan' => 'potongan isi yang cocok; untuk skrip asing dan skrip di folder unggahan, awal isinya',
+    'berubah' => 'kapan isinya terakhir ditaruh di server ini, dengan selisih zona waktunya',
+    'ukuran' => 'dalam byte',
+    'bisa_dihapus' => 'false = bagian dari aplikasinya, jadi unggah lagi berkas aslinya',
+    'catatan' => 'Yang paling gawat lebih dulu. Yang sudah ditandai aman tidak ikut. Kolom yang kosong tidak ditulis.',
+  ];
+
   public function __construct(private Pengaturan $aturan) {}
+
+  /** Jawaban yang disimpan peramban sebagai threatwatch-$nama.json. */
+  public function unduhan(string $isi, string $nama): Response
+  {
+    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => "attachment; filename=\"threatwatch-$nama.json\""]);
+  }
+
+  /** Tanggal sebuah waktu pemeriksaan, untuk nama berkasnya. */
+  public static function hari(int $waktu): string
+  {
+    return Carbon::createFromTimestamp($waktu, config('threatwatch.zona_waktu'))->toDateString();
+  }
+
+  /**
+   * @param  array  $h  hasil pemeriksaan terakhir
+   * @param  list<array>  $temuan  semua temuannya, lihat Pemeriksa::semuaBahaya()
+   */
+  public function berbahaya(array $h, array $temuan): string
+  {
+    $temuan = collect($temuan);
+
+    return $this->rakit([
+      'dibuat' => $this->waktu(now()),
+      'versi_threatwatch' => Threatwatch::VERSI,
+      'diperiksa' => $this->isi(['waktu' => $this->waktu(Carbon::createFromTimestamp($h['waktu'])), 'berkas' => $h['banyak'], 'galat' => $h['galat'] ?? null]),
+      'jumlah' => $temuan->count(),
+      'arti_kolom' => self::TENTANG_BERKAS,
+      'arti_jenis' => PemeriksaBerkas::LABEL,
+      'per_jenis' => (object) $temuan->countBy('jenis')->all(),
+      'per_folder' => (object) $temuan->where('id', '!=', 'halaman')->countBy(fn (array $b) => Pemeriksa::kelompok($b['berkas']))->sortDesc()->take(100)->all(),
+      'tidak_diperiksa' => array_map(fn (array $d) => ['folder' => $d[0], 'sebab' => $d[1]], $h['dilewati'] ?? []),
+    ], 'berbahaya', $temuan->map(fn (array $b) => $this->tulis($this->isi([
+      'berkas' => $b['berkas'], 'jenis' => $b['jenis'], 'cuplikan' => $b['cuplikan'] === '' ? null : $b['cuplikan'],
+      'berubah' => $b['waktu'] ? $this->waktu(Carbon::createFromTimestamp($b['waktu'])) : null, 'ukuran' => $b['ukuran'] ?? null, 'bisa_dihapus' => $b['hapus'],
+    ])))->all());
+  }
 
   /**
    * @param  array<string, mixed>  $saringan  saringan yang sedang dipakai, untuk keterangan
@@ -60,9 +109,19 @@ final class Ekspor
       ]));
     }
 
-    // Satu catatan satu baris: mudah dibaca, dan ukurannya jauh lebih kecil daripada JSON yang dirapikan penuh.
-    return "{\n" . collect($kepala)->map(fn ($isi, $nama) => $this->tulis($nama) . ': ' . $this->tulis($isi) . ",\n")->implode('')
-      . '"kunjungan": [' . ($baris ? "\n" . implode(",\n", $baris) . "\n" : '') . "]\n}\n";
+    return $this->rakit($kepala, 'kunjungan', $baris);
+  }
+
+  /**
+   * Satu catatan satu baris: mudah dibaca, dan ukurannya jauh lebih kecil daripada JSON yang dirapikan penuh.
+   *
+   * @param  array<string, mixed>  $kepala
+   * @param  list<string>  $baris  isi $nama, sudah berupa JSON
+   */
+  private function rakit(array $kepala, string $nama, array $baris): string
+  {
+    return "{\n" . collect($kepala)->map(fn ($isi, $kunci) => $this->tulis($kunci) . ': ' . $this->tulis($isi) . ",\n")->implode('')
+      . $this->tulis($nama) . ': [' . ($baris ? "\n" . implode(",\n", $baris) . "\n" : '') . "]\n}\n";
   }
 
   private function blokir(Builder $kueri): array

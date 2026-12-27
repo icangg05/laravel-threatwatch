@@ -215,9 +215,11 @@ php storage/framework/threatwatch/pembaruan/pembaru.php --kembalikan
 
 ## Mengunduh catatan
 
+**Pemeriksaan → Unduh JSON** mengunduh semua berkas berbahaya dari pemeriksaan terakhir, juga yang tidak muat di halamannya: letak, jenis temuan, potongan kode, kapan berubah, dan ukurannya, dengan jumlah per jenis dan per folder. Yang sudah ditandai aman tidak ikut. Tombolnya muncul bila ada temuan.
+
 **Lalu lintas → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, status, keadaan IP, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
 
-Isinya data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Bagikan seperlunya.
+Isi berkas Lalu lintas adalah data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Berkas Pemeriksaan menyebut letak berkas yang bisa disalahgunakan orang lain. Bagikan keduanya seperlunya.
 
 ## Notifikasi Telegram
 

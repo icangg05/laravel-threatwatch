@@ -151,7 +151,7 @@ final class DasborController
     $hari = $rentang ? array_unique([$rentang[0]->toDateString(), $rentang[1]->toDateString()]) : ['semua'];
     $isi = $ekspor->json($kueri, ['tanggal' => implode(' s.d. ', $hari), 'jenis' => $saring['jenis'] ?? 'semua', 'status' => $saring['status'] ?? 'semua', 'keadaan' => $saring['keadaan'] ?? 'semua', 'cari' => $saring['cari'] ?? ''], $banyak);
 
-    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="threatwatch-' . implode('-', array_filter([$saring['jenis'] ?? '', $saring['status'] ?? '', $saring['keadaan'] ?? '', ...$hari, $banyak ? "$banyak-terbaru" : ''])) . '.json"']);
+    return $ekspor->unduhan($isi, implode('-', array_filter([$saring['jenis'] ?? '', $saring['status'] ?? '', $saring['keadaan'] ?? '', ...$hari, $banyak ? "$banyak-terbaru" : ''])));
   }
 
   public function blokir()

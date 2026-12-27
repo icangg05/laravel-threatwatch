@@ -298,6 +298,8 @@ class PemeriksaBerkasTest extends TestCase
     $this->isi('../public_html/zz/zz/zz.php', '<?php system($_GET["c"]);');
     $h = $this->periksa();
     $this->assertSame([1011, 1000, 'public_html/zz/zz/zz.php'], [$h['jumlah_bahaya'], count($h['bahaya']), $h['bahaya'][0]['berkas']]);
+    $unduhan = $this->get('/threatwatch/pemeriksaan/unduh')->assertOk()->json();
+    $this->assertSame([1011, 1011, 'public_html/zz/zz/zz.php'], [$unduhan['jumlah'], count($unduhan['berbahaya']), $unduhan['berbahaya'][0]['berkas']], 'yang tidak muat di halaman tetap ikut diunduh');
     $this->get('/threatwatch/pemeriksaan')->assertSee('1.011')->assertSee('Ditampilkan 1.000, sisanya muncul setelah ini ditangani.');
     $this->get('/threatwatch')->assertSee('1.011 temuan berbahaya.');
 
@@ -455,6 +457,42 @@ class PemeriksaBerkasTest extends TestCase
 
     $this->isi('app/x.php', '<?php eval($_POST["x"]);');
     $this->artisan('threatwatch:scan')->expectsOutputToContain('app/x.php')->assertFailed()->run();
+  }
+
+  public function test_berkas_berbahaya_diunduh_sebagai_json(): void
+  {
+    $this->get('/threatwatch/pemeriksaan/unduh')->assertNotFound(); // bukan admin
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/pemeriksaan/unduh')->assertNotFound(); // belum pernah diperiksa
+    $this->periksa();
+    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertDontSee('Unduh JSON');
+    $this->assertSame([], $this->get('/threatwatch/pemeriksaan/unduh')->assertOk()->json('berbahaya'));
+
+    $this->isi('storage:foto/a.php', '<?php echo "</script>é";');
+    $this->isi('../public_html/slot/x/1.php', '<?php echo 1;');
+    $this->isi('../public_html/slot/x/2.php', '<?php echo 2;');
+    $this->isi('../public_html/aman.php', '<?php echo 3;');
+    $this->isi('app/Models/Berita.php', $isi = '<?php class Berita {} system($_GET["c"]);');
+    $id = array_column($this->periksa()['bahaya'], 'id', 'berkas');
+    $this->post('/threatwatch/pemeriksaan/aman', ['id' => $id['public_html/aman.php']])->assertSessionHas('threatwatch');
+    $this->get('/threatwatch/pemeriksaan')->assertSee('href="' . route('threatwatch.pemeriksaan.unduh') . '"', false)->assertSee('Unduh JSON');
+
+    $hari = now(config('threatwatch.zona_waktu'))->toDateString();
+    $jawaban = $this->get('/threatwatch/pemeriksaan/unduh')->assertOk()->assertHeader('Content-Type', 'application/json; charset=UTF-8')
+      ->assertHeader('Content-Disposition', "attachment; filename=\"threatwatch-berkas-berbahaya-$hari.json\"");
+    $j = json_decode($jawaban->getContent(), true, flags: JSON_THROW_ON_ERROR);
+    $this->assertSame(['app/Models/Berita.php', 'storage/app/public/foto/a.php', 'public_html/slot/x/1.php', 'public_html/slot/x/2.php'], array_map(fn ($b) => str_replace(storage_path(), 'storage', $b['berkas']), $j['berbahaya']));
+    $this->assertSame(4, $j['jumlah']);
+    $this->assertSame(['webshell' => 1, 'unggahan' => 1, 'asing' => 2], $j['per_jenis']);
+    $this->assertSame(2, $j['per_folder']['public_html/slot']);
+    $this->assertSame(PemeriksaBerkas::LABEL, $j['arti_jenis']);
+    $webshell = $j['berbahaya'][0];
+    $this->assertSame(['webshell', strlen($isi), false], [$webshell['jenis'], $webshell['ukuran'], $webshell['bisa_dihapus']]);
+    $this->assertStringContainsString('system($_GET["c"])', $webshell['cuplikan']);
+    $this->assertStringStartsWith($hari, $webshell['berubah']);
+    $this->assertTrue($j['berbahaya'][2]['bisa_dihapus']);
+    $this->assertStringContainsString('</script>é', $j['berbahaya'][1]['cuplikan']);
+    $this->assertStringNotContainsString('rahasia-sekali', $jawaban->getContent());
   }
 
   public function test_halaman_di_dasbor(): void
