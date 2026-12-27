@@ -1,10 +1,11 @@
 @extends('threatwatch::rangka')
 @section('judul', 'Lalu lintas')
 @php
+  use Illuminate\Support\Arr;
   use Threatwatch\Models\Kunjungan;
   use Threatwatch\Tampilan;
 
-  $alamat = fn (array $ganti = []) => route('threatwatch.lalu-lintas', array_filter($ganti + ['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal]));
+  $alamat = fn (array $ganti = []) => route('threatwatch.lalu-lintas', array_filter($ganti + $saring));
   $hariKe = fn ($hari) => $hari->locale('id')->translatedFormat('j M Y');
   $namaTanggal = match (true) {
     ! $rentang => 'Semua tanggal',
@@ -26,29 +27,28 @@
 @section('isi')
   <nav class="saring" aria-label="Saring kejadian">
     @foreach (['' => 'Semua'] + Kunjungan::JENIS as $kunci => $nama)
-      <a class="{{ $kunci ?: 'semua' }}" href="{{ $alamat(['jenis' => $kunci]) }}" @if ((string) $jenis === (string) $kunci) aria-current="true" @endif>@include('threatwatch::ikon', ['nama' => $kunci ? Kunjungan::IKON[$kunci] : 'daftar']){{ $nama }}</a>
+      <a class="{{ $kunci ?: 'semua' }}" href="{{ $alamat(['jenis' => $kunci]) }}" @if (($saring['jenis'] ?? '') === $kunci) aria-current="true" @endif>@include('threatwatch::ikon', ['nama' => $kunci ? Kunjungan::IKON[$kunci] : 'daftar']){{ $nama }}</a>
     @endforeach
   </nav>
 
   <div class="alat">
     <form class="cari" role="search">
-      @if ($jenis)<input type="hidden" name="jenis" value="{{ $jenis }}">@endif
-      @if ($tanggal)<input type="hidden" name="tanggal" value="{{ $tanggal }}">@endif
-      <span class="berikon">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" name="cari" value="{{ $cari }}" placeholder="IP, alamat, atau pengguna" aria-label="Cari"></span>
+      @foreach (Arr::except($saring, 'cari') as $isian => $nilai)<input type="hidden" name="{{ $isian }}" value="{{ $nilai }}">@endforeach
+      <span class="berikon">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" name="cari" value="{{ $saring['cari'] ?? '' }}" placeholder="IP, alamat, atau pengguna" aria-label="Cari"></span>
       <button>Cari</button>
     </form>
     <button type="button" data-tanggal data-dari="{{ $rentang ? $rentang[0]->toDateString() : '' }}" data-sampai="{{ $rentang ? $rentang[1]->toDateString() : '' }}" data-hari-ini="{{ $hariIni->toDateString() }}" data-terlama="{{ $hariIni->subDays((int) config('threatwatch.simpan_hari'))->toDateString() }}" aria-haspopup="dialog" aria-expanded="false" aria-label="Tanggal: {{ $namaTanggal }}">@include('threatwatch::ikon', ['nama' => 'kalender']){{ $namaTanggal }}</button>
     {{-- Kembali ke awal: semua kejadian hari ini. --}}
-    @if ($jenis || $cari !== '' || $tanggal)<a class="tombol reset" href="{{ route('threatwatch.lalu-lintas') }}">@include('threatwatch::ikon', ['nama' => 'tutup'])Reset filter</a>@endif
+    @if ($saring)<a class="tombol reset" href="{{ route('threatwatch.lalu-lintas') }}">@include('threatwatch::ikon', ['nama' => 'tutup'])Reset filter</a>@endif
     <div class="alat-kanan">
       @if ($kunjungan->isNotEmpty())
         <button type="button" data-menu="tw-unduh" aria-expanded="false">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh JSON</button>
         <div class="melayang menu" id="tw-unduh" popover>
           @foreach (['' => 'Semua catatan'] + array_combine(Threatwatch\Ekspor::PILIHAN, array_map(fn ($n) => "$n terbaru", Threatwatch\Ekspor::PILIHAN)) as $banyak => $nama)
-            <a href="{{ route('threatwatch.lalu-lintas.unduh', array_filter(['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal, 'banyak' => $banyak])) }}" data-banyak="{{ (int) $banyak }}"@if ((int) $banyak > $kunjungan->total()) hidden @endif>{{ $nama }}</a>
+            <a href="{{ route('threatwatch.lalu-lintas.unduh', array_filter($saring + ['banyak' => $banyak])) }}" data-banyak="{{ (int) $banyak }}"@if ((int) $banyak > $kunjungan->total()) hidden @endif>{{ $nama }}</a>
           @endforeach
           <form action="{{ route('threatwatch.lalu-lintas.unduh') }}">
-            @foreach (array_filter(['jenis' => $jenis, 'cari' => $cari, 'tanggal' => $tanggal]) as $isian => $nilai)<input type="hidden" name="{{ $isian }}" value="{{ $nilai }}">@endforeach
+            @foreach ($saring as $isian => $nilai)<input type="hidden" name="{{ $isian }}" value="{{ $nilai }}">@endforeach
             <label for="tw-banyak">Jumlah sendiri, maks. <span data-maks>{{ number_format($kunjungan->total(), 0, ',', '.') }}</span></label>
             <div><input id="tw-banyak" type="number" name="banyak" min="1" max="{{ $kunjungan->total() }}" required inputmode="numeric" autocomplete="off"><button class="utama">Unduh</button></div>
           </form>
@@ -62,7 +62,7 @@
   <section class="kartu">
     <table class="ramping kunjungan">
       <colgroup><col class="l-waktu"><col class="l-jenis"><col class="l-ip"><col><col class="l-status"><col class="l-agen"><col class="l-aksi"></colgroup>
-      <thead><tr><th>Waktu</th><th>Kejadian</th><th>IP</th><th>Halaman</th><th>Status</th><th>Peramban</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
+      <thead><tr><th>Waktu</th><th>Kejadian</th><th>IP</th><th>Halaman</th><th class="s-saring">@include('threatwatch::saring-kolom', ['nama' => 'status', 'judul' => 'Status', 'pilihan' => $daftarStatus->mapWithKeys(fn ($kode) => [$kode => [$kode, Tampilan::status()[$kode][0] ?? '']])])</th><th>Peramban</th><th class="s-saring kanan">@include('threatwatch::saring-kolom', ['nama' => 'keadaan', 'judul' => 'Keadaan IP', 'pilihan' => $daftarKeadaan])</th></tr></thead>
       <tbody @if ($awal) data-langsung data-terakhir="{{ $kunjungan->first()?->id ?? 0 }}" data-batas="{{ $kunjungan->perPage() }}" @endif>
         @include('threatwatch::baris-kunjungan')
       </tbody>

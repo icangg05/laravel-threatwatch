@@ -69,8 +69,9 @@ final class BotResmi
   {
     $mulai = microtime(true);
     $hasil = [];
+    $ingatan = $daftar ? Cache::many(array_map(fn ($ip) => "threatwatch:bot:$ip", $daftar)) : [];
     foreach ($daftar as $ip) {
-      $milik = Cache::get("threatwatch:bot:$ip");
+      $milik = $ingatan["threatwatch:bot:$ip"] ?? null;
       if ($milik === null && microtime(true) - $mulai < 2) {
         $milik = (string) $this->milik($ip);
         Cache::put("threatwatch:bot:$ip", $milik, $milik === '' ? 3600 : 86400);

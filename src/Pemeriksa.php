@@ -4,6 +4,7 @@ namespace Threatwatch;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 
 /**
  * Menjalankan pemeriksaan berkas dan kesehatan sedikit demi sedikit: menumpang kunjungan setelah halamannya terkirim, dari
@@ -12,9 +13,9 @@ use Illuminate\Support\Facades\File;
  */
 final class Pemeriksa
 {
-  /** Urutan pekerjaannya => [tulisan di dasbor, persen saat mulai]. */
+  /** Urutan pekerjaannya => [tulisan di dasbor, persen saat mulai]. null = belum bisa dihitung, karena jumlah berkasnya belum diketahui. */
   private const TAHAP = [
-    'daftar' => ['Mendata berkas', 2],
+    'daftar' => ['Mendata berkas', null],
     'berkas' => ['Memeriksa berkas', 8],
     'situs' => ['Membuka situs dari luar', 86],
     'halaman' => ['Memeriksa halaman depan', 90],
@@ -41,6 +42,9 @@ final class Pemeriksa
   /** Dipanggil setelah halaman terkirim ke pengunjung (Penjaga::terminate). */
   public static function menumpang(Request $request): void
   {
+    if (Pembaru::adaTukaran()) {
+      app(self::class)->setujuiPembaruan();
+    }
     if (! self::jatuhTempo()) {
       return;
     }
@@ -72,7 +76,7 @@ final class Pemeriksa
    * Kerjakan satu cicilan; memulai pemeriksaan baru bila tidak ada yang sedang berjalan.
    *
    * @param  string|null  $web  folder yang dibuka pengunjung; null = yang terakhir diketahui
-   * @return array{selesai: bool, persen: int, kerja: string}|null null = sedang dikerjakan proses lain
+   * @return array{selesai: bool, persen: ?int, kerja: string}|null null = sedang dikerjakan proses lain
    */
   public function langkah(float $detik, ?string $web = null, bool $tunggu = true): ?array
   {
@@ -107,7 +111,7 @@ final class Pemeriksa
       [$kerja, $persen] = self::TAHAP[$s['tahap']];
       $bagian = $s['tahap'] === 'berkas' && $s['banyak'] ? $s['posisi'] / $s['banyak'] : 0;
 
-      return ['selesai' => false, 'persen' => (int) round($persen + $bagian * (self::TAHAP['situs'][1] - $persen)), 'kerja' => $kerja];
+      return ['selesai' => false, 'persen' => $persen === null ? null : (int) round($persen + $bagian * (self::TAHAP['situs'][1] - $persen)), 'kerja' => $kerja];
     }, $tunggu);
   }
 
@@ -209,6 +213,53 @@ final class Pemeriksa
     }) ?? ['berkas' => null, 'galat' => 'Folder storage/framework/threatwatch tidak bisa ditulis.'];
   }
 
+  /**
+   * Setujui kode yang ditukar oleh pembaruan dari dasbor, dan hanya itu. Pemeriksaan yang sedang berjalan diulang dari awal,
+   * karena daftarnya dibuat sebelum paketnya ditukar.
+   *
+   * @param  list<string>  $berkas  berkas lain yang ikut diubah pembaruan itu
+   */
+  public function setujuiPembaruan(array $berkas = []): void
+  {
+    $this->terkunci(function () use ($berkas) {
+      $kode = [...Pembaru::barusanDitukar(), ...$berkas];
+      $h = self::hasil();
+      $sidik = self::baca('sidik');
+      if (! $kode || ! $h || ! $sidik) {
+        return;
+      }
+
+      $pemeriksa = new PemeriksaBerkas($h['web']);
+      [$tumpukan, $daftar] = [[], []];
+      foreach ($kode as $alamat) {
+        is_dir($alamat) ? $tumpukan[] = ['kode', $alamat] : $daftar[] = "kode:$alamat";
+      }
+      $pemeriksa->telusuri($tumpukan, $daftar, INF);
+      $lama = array_filter($sidik['berkas'], fn ($alamat) => Str::startsWith("$alamat/", array_map(fn ($k) => "$k/", $kode)), ARRAY_FILTER_USE_KEY);
+      $sidik['berkas'] = array_diff_key($sidik['berkas'], $lama);
+      foreach ($daftar as $baris) {
+        if ($hasil = $pemeriksa->periksa($baris, $lama[self::alamat($baris)] ?? null, true, true)) {
+          $sidik['berkas'][$hasil[0]] = $hasil[1];
+        }
+      }
+      File::delete([self::jalur('jalan'), self::jalur('daftar')]);
+      $this->simpan($sidik, $h);
+    });
+  }
+
+  /** Cocokkan lagi paketnya setelah diperbarui atau dikembalikan. Bila belum bisa, daftar yang lama tetap dibuang: isinya sudah tidak benar. */
+  public function perbaruiPaket(): void
+  {
+    $this->terkunci(function () {
+      if ($h = self::hasil()) {
+        $h['luar']['paket'] = PaketRentan::periksa();
+        $h['luar']['rilis'] = PemeriksaKesehatan::rilis()['versi'] ?? $h['luar']['rilis'] ?? null;
+        self::tulis('hasil', $h);
+        @touch(self::jalur('hasil'), $h['luar']['paket'] === null ? 1 : $h['waktu']); // 1 = kunjungan berikutnya langsung memeriksa lagi
+      }
+    });
+  }
+
   /** Buka lagi situsnya dari luar, mis. setelah folder unggahannya dikunci, supaya hasil yang tampil bukan yang lama. */
   public function perbaruiSitus(): void
   {
@@ -289,7 +340,7 @@ final class Pemeriksa
       'situs' => $this->kesehatan->situs(),
       'halaman' => $this->kesehatan->halamanDepan(),
       'paket' => PaketRentan::periksa(),
-      'rilis' => PemeriksaKesehatan::rilis(),
+      'rilis' => PemeriksaKesehatan::rilis()['versi'] ?? null,
     };
 
     return true;
@@ -323,6 +374,7 @@ final class Pemeriksa
 
     $this->simpan($sidik, $h);
     File::delete([self::jalur('jalan'), self::jalur('daftar')]);
+    Pembaru::rapikan();
     File::delete(array_filter(glob(Threatwatch::folder('terhapus/*.txt')) ?: [], fn ($f) => filemtime($f) < time() - self::SIMPAN_HARI * 86400));
     if ($baru['bahaya'] || $baru['berubah'] || $baru['paket']) {
       $this->notifikasi->pemeriksaan($baru['bahaya'], $baru['berubah'], $baru['paket']);

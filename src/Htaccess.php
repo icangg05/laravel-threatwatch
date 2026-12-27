@@ -130,6 +130,12 @@ final class Htaccess
     return null;
   }
 
+  /** Jalan yang dipakai tanya() untuk membuka situsnya, sebagai CURLOPT_CONNECT_TO; null = lewat alamat resminya. @return list<string>|null */
+  public function sambung(): ?array
+  {
+    return $this->jalan[CURLOPT_CONNECT_TO] ?? null;
+  }
+
   /**
    * Tulis bloknya di sebuah folder. Bila situsnya bisa dibuka dari sini (sudah tanya()), hasilnya langsung dicoba, dan
    * .htaccess yang lama dikembalikan bila situsnya menjadi galat.

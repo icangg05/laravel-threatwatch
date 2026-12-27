@@ -171,9 +171,49 @@ location ~* ^/(.+/)?(storage|uploads?)/.+(\.(php\d*|phtml|phar|pht)([./]|$)|\.(c
 }
 ```
 
+## Memperbarui paket
+
+Bila ada paket bercelah, menu **Pemeriksaan** menampilkan tombol **Perbarui paket**. Tombol yang sama untuk Threatwatch muncul di **Kesehatan** saat ada rilis baru. Tidak perlu composer di server, dan tidak ada yang diperbarui tanpa Anda tekan.
+
+1. Tekan tombolnya. Threatwatch menentukan versinya dulu, tanpa menyentuh situs.
+2. Baca daftar versinya, lalu salin **link darurat**.
+3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Halamannya boleh ditutup.
+4. Setelah selesai, coba panel admin dan unggah berkas. Lalu tekan **Unduh composer.lock** dan taruh di proyek di komputer Anda, supaya unggahan berikutnya tidak membawa kembali versi lama.
+
+Dari terminal: `php artisan threatwatch:update`, atau `php artisan threatwatch:update --threatwatch`.
+
+**Pengamannya**
+
+| Tahap | Yang dilakukan | Bila gagal |
+|---|---|---|
+| Menentukan versi | Hanya yang diizinkan `composer.json`, dan seperlunya. Ditolak bila ada paket yang turun versi, dibuang, atau melompat ke versi besar | situs tidak disentuh |
+| Memasang | Di salinan `vendor`, bukan di yang sedang dipakai. Dibatalkan bila ada paket yang berubah di luar daftar tadi | situs tidak disentuh |
+| Memeriksa | Mencari ciri webshell di paket baru, lalu menyalakan aplikasinya di proses terpisah. Halaman depan dan halaman login harus menjawab sama seperti sebelumnya | situs tidak disentuh |
+| Menukar | Pengunjung melihat "Situs sedang diperbarui" sekitar 6 detik | dikembalikan otomatis |
+| Membuka situs dari luar | Hasilnya dibandingkan lagi dengan sebelum diperbarui | dikembalikan otomatis |
+
+Composer milik server dipakai bila ada dan versinya 2.7 ke atas. Bila tidak, satu berkas resminya diunduh sekali dari getcomposer.org (atau GitHub) dan dicocokkan sidik jarinya. Skrip dan plugin composer tidak dijalankan.
+
+**Mengembalikan paket yang lama**
+
+- **Tombol Kembalikan** di Pemeriksaan, selama cadangannya ada. Satu cadangan terakhir disimpan 30 hari.
+- **Link darurat**, berlaku 24 jam. Link ini tetap bekerja walaupun Laravel tidak bisa jalan sama sekali. Simpan seperti kata sandi.
+- **Terminal**: `php artisan threatwatch:update --kembalikan`. Bila artisan pun tidak jalan:
+
+```bash
+php storage/framework/threatwatch/pembaruan/pembaru.php --kembalikan
+```
+
+**Syarat dan batasnya**
+
+- `proc_open` aktif untuk situs web dan terminal, PHP terminal punya ekstensi curl dan zip, `composer.json` dan `composer.lock` ada di server **dan seiring dengan `vendor`-nya** (unggah ketiganya bersama), folder proyek bisa ditulis, dan situsnya bisa dibuka dari servernya sendiri. Bila ada yang kurang, dasbor menuliskan sebabnya dan memberi perintah untuk dijalankan di komputer Anda.
+- `public/index.php` harus memuat `storage/framework/maintenance.php` seperti bawaan Laravel. Ini dipastikan sebelum apa pun ditukar.
+- Yang diuji otomatis hanya halaman depan dan rute bernama `login`.
+- Paket JavaScript, versi PHP, dan berkas yang diterbitkan paket ke folder `public` tidak ikut diperbarui.
+
 ## Mengunduh catatan
 
-**Lalu lintas → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
+**Lalu lintas → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, status, keadaan IP, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
 
 Isinya data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Bagikan seperlunya.
 
@@ -220,6 +260,7 @@ php artisan threatwatch:status
 php artisan threatwatch:block 203.0.113.7 --jam=48 --alasan="Cari webshell"   # tanpa --jam: permanen
 php artisan threatwatch:unblock 203.0.113.7
 php artisan threatwatch:scan            # tambahkan --terima setelah mengunggah pembaruan
+php artisan threatwatch:update          # perbarui paket bercelah; --threatwatch, --kembalikan
 php artisan threatwatch:password
 php artisan threatwatch:link            # tambahkan --baru untuk menggantinya
 ```
@@ -240,6 +281,8 @@ Semua pilihan dijelaskan di `config/threatwatch.php`. Yang paling sering dipakai
 Angka untuk menu admin proyek Anda (blokir otomatis 24 jam terakhir dan usulan yang belum diputuskan): `Threatwatch\Threatwatch::jumlahBaru()`.
 
 ## Memperbarui
+
+Dari dasbor: tombol **Perbarui Threatwatch** di **Pemeriksaan** (lihat [Memperbarui paket](#memperbarui-paket)). Tabel dan blok `.htaccess`-nya ikut diperbarui. Dengan composer:
 
 ```bash
 composer update icangg05/laravel-threatwatch

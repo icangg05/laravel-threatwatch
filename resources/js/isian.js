@@ -58,7 +58,7 @@
       ;(cari || daftar).setAttribute('aria-activedescendant', aktif?.id || '')
     }
     const segarkan = () => {
-      tulisan.textContent = asli.selectedOptions[0]?.textContent ?? ''
+      tulisan.textContent = (asli.value === '' && asli.dataset.judul) || (asli.selectedOptions[0]?.textContent ?? '')
       for (const baris of daftar.children) baris.setAttribute('aria-selected', baris.dataset.nomor === String(asli.selectedIndex))
     }
     const pilih = (baris) => {
@@ -70,7 +70,7 @@
     }
     const tampil = () => [...daftar.children].filter((b) => !b.hidden)
 
-    ;[...asli.options].forEach((o, i) => daftar.append(buat('li', { id: `${id}-${i}`, role: 'option', 'data-nomor': i }, buat('span', { textContent: o.textContent }), ikon('m5 12.5 4.5 4.5L19 7.5'))))
+    ;[...asli.options].forEach((o, i) => daftar.append(buat('li', { id: `${id}-${i}`, role: 'option', 'data-nomor': i }, buat('span', { textContent: o.textContent }), ...(o.dataset.ket ? [buat('small', { textContent: o.dataset.ket })] : []), ikon('m5 12.5 4.5 4.5L19 7.5'))))
     daftar.addEventListener('click', (e) => pilih(e.target.closest('li')))
     daftar.addEventListener('pointermove', (e) => { const b = e.target.closest('li'); if (b && b !== aktif) sorot(b) })
     cari?.addEventListener('input', () => {
@@ -95,7 +95,7 @@
       e.preventDefault()
       kotak.showPopover()
     })
-    tempel(kotak, tombol, 180, () => {
+    tempel(kotak, tombol, 'saring' in asli.dataset ? 264 : 180, () => {
       if (cari) {
         cari.value = ''
         cari.dispatchEvent(new Event('input'))
@@ -124,6 +124,15 @@
     kotak.addEventListener('submit', () => kotak.hidePopover())
   })
 
+  // Saringan Lalu lintas langsung berlaku begitu dipilih, dan yang lain tetap terpasang.
+  const saring = (nama, nilai) => {
+    const u = new URL(location.href)
+    u.searchParams.delete('halaman')
+    nilai ? u.searchParams.set(nama, nilai) : u.searchParams.delete(nama)
+    location.assign(u)
+  }
+  document.querySelectorAll('[data-saring]').forEach((s) => s.addEventListener('change', () => saring(s.name, s.value)))
+
   // Tanggal di Lalu lintas: pilihan cepat dan kalender. Klik pertama memilih satu hari, klik kedua menjadikannya rentang.
   const tombol = document.querySelector('[data-tanggal]')
   if (!tombol) return
@@ -137,12 +146,6 @@
   let bulan = hari(sampai || hariIni)
   bulan.setDate(1)
 
-  const buka = (nilai) => {
-    const u = new URL(location.href)
-    u.searchParams.delete('halaman')
-    nilai ? u.searchParams.set('tanggal', nilai) : u.searchParams.delete('tanggal')
-    location.assign(u)
-  }
   const cepat = [['Hari ini', '', hariIni, hariIni], ['Kemarin', geser(hariIni, -1), geser(hariIni, -1), geser(hariIni, -1)], ['7 hari terakhir', `${geser(hariIni, -6)}..${hariIni}`, geser(hariIni, -6), hariIni], ['Semua tanggal', 'semua', '', '']]
   const judul = buat('b', { 'aria-live': 'polite' })
   const kisi = buat('div', { className: 'kalender-kisi' })
@@ -157,7 +160,7 @@
   const kotak = buat('div', { className: 'melayang kalender', popover: 'auto', role: 'dialog', 'aria-label': 'Pilih tanggal' },
     buat('div', { className: 'kalender-cepat' }, ...cepat.map(([nama, nilai, a, b]) => {
       const e = buat('button', { type: 'button', className: 'polos', textContent: nama, 'aria-pressed': String(a === dari && b === sampai) })
-      e.addEventListener('click', () => buka(nilai))
+      e.addEventListener('click', () => saring('tanggal', nilai))
       return e
     })),
     buat('div', { className: 'kalender-bulan' }, buat('div', { className: 'kalender-judul' }, mundur, judul, maju), kisi, buat('div', { className: 'kalender-kaki' }, kabar, pakai)))
@@ -188,7 +191,7 @@
     gambar()
     kisi.querySelector(`[data-hari="${s}"]`).focus()
   })
-  pakai.addEventListener('click', () => buka(dari === sampai ? (dari === hariIni ? '' : dari) : `${dari}..${sampai}`))
+  pakai.addEventListener('click', () => saring('tanggal', dari === sampai ? (dari === hariIni ? '' : dari) : `${dari}..${sampai}`))
   tombol.after(kotak)
   gambar()
   tempel(kotak, tombol, 0, () => (kisi.querySelector('[aria-pressed=true]') ?? kisi.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }))

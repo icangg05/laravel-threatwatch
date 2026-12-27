@@ -1,0 +1,81 @@
+<?php
+
+namespace Threatwatch\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Threatwatch\Akun;
+use Threatwatch\AlamatIp;
+use Threatwatch\Pembaru;
+
+/** Pembaruan paket di menu Pemeriksaan. Yang mengubah situs selalu meminta sandi dasbor lagi. */
+final class PembaruanController
+{
+  public function __construct(private Pembaru $pembaru) {}
+
+  public function rencana(Request $request): RedirectResponse
+  {
+    $jenis = $request->validate(['jenis' => 'required|in:paket,threatwatch'])['jenis'];
+
+    return $this->ke($this->pembaru->rencana($jenis, self::pelaku($request)));
+  }
+
+  public function pasang(Request $request): RedirectResponse
+  {
+    $this->periksaSandi($request);
+
+    return $this->ke($this->pembaru->pasang((string) $request->input('id'), self::pelaku($request)));
+  }
+
+  public function kembalikan(Request $request): RedirectResponse
+  {
+    $this->periksaSandi($request);
+
+    return $this->ke($this->pembaru->kembalikan(self::pelaku($request)));
+  }
+
+  public function tutup(): RedirectResponse
+  {
+    Pembaru::tutup();
+
+    return redirect()->route('threatwatch.pemeriksaan');
+  }
+
+  /** Ditanyakan berulang oleh halamannya selama prosesnya berjalan. */
+  public function keadaan(): JsonResponse
+  {
+    $s = Pembaru::keadaan();
+
+    return response()->json(['selesai' => $s === null || $s['selesai'] !== null, 'persen' => $s['persen'] ?? 100, 'kerja' => $s['tulisan'] ?? ''])
+      ->header('Cache-Control', 'no-store');
+  }
+
+  /** Supaya proyek di komputer pengembang memakai versi yang sama. */
+  public function unduhLock(): BinaryFileResponse
+  {
+    abort_unless(is_file(base_path('composer.lock')), 404);
+
+    return response()->download(base_path('composer.lock'), 'composer.lock', ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']);
+  }
+
+  private function ke(?string $galat): RedirectResponse
+  {
+    $ke = redirect()->to(route('threatwatch.pemeriksaan') . '#pembaruan');
+
+    return $galat === null ? $ke : $ke->withErrors(['pembaruan' => $galat]);
+  }
+
+  private function periksaSandi(Request $request): void
+  {
+    $request->validate(['sandi' => ['required', 'string', function ($isian, $nilai, $gagal) {
+      password_verify((string) $nilai, Akun::aktif()->password) || $gagal('Sandi dasbor tidak cocok, jadi tidak ada yang diubah.');
+    }]], ['sandi.required' => 'Tulis sandi dasbor.']);
+  }
+
+  private static function pelaku(Request $request): string
+  {
+    return Akun::aktif()->username . ' dari ' . AlamatIp::dari($request);
+  }
+}

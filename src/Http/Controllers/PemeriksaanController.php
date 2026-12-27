@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Threatwatch\Htaccess;
+use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
 use Threatwatch\PemeriksaKesehatan;
 
@@ -26,6 +27,9 @@ final class PemeriksaanController
       'apache' => Htaccess::letak($request)['apache'],
       'kesehatan' => PemeriksaKesehatan::daftar($h['luar'] ?? [], $request->getHost()),
       'paket' => $h['luar']['paket']['paket'] ?? [],
+      'pembaruan' => Pembaru::keadaan(),
+      'cadangan' => Pembaru::cadangan(),
+      'halangan' => Pembaru::halangan(),
       'kelompok' => collect($h['berubah'] ?? [])->groupBy(fn (array $b) => self::kelompok($b[0]))->sortKeys(),
     ]);
   }

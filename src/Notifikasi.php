@@ -294,6 +294,18 @@ final class Notifikasi
     );
   }
 
+  /** Paket diperbarui dari dasbor. $hasil: baik | kembali (gagal, dikembalikan otomatis) | dikembalikan (atas permintaan). */
+  public function pembaruan(string $hasil, array $ubah, ?string $galat, string $oleh): void
+  {
+    $versi = array_map(fn ($u) => self::kode($u['nama']) . ' ' . self::teks($hasil === 'dikembalikan' ? "$u[ke] → " . ($u['dari'] ?? 'dibuang') : ($u['dari'] ?? 'baru') . " → $u[ke]"), $ubah);
+    $isi = implode("\n", array_slice($versi, 0, 10)) . (count($versi) > 10 ? "\ndan <b>" . (count($versi) - 10) . ' lainnya</b>' : '');
+    match ($hasil) {
+      'baik' => $this->pengaturan('Paket diperbarui', "$isi\n", $oleh),
+      'dikembalikan' => $this->pengaturan('Paket dikembalikan ke versi sebelumnya', "$isi\n", $oleh),
+      default => $this->pengaturan('Pembaruan paket gagal', self::teks((string) $galat) . "\nSitusnya memakai lagi paket yang lama.\n", $oleh),
+    };
+  }
+
   public static function tulisPengaturan(string $judul, string $isi, string $oleh): string
   {
     $oleh = preg_replace('~^(.+) dari (\S+)$~', '<b>$1</b> dari <code>$2</code>', self::teks($oleh), count: $dariIp);

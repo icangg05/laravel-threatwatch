@@ -23,7 +23,8 @@ final class PemeriksaKesehatan
   /** Akhir dukungan keamanan tiap versi PHP (php.net/supported-versions). */
   private const PHP = ['8.2' => '2026-12-31', '8.3' => '2027-12-31', '8.4' => '2028-12-31', '8.5' => '2029-12-31'];
 
-  private const RILIS = 'https://api.github.com/repos/icangg05/laravel-threatwatch/tags?per_page=20';
+  /** Daftar tag lewat jalur git, bukan API-nya: API GitHub dibatasi 60 permintaan per jam, dibagi seluruh situs di hosting yang sama. */
+  private const RILIS = 'https://github.com/icangg05/laravel-threatwatch/info/refs?service=git-upload-pack';
 
   /** Frasa judi di halaman depan yang boleh dilihat semua orang; situs berita bisa memuat satu atau dua di judulnya. */
   private const MAKS_JUDI = 2;
@@ -70,18 +71,22 @@ final class PemeriksaKesehatan
     return $tersembunyi || count($google) > self::MAKS_JUDI ? ['frasa' => array_slice($google, 0, 10), 'tersembunyi' => $tersembunyi] : null;
   }
 
-  /** Versi Threatwatch terbaru yang sudah dirilis; null bila tidak bisa ditanyakan. */
-  public static function rilis(): ?string
+  /** Rilis Threatwatch terbaru; null bila tidak bisa ditanyakan. @return array{versi: string, commit: string}|null */
+  public static function rilis(): ?array
   {
     try {
-      $nama = collect(Http::connectTimeout(3)->timeout(8)->retry(2, 500, throw: false)->withHeaders(['User-Agent' => 'laravel-threatwatch'])->get(self::RILIS)->json())
-        ->pluck('name')->filter(fn ($n) => is_string($n) && preg_match('~^v\d+\.\d+\.\d+$~', $n))->map(fn ($n) => substr($n, 1))->all();
-      usort($nama, version_compare(...));
-
-      return end($nama) ?: null;
+      $isi = Http::connectTimeout(3)->timeout(8)->retry(2, 500, throw: false)->withHeaders(['User-Agent' => 'laravel-threatwatch'])->get(self::RILIS)->body();
     } catch (Throwable) {
       return null;
     }
+
+    // Tag yang diberi catatan muncul dua kali; commit-nya di baris kedua, yang berakhiran ^{}.
+    preg_match_all('~([0-9a-f]{40}) refs/tags/v(\d+\.\d+\.\d+)(?:\^\{\})?$~m', $isi, $m, PREG_SET_ORDER);
+    $commit = array_column($m, 1, 2);
+    uksort($commit, version_compare(...));
+    $versi = array_key_last($commit);
+
+    return $versi === null ? null : ['versi' => $versi, 'commit' => $commit[$versi]];
   }
 
   /**

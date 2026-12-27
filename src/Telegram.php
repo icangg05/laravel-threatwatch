@@ -15,7 +15,7 @@ final class Telegram
     'blokir' => ['IP diblokir otomatis', 'Karena serangan, salah sandi berulang, atau nama terlarang.'],
     'usulan' => ['Usulan blokir baru', 'Di mode Pantau: IP yang menunggu keputusan Anda.'],
     'login' => ['Login mencurigakan', 'Berhasil setelah banyak salah sandi, atau masuk ke dasbor ini dari IP baru.'],
-    'pengaturan' => ['Pengaturan keamanan berubah', 'Mode, sandi, link login, atau tujuan notifikasi diganti.'],
+    'pengaturan' => ['Pengaturan keamanan berubah', 'Mode, sandi, link login, tujuan notifikasi, atau versi paket diganti.'],
     'harian' => ['Ringkasan harian', 'Jumlah kejadian kemarin, dikirim mulai jam 07.00.'],
     'pemeriksaan' => ['Temuan pemeriksaan', 'Webshell, sisipan judi online, kode yang berubah, atau celah paket tingkat tinggi.'],
   ];

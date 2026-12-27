@@ -55,7 +55,7 @@ final class ThreatwatchServiceProvider extends ServiceProvider
 
     if ($this->app->runningInConsole()) {
       $this->publishes([__DIR__ . '/../config/threatwatch.php' => config_path('threatwatch.php')], 'threatwatch-config');
-      $this->commands([Console\Pasang::class, Console\Blokir::class, Console\Lepas::class, Console\Sandi::class, Console\Tautan::class, Console\Status::class, Console\Periksa::class]);
+      $this->commands([Console\Pasang::class, Console\Blokir::class, Console\Lepas::class, Console\Sandi::class, Console\Tautan::class, Console\Status::class, Console\Periksa::class, Console\Perbarui::class]);
     }
   }
 }

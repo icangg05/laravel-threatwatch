@@ -160,8 +160,9 @@
       return document.execCommand('copy')
     }
   }
-  document.querySelector('[data-salin]')?.addEventListener('click', async (e) => {
-    const tombol = e.currentTarget
+  document.addEventListener('click', async (e) => {
+    const tombol = e.target.closest('[data-salin]')
+    if (!tombol) return
     await salin(document.getElementById(tombol.dataset.salin))
     tombol.setAttribute('aria-pressed', true)
     tombol.title = 'Tersalin'
@@ -331,6 +332,12 @@
     const formulir = e.currentTarget
     const kotak = document.querySelector('[data-kemajuan]')
     const tombol = formulir.querySelector('button')
+    // Selama berkasnya masih didata, jumlahnya belum diketahui: batangnya bergerak tanpa angka.
+    const maju = (persen) => {
+      kotak.querySelector('[data-persen]').textContent = persen === null ? '' : `${persen}%`
+      persen === null ? kotak.querySelector('progress').removeAttribute('value') : (kotak.querySelector('progress').value = persen)
+    }
+    maju(null)
     tombol.disabled = true
     kotak.hidden = false
     const isi = new FormData(formulir)
@@ -341,8 +348,7 @@
         const kini = r.ok ? await r.json() : { galat: `Server menjawab ${r.status}. Coba lagi, atau jalankan php artisan threatwatch:scan.` }
         if (kini.galat) throw new Error(kini.galat)
         kotak.querySelector('[data-kerja]').textContent = kini.kerja
-        kotak.querySelector('[data-persen]').textContent = `${kini.persen}%`
-        kotak.querySelector('progress').value = kini.persen
+        maju(kini.persen)
         if (kini.selesai) return location.reload()
       }
     } catch (galat) {
@@ -351,6 +357,31 @@
       threatwatchToast.galat('Pemeriksaan terhenti', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
     }
   })
+
+  // Tombol yang memulai pekerjaan berat hanya bisa ditekan sekali.
+  document.querySelectorAll('[data-sekali]').forEach((f) => f.addEventListener('submit', () => {
+    setTimeout(() => f.querySelectorAll('button:not([type=button])').forEach((b) => { b.disabled = true }))
+  }))
+
+  // Pembaruan paket berjalan di server; halaman ini hanya menanyakannya. Saat paketnya ditukar, jawabannya 503.
+  const pembaruan = document.querySelector('[data-pembaruan]')
+  if (pembaruan) {
+    const tanya = async () => {
+      try {
+        const r = await fetch(pembaruan.dataset.pembaruan, { headers: { Accept: 'application/json' } })
+        if (r.status === 404) return threatwatchToast.galat('Sesi berakhir', 'Pembaruannya tetap berjalan. Masuk lagi lewat link login Anda.')
+        if (r.ok) {
+          const kini = await r.json()
+          if (kini.selesai) return location.reload()
+          pembaruan.querySelector('[data-kerja]').textContent = kini.kerja
+          pembaruan.querySelector('[data-persen]').textContent = `${kini.persen}%`
+          pembaruan.querySelector('progress').value = kini.persen
+        }
+      } catch { /* sambungan putus sebentar: ditanyakan lagi */ }
+      setTimeout(tanya, 1000)
+    }
+    setTimeout(tanya, 700)
+  }
 
   // Lalu lintas menyegar sendiri selama halaman terlihat.
   const daftar = document.querySelector('[data-langsung]')

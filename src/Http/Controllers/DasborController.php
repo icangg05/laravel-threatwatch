@@ -38,6 +38,17 @@ final class DasborController
     864000 => '10 hari', 2592000 => '30 hari', 0 => 'Permanen',
   ];
 
+  /** Isi kolom terakhir di Lalu lintas (tombol-blokir.blade.php) sebagai saringan: kunci => [nama, keterangan]. */
+  private const KEADAAN = [
+    'diblokir' => ['Diblokir', 'ditolak sekarang'],
+    'belum' => ['Belum diblokir', 'tombol Blokir'],
+    'pernah' => ['Pernah diblokir', 'tombol Blokir lagi'],
+    'anda' => ['Anda', 'IP Anda sekarang'],
+    'perayap' => ['Perayap asli', 'Google, Bing, dll.'],
+  ];
+
+  private const SARINGAN = ['jenis', 'status', 'keadaan', 'cari', 'tanggal'];
+
   private const PER_HALAMAN = 25;
 
   public function __construct(private DaftarBlokir $daftar, private Pengaturan $aturan, private BotResmi $bot) {}
@@ -96,7 +107,7 @@ final class DasborController
     $rentang = $this->rentang($saring['tanggal'] ?? null);
     $kueri = $this->disaring($saring, $rentang);
     $halaman = fn (int $ke) => (clone $kueri)->paginate(self::PER_HALAMAN, ['*'], 'halaman', $ke)
-      ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only('jenis', 'cari', 'tanggal')));
+      ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only(self::SARINGAN)));
 
     if (isset($saring['sejak'])) {
       $kunjungan = (clone $kueri)->where('id', '>', $saring['sejak'])->limit(self::PER_HALAMAN)->get();
@@ -116,9 +127,9 @@ final class DasborController
     }
 
     return $this->tampil('lalu-lintas', compact('kunjungan') + $this->riwayatBlokir($kunjungan->getCollection()) + [
-      'jenis' => $saring['jenis'] ?? null,
-      'cari' => $saring['cari'] ?? '',
-      'tanggal' => $saring['tanggal'] ?? null,
+      'saring' => array_filter(array_intersect_key($saring, array_flip(self::SARINGAN))),
+      'daftarStatus' => $this->disaring(['status' => null] + $saring, $rentang)->reorder()->distinct()->pluck('status')->push((int) ($saring['status'] ?? 0))->filter()->unique()->sort(),
+      'daftarKeadaan' => self::KEADAAN,
       'rentang' => $rentang,
       'hariIni' => $hariIni = CarbonImmutable::now(config('threatwatch.zona_waktu'))->startOfDay(),
       'awal' => $kunjungan->onFirstPage() && (! $rentang || $rentang[1]->gte($hariIni)),
@@ -138,9 +149,9 @@ final class DasborController
       ['banyak' => 'jumlah catatan'],
     )['banyak'] ?? 0) ?: null;
     $hari = $rentang ? array_unique([$rentang[0]->toDateString(), $rentang[1]->toDateString()]) : ['semua'];
-    $isi = $ekspor->json($kueri, ['tanggal' => implode(' s.d. ', $hari), 'jenis' => $saring['jenis'] ?? 'semua', 'cari' => $saring['cari'] ?? ''], $banyak);
+    $isi = $ekspor->json($kueri, ['tanggal' => implode(' s.d. ', $hari), 'jenis' => $saring['jenis'] ?? 'semua', 'status' => $saring['status'] ?? 'semua', 'keadaan' => $saring['keadaan'] ?? 'semua', 'cari' => $saring['cari'] ?? ''], $banyak);
 
-    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="threatwatch-' . implode('-', array_filter([$saring['jenis'] ?? '', ...$hari, $banyak ? "$banyak-terbaru" : ''])) . '.json"']);
+    return response($isi, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="threatwatch-' . implode('-', array_filter([$saring['jenis'] ?? '', $saring['status'] ?? '', $saring['keadaan'] ?? '', ...$hari, $banyak ? "$banyak-terbaru" : ''])) . '.json"']);
   }
 
   public function blokir()
@@ -343,6 +354,8 @@ final class DasborController
   {
     return [
       'jenis' => ['nullable', Rule::in(array_keys(Kunjungan::JENIS))],
+      'status' => 'nullable|integer|between:100,599',
+      'keadaan' => ['nullable', Rule::in(array_keys(self::KEADAAN))],
       'cari' => 'nullable|string|max:100',
       'tanggal' => ['nullable', 'regex:/^(semua|\d{4}-\d{2}-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)$/'],
     ];
@@ -353,12 +366,37 @@ final class DasborController
   {
     return $this->diTanggal(Kunjungan::query(), $rentang)
       ->when($saring['jenis'] ?? null, fn (Builder $q, $jenis) => $q->where('jenis', $jenis))
+      ->when($saring['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status))
       ->when(trim($saring['cari'] ?? ''), fn (Builder $q, $cari) => $q->where(fn (Builder $q) => $q
         ->where('ip', 'like', addcslashes($cari, '%_\\') . '%')
         ->orWhereLike('alamat', '%' . addcslashes($cari, '%_\\') . '%')
         ->orWhereLike('asal', '%' . addcslashes($cari, '%_\\') . '%')
         ->orWhereLike('pengguna', '%' . addcslashes($cari, '%_\\') . '%')))
+      ->when($saring['keadaan'] ?? null, fn (Builder $q, $keadaan) => $this->berkeadaan($q, $keadaan))
       ->orderByDesc('id');
+  }
+
+  /** Urutannya sama dengan label di barisnya: sedang diblokir, Anda, perayap asli, lalu pernah atau belum diblokir. */
+  private function berkeadaan(Builder $q, string $keadaan): Builder
+  {
+    $riwayat = fn () => Blokir::where('usulan', false);
+    $diblokir = Blokir::aktif()->whereIn('id', $riwayat()->groupBy('jaring')->selectRaw('max(id)'))->select('jaring');
+    if ($keadaan === 'diblokir') {
+      return $q->whereIn('jaring', $diblokir);
+    }
+
+    $q->whereNotIn('jaring', $diblokir);
+    if ($keadaan === 'anda') {
+      return $q->where('jaring', $this->jaringAnda());
+    }
+
+    $q->where('jaring', '!=', $this->jaringAnda());
+    $perayap = array_keys($this->perayap($q->clone()->select('jaring')));
+    if ($keadaan === 'perayap') {
+      return $q->whereIn('jaring', $perayap);
+    }
+
+    return $q->whereNotIn('jaring', $perayap)->whereIn('jaring', $riwayat()->select('jaring'), not: $keadaan === 'belum');
   }
 
   /** @param array{CarbonImmutable, CarbonImmutable}|null $rentang */
@@ -431,13 +469,13 @@ final class DasborController
   {
     $riwayat = Blokir::where('usulan', false)->whereIn('jaring', $baris->pluck('jaring')->unique())->orderBy('id')->get()->keyBy('jaring');
 
-    return ['riwayat' => $riwayat, 'terblokir' => $riwayat->filter->berlaku(), 'perayap' => $this->perayap($baris)];
+    return ['riwayat' => $riwayat, 'terblokir' => $riwayat->filter->berlaku(), 'perayap' => $this->perayap($baris->pluck('jaring')->unique())];
   }
 
   /** @return array<string, string> jaringan => mesin pencarinya. Hanya yang mengaku perayap yang diperiksa lewat DNS. */
-  private function perayap(Collection $baris): array
+  private function perayap(Collection|Builder $jaring): array
   {
-    $mengaku = Kunjungan::whereIn('jaring', $baris->pluck('jaring')->unique())
+    $mengaku = Kunjungan::whereIn('jaring', $jaring)
       ->where(fn (Builder $q) => array_map(fn ($kata) => $q->orWhereLike('agen', "%$kata%"), BotResmi::MENGAKU))
       ->distinct()->pluck('jaring', 'ip');
 

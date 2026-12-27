@@ -219,6 +219,54 @@ class DasborTest extends TestCase
     $this->assertStringNotContainsString('q=ktp', $json['html']);
   }
 
+  public function test_lalu_lintas_disaring_menurut_status_dan_keadaan_ip(): void
+  {
+    $ip = ['anda' => self::TAMU, 'diblokir' => '36.85.2.1', 'pernah' => '36.85.2.2', 'belum' => '36.85.2.3', 'perayap' => '52.167.144.195', 'palsu' => '36.85.2.4', 'usulan' => '36.85.2.5', 'habis' => '36.85.2.6'];
+    $this->app->bind(BotResmi::class, fn () => new BotResmi(fn ($i) => $i === $ip['perayap'] ? 'msnbot-1.search.msn.com' : false, fn () => [$ip['perayap']]));
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    foreach ($ip as $nama => $i) {
+      Kunjungan::create(['waktu' => now(), 'jenis' => 'tidak_ada', 'ip' => $i, 'jaring' => $i, 'metode' => 'GET', 'alamat' => "/milik-$nama", 'status' => $nama === 'palsu' ? 403 : 404, 'agen' => in_array($nama, ['perayap', 'palsu'], true) ? 'bingbot/2.0' : 'Chrome']);
+    }
+    $daftar = app(DaftarBlokir::class);
+    $daftar->blokir($ip['pernah'], null, 'x', 'manual', 'Budi');
+    $daftar->lepas($ip['pernah'], 'Budi');
+    $daftar->blokir($ip['habis'], 60, 'x', 'manual', 'Budi');
+    $daftar->usulkan($ip['usulan'], 'x');
+    $this->travel(2)->minutes();
+    $daftar->blokir($ip['diblokir'], null, 'x', 'manual', 'Budi');
+
+    $tampil = function (string $saring) {
+      preg_match_all('~/milik-(\w+)</div>~', $this->get("/threatwatch/lalu-lintas?tanggal=semua&$saring")->assertOk()->getContent(), $m);
+      sort($m[1]);
+
+      return $m[1];
+    };
+    // Tiap baris masuk tepat satu keadaan, sama dengan label yang tampil di barisnya.
+    $this->assertSame(['diblokir'], $tampil('keadaan=diblokir'));
+    $this->assertSame(['anda'], $tampil('keadaan=anda'));
+    $this->assertSame(['perayap'], $tampil('keadaan=perayap'));
+    $this->assertSame(['habis', 'pernah'], $tampil('keadaan=pernah'));
+    $this->assertSame(['belum', 'palsu', 'usulan'], $tampil('keadaan=belum'));
+    foreach (['diblokir' => '>Diblokir</span>', 'anda' => '>Anda</span>', 'perayap' => '>Bing asli</span>', 'pernah' => '>Blokir lagi</button>', 'belum' => '>Blokir</button>'] as $keadaan => $label) {
+      $isi = $this->get("/threatwatch/lalu-lintas?tanggal=semua&keadaan=$keadaan")->getContent();
+      $this->assertSame(substr_count($isi, '<td class="s-aksi">'), substr_count($isi, $label), $keadaan);
+    }
+
+    $this->assertSame(['palsu'], $tampil('status=403'));
+    $this->assertSame([], $tampil('status=403&keadaan=diblokir'));
+    $isi = $this->get('/threatwatch/lalu-lintas?tanggal=semua&status=403&cari=milik')->assertSee('Reset filter')
+      ->assertSee('<option value="403" data-ket="Forbidden" selected>403</option>', false)->assertSee('<option value="404" data-ket="Not Found" >404</option>', false)
+      ->assertSee('<input type="hidden" name="status" value="403">', false)->getContent();
+    $this->assertStringNotContainsString('<option value="200"', $isi, 'hanya status yang memang ada');
+    $this->assertMatchesRegularExpression('~href="[^"]*jenis=serangan[^"]*status=403[^"]*"~', $isi, 'ganti jenis tidak melepas saringan lain');
+    $json = json_decode($this->get('/threatwatch/lalu-lintas/unduh?tanggal=semua&keadaan=belum&status=404')->assertHeader('Content-Disposition', 'attachment; filename="threatwatch-404-belum-semua.json"')->getContent(), true);
+    $this->assertSame([2, '404', 'belum'], [$json['jumlah']['cocok'], $json['saringan']['status'], $json['saringan']['keadaan']]);
+    $this->assertSame(['/milik-palsu'], array_values(array_unique(preg_match_all('~/milik-\w+~', $this->getJson('/threatwatch/lalu-lintas?tanggal=semua&status=403&sejak=0')->json('html'), $m) ? $m[0] : [])));
+    $this->getJson('/threatwatch/lalu-lintas?status=99')->assertUnprocessable();
+    $this->getJson('/threatwatch/lalu-lintas?keadaan=lain')->assertUnprocessable();
+  }
+
   public function test_lalu_lintas_hari_ini_kecuali_tanggalnya_dipilih(): void
   {
     config(['threatwatch.zona_waktu' => 'Asia/Makassar']);

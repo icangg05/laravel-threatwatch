@@ -37,7 +37,7 @@ final class PaketRentan
     }
 
     try {
-      $jawab = Http::asForm()->connectTimeout(3)->timeout(15)->retry(2, 500, throw: false)->withHeaders(['User-Agent' => 'laravel-threatwatch'])
+      $jawab = Http::asForm()->connectTimeout(3)->timeout(15)->retry(3, 1000, throw: false)->withHeaders(['User-Agent' => 'laravel-threatwatch'])
         ->post(self::SUMBER, ['packages' => array_keys($terpasang)]);
       $semua = $jawab->successful() ? $jawab->json('advisories') : null;
     } catch (Throwable) {

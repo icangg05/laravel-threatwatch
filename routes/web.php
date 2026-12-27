@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Threatwatch\Http\Controllers\AsetController;
 use Threatwatch\Http\Controllers\DasborController;
 use Threatwatch\Http\Controllers\MasukController;
+use Threatwatch\Http\Controllers\PembaruanController;
 use Threatwatch\Http\Controllers\PemeriksaanController;
 use Threatwatch\Http\Controllers\TelegramController;
 use Threatwatch\Http\Middleware\IzinDasbor;
@@ -39,6 +40,15 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::post('/terima', 'terima')->name('pemeriksaan.terima');
     Route::post('/aman', 'aman')->name('pemeriksaan.aman');
     Route::post('/hapus', 'hapus')->name('pemeriksaan.hapus');
+  });
+
+  Route::controller(PembaruanController::class)->prefix('pemeriksaan/pembaruan')->name('pembaruan.')->group(function () {
+    Route::get('/', 'keadaan')->name('keadaan');
+    Route::get('/composer.lock', 'unduhLock')->name('lock');
+    Route::post('/rencana', 'rencana')->name('rencana');
+    Route::post('/pasang', 'pasang')->name('pasang');
+    Route::post('/kembalikan', 'kembalikan')->name('kembalikan');
+    Route::post('/tutup', 'tutup')->name('tutup');
   });
 
   Route::controller(TelegramController::class)->prefix('notifikasi')->name('notifikasi.')->group(function () {

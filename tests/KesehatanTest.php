@@ -61,7 +61,7 @@ class KesehatanTest extends TestCase
 
       return match (parse_url($kirim->url(), PHP_URL_HOST)) {
         'packagist.org' => Http::response(['advisories' => $this->celah]),
-        'api.github.com' => Http::response([['name' => 'v1.9.0'], ['name' => 'v1.10.2'], ['name' => 'uji'], ['name' => 'v1.4.0']]),
+        'github.com' => Http::response("001e# service=git-upload-pack\n0000" . implode("\n", array_map(fn ($sha, $tag) => '003e' . str_repeat($sha, 40) . " refs/tags/$tag", ['a', 'b', 'c', 'd', 'e'], ['v1.9.0', 'v1.10.2', 'v1.10.2^{}', 'v2.0.0-uji', 'v1.4.0'])) . "\n0000"),
         'api.telegram.org' => Http::response(['ok' => true, 'result' => ['chat' => ['title' => 'Kanal Uji']]]),
         default => match (true) {
           isset($this->berkas[$alamat]) => Http::response($this->berkas[$alamat]),
@@ -138,6 +138,7 @@ class KesehatanTest extends TestCase
 
     $this->assertSame(['baik', 'baik', 'baik', 'baik'], [$k['paket']['keadaan'], $k['rahasia']['keadaan'], $k['unggahan']['keadaan'], $k['debug']['keadaan']]);
     $this->assertStringContainsString('1.10.2', $k['rilis']['isi'], 'versi 1.10 lebih baru daripada 1.9');
+    $this->assertSame(['versi' => '1.10.2', 'commit' => str_repeat('c', 40)], PemeriksaKesehatan::rilis(), 'commit dari tag yang diberi catatan');
     $this->assertSame([], Pemeriksa::hasil()['bahaya']);
     $this->assertSame(0, Kunjungan::count(), 'membuka situsnya sendiri tidak tercatat sebagai serangan');
   }

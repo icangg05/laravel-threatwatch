@@ -289,6 +289,7 @@ class PemeriksaBerkasTest extends TestCase
     } while (! $l['selesai'] && count($langkah) < 200);
 
     $this->assertGreaterThan(8, count($langkah));
+    $this->assertSame(['Mendata berkas', null], [$langkah[0]['kerja'], $langkah[0]['persen']], 'jumlahnya belum diketahui');
     $persen = array_column($langkah, 'persen');
     $this->assertSame(100, end($persen));
     $urut = $persen;
