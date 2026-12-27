@@ -106,7 +106,8 @@ class PembaruanTest extends TestCase
     $this->sebagaiAdmin();
     $this->cadangan();
     $this->keadaan(['selesai' => 'baik', 'ubah' => self::UBAH]);
-    $this->get('/threatwatch/pemeriksaan')->assertSee('Paket sudah diperbarui')->assertSee('2 paket berubah')->assertSee('data-dialog="dialog-kembalikan"', false);
+    $this->get('/threatwatch/pemeriksaan')->assertSee('Paket sudah diperbarui')->assertSee('2 paket berubah')->assertSee('data-dialog="dialog-kembalikan"', false)
+      ->assertSeeInOrder(['contoh/<wbr>paket', 'class="lama"', '1.0.0', 'class="kini"', '1.1.0', 'contoh/<wbr>baru', 'Baru', 'class="kini"', '3.0.0'], false);
     $this->get('/threatwatch/pemeriksaan/pembaruan/composer.lock')->assertOk()->assertDownload('composer.lock');
 
     // Di komputer sendiri composer.lock-nya sudah berubah di tempat; hanya dari server perlu dibawa pulang.

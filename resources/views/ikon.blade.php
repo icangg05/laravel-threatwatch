@@ -38,5 +38,7 @@
   'buka-semua' => '<path d="m7 4.5 5 5 5-5M7 12.5l5 5 5-5"/>',
   'unduh' => '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/>',
   'info' => '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.5v4.5M12 8v.1"/>',
+  'naik' => '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  'turun' => '<path d="M12 5v14M6 13l6 6 6-6"/>',
   'rincian' => '<path d="m7 10 5 5 5-5"/>',
 ][$nama] !!}</svg>

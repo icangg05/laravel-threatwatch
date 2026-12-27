@@ -32,7 +32,7 @@
       @if ($selesai === 'baik')<details class="kelompok"><summary><span>{{ count($ubah) }} paket berubah</span></summary>@endif
       <table class="paket versi">
         <thead><tr><th>Paket</th><th>{{ $selesai === 'siap' ? 'Sekarang' : 'Sebelumnya' }}</th><th>Menjadi</th></tr></thead>
-        <tbody>@foreach ($ubah as $u)<tr><td>{{ $alamat($u['nama']) }}</td><td class="mono">{{ $u['dari'] ?? 'Baru' }}</td><td class="mono">{{ $u['ke'] }}</td></tr>@endforeach</tbody>
+        <tbody>@foreach ($ubah as $u)<tr><td>{{ $alamat($u['nama']) }}</td><td class="mono">@if ($u['dari'])<span class="lama">@include('threatwatch::ikon', ['nama' => 'turun']){{ $u['dari'] }}</span>@else<span class="redup">Baru</span>@endif</td><td class="mono"><span class="kini">@include('threatwatch::ikon', ['nama' => 'naik']){{ $u['ke'] }}</span></td></tr>@endforeach</tbody>
       </table>
       @if ($selesai === 'baik')</details>@endif
     @endif
