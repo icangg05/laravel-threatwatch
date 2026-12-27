@@ -361,7 +361,7 @@ final class Notifikasi
   private static function situs(): string
   {
     $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-    $lokal = $host === 'localhost' || preg_match('~\.(test|local|localhost)$~', $host) || (AlamatIp::baku($host) && AlamatIp::lokal($host));
+    $lokal = AlamatIp::komputerSendiri($host);
 
     $port = parse_url((string) config('app.url'), PHP_URL_PORT);
 

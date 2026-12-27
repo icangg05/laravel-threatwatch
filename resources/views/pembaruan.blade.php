@@ -53,8 +53,12 @@
       </form>
     @elseif ($bisaKembali)
       <div class="kartu-isi terakhir">
-        <p class="redup kecil">Taruh composer.lock ini di proyek di komputer Anda, lalu jalankan <code>composer install</code>. Tanpa itu, unggahan berikutnya membawa kembali versi lama.</p>
-        <div class="aksi"><a class="tombol" href="{{ route('threatwatch.pembaruan.lock') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh composer.lock</a><button type="button" data-dialog="dialog-kembalikan">Kembalikan</button></div>
+        @if ($lokal = Threatwatch\AlamatIp::komputerSendiri(request()->getHost()))
+          <p class="redup kecil"><code>composer.lock</code> di proyek ini sudah ikut berubah, tinggal di-commit. Ke server, unggah <code>vendor</code>, <code>composer.json</code>, dan <code>composer.lock</code> bersama-sama.</p>
+        @else
+          <p class="redup kecil">Yang berubah baru di server ini. Taruh composer.lock ini di proyek di komputer Anda, lalu jalankan <code>composer install</code>. Tanpa itu, unggahan berikutnya membawa kembali versi lama.</p>
+        @endif
+        <div class="aksi">@unless ($lokal)<a class="tombol" href="{{ route('threatwatch.pembaruan.lock') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh composer.lock</a>@endunless<button type="button" data-dialog="dialog-kembalikan">Kembalikan</button></div>
       </div>
     @endif
   @endif

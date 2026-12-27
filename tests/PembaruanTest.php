@@ -6,6 +6,8 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Telegram;
@@ -107,6 +109,12 @@ class PembaruanTest extends TestCase
     $this->get('/threatwatch/pemeriksaan')->assertSee('Paket sudah diperbarui')->assertSee('2 paket berubah')->assertSee('data-dialog="dialog-kembalikan"', false);
     $this->get('/threatwatch/pemeriksaan/pembaruan/composer.lock')->assertOk()->assertDownload('composer.lock');
 
+    // Di komputer sendiri composer.lock-nya sudah berubah di tempat; hanya dari server perlu dibawa pulang.
+    foreach (['localhost', '192.168.1.20', 'proyek.test'] as $host) {
+      $this->get("http://$host/threatwatch/pemeriksaan")->assertSee('tinggal di-commit')->assertDontSee('Unduh composer.lock')->assertSee('data-dialog="dialog-kembalikan"', false);
+    }
+    $this->get('http://situs.example/threatwatch/pemeriksaan')->assertSee('Unduh composer.lock')->assertDontSee('tinggal di-commit');
+
     $this->keadaan(['selesai' => 'kembali', 'galat' => '/ menjawab 500, sebelumnya 200.', 'rinci' => 'Class <b>hilang</b>']);
     $this->get('/threatwatch/pemeriksaan')->assertSee('Gagal, paket lama dikembalikan')->assertSee('/ menjawab 500')->assertSee('Class &lt;b&gt;hilang', false);
 
@@ -202,6 +210,19 @@ class PembaruanTest extends TestCase
     $this->cadangan(['waktu' => time() - 31 * 86400]);
     $this->periksa();
     $this->assertDirectoryDoesNotExist(Threatwatch::folder('pembaruan/cadangan'));
+  }
+
+  /** Selama link daruratnya berlaku, index.php memuat penyelamat.php dari folder pembaruan sebelum Laravel. */
+  #[RunInSeparateProcess]
+  #[PreserveGlobalState(false)]
+  public function test_pemeriksaan_tetap_selesai_selama_link_darurat_berlaku(): void
+  {
+    File::ensureDirectoryExists(Threatwatch::folder('pembaruan/baru'));
+    File::copy(__DIR__ . '/../stubs/pembaruan/penyelamat.php', $salinan = Threatwatch::folder('pembaruan/penyelamat.php'));
+    require_once $salinan;
+
+    $this->periksa();
+    $this->assertDirectoryDoesNotExist(Threatwatch::folder('pembaruan/baru'));
   }
 
   // --- alat

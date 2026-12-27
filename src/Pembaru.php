@@ -131,7 +131,10 @@ final class Pembaru
       File::delete(self::folder('cadangan/info.json'));
       $buang[] = self::folder('cadangan');
     }
-    require_once __DIR__ . '/../stubs/pembaruan/penyelamat.php';
+    // Selama link daruratnya berlaku, index.php sudah memuat salinan berkas ini dari folder pembaruan. Memuat keduanya membuat PHP berhenti.
+    if (! function_exists('Threatwatch\Pembaruan\hapusFolder')) {
+      require_once __DIR__ . '/../stubs/pembaruan/penyelamat.php';
+    }
     array_map(Pembaruan\hapusFolder(...), $buang); // tautannya dilepas saja, isi yang ditujunya tetap
   }
 

@@ -64,4 +64,10 @@ final class AlamatIp
   {
     return IpUtils::checkIp($ip, (array) config('threatwatch.cloudflare'));
   }
+
+  /** Nama host yang hanya ada di komputer atau jaringan pengembangnya, bukan alamat situs yang dibuka umum. */
+  public static function komputerSendiri(string $host): bool
+  {
+    return $host === 'localhost' || preg_match('~\.(test|local|localhost)$~', $host) || (self::baku($host) && self::lokal($host));
+  }
 }
