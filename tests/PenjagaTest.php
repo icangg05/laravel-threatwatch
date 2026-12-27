@@ -123,12 +123,12 @@ class PenjagaTest extends TestCase
   }
 
   /** Tiga serangan berbeda, lalu blokir yang dihasilkannya: [lamanya dalam jam (null = permanen), alasannya]. */
-  private function hukumanBerikutnya(): array
+  private function hukumanBerikutnya(string $ip = self::TAMU): array
   {
     $this->get("/cari?q=1'+OR+'1'='1")->assertForbidden();
     $this->get('/.env')->assertForbidden();
     $this->get('/cache.php')->assertNotFound();
-    $b = Blokir::aktif()->where('jaring', self::TAMU)->sole();
+    $b = Blokir::aktif()->where('jaring', $ip)->sole();
 
     return [$b->sampai ? (int) round(now()->diffInHours($b->sampai)) : null, $b->alasan];
   }
@@ -139,12 +139,13 @@ class PenjagaTest extends TestCase
     $alasan = 'Cari webshell (cache.php, dll)';
     $this->assertSame([48, $alasan], $this->hukumanBerikutnya());
     $this->travel(49)->hours();
-    $this->assertSame([720, "Blokir ke-2: $alasan"], $this->hukumanBerikutnya());
+    $this->assertSame([7 * 24, "Blokir ke-2: $alasan"], $this->hukumanBerikutnya());
     // Jarak antarblokir yang dilihat, bukan umur blokir pertamanya.
-    $this->travel(30 + 85)->days();
-    $this->assertSame([null, "Blokir ke-3: $alasan"], $this->hukumanBerikutnya());
-    $this->travel(400)->days();
-    $this->get('/')->assertForbidden();
+    foreach ([[7 + 85, 3], [30 + 85, 4], [30 + 1, 5]] as [$hari, $ke]) {
+      $this->travel($hari)->days();
+      $this->get('/')->assertOk();
+      $this->assertSame([30 * 24, "Blokir ke-$ke: $alasan"], $this->hukumanBerikutnya(), 'tidak pernah otomatis permanen');
+    }
 
     app(DaftarBlokir::class)->lepas(self::TAMU, 'Budi');
     $this->travel(5)->seconds();
@@ -181,14 +182,89 @@ class PenjagaTest extends TestCase
     // Diperpanjang tangan selagi berlaku: tetap satu hukuman, bukan dua.
     $daftar->blokir(self::TAMU, 5 * 86400, 'x', 'manual', 'Budi');
     $this->travel(6)->days();
-    $this->assertSame(720, $this->hukumanBerikutnya()[0]);
+    $this->assertSame(7 * 24, $this->hukumanBerikutnya()[0]);
 
-    $this->travel(31)->days();
-    foreach (['admin', 'root'] as $nama) { // nama terlarang: selalu selama yang diatur, walau IP ini sudah dua kali dihukum
-      $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->post('/login', ['email' => $nama, 'password' => 'x'])->assertForbidden();
-      $this->assertEqualsWithDelta(48, now()->diffInHours(Blokir::aktif()->sole()->sampai), 0.1);
-      $this->travel(3)->days();
+    $this->travel(8)->days();
+    $this->assertSame([1, 'Coba login nama terlarang: admin'], $this->loginTerlarang(), 'dua kali dihukum karena serangan tidak memperberat login');
+  }
+
+  /** @return array{int, string} lama blokir (jam) dan alasannya, setelah mencoba login dengan nama terlarang */
+  private function loginTerlarang(): array
+  {
+    $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->post('/login', ['email' => 'admin', 'password' => 'x'])->assertForbidden();
+    $b = Blokir::aktif()->sole();
+
+    return [(int) round(now()->diffInHours($b->sampai)), $b->alasan];
+  }
+
+  public function test_blokir_login_bertingkat_paling_lama_sehari(): void
+  {
+    $alasan = 'Coba login nama terlarang: admin';
+    $this->assertSame([1, $alasan], $this->loginTerlarang(), 'berlaku juga di mode pantau');
+    $this->travel(2)->hours();
+    $this->get('/')->assertOk();
+    $this->assertSame([6, "Blokir ke-2: $alasan"], $this->loginTerlarang());
+    foreach ([3, 4] as $ke) {
+      $this->travel(2)->days();
+      $this->assertSame([24, "Blokir ke-$ke: $alasan"], $this->loginTerlarang());
     }
+
+    $this->lindungi();
+    $this->travel(2)->days();
+    $this->assertSame(48, $this->hukumanBerikutnya()[0], 'blokir login tidak memperberat serangan');
+
+    $this->travel(2 + 8)->days();
+    $this->assertSame([1, $alasan], $this->loginTerlarang(), '7 hari tanpa blokir login');
+    $this->travel(2)->hours();
+    $this->assertSame(6, $this->loginTerlarang()[0]);
+    app(DaftarBlokir::class)->lepas(self::TAMU, 'Budi');
+    $this->travel(5)->seconds();
+    $this->assertSame([1, $alasan], $this->loginTerlarang(), 'dilepas');
+  }
+
+  public function test_lama_blokir_tidak_pernah_lebih_pendek_dari_pengaturan(): void
+  {
+    foreach ([86400 => [24, 24, 24], 172800 => [48, 48, 48], 21600 => [6, 6, 24]] as $detik => $harap) {
+      $this->dari("36.85.7.$harap[0]")->lindungi(['lama_blokir_login' => $detik]);
+      foreach ($harap as $jam) {
+        $this->assertSame($jam, $this->loginTerlarang()[0], "login diatur $detik detik");
+        $this->travel(3)->days();
+      }
+    }
+
+    foreach ([10 => [10, 10, 30], 5 => [5, 7, 30]] as $hari => $harap) {
+      $this->dari($ip = "36.85.8.$hari")->lindungi(['lama_blokir' => $hari * 86400]);
+      foreach ($harap as $lama) {
+        $this->assertSame($lama * 24, $this->hukumanBerikutnya($ip)[0], "serangan diatur $hari hari");
+        $this->travel(31)->days();
+      }
+    }
+
+    $this->dari('36.85.7.1')->lindungi(['lama_blokir_login' => 3600, 'bertingkat' => false]);
+    foreach ([1, 1, 1] as $jam) {
+      $this->assertSame([$jam, 'Coba login nama terlarang: admin'], $this->loginTerlarang(), 'hukuman bertingkat dimatikan');
+      $this->travel(2)->hours();
+    }
+  }
+
+  public function test_permintaan_yang_datang_bersamaan_hanya_menghasilkan_satu_blokir(): void
+  {
+    $this->lindungi();
+    $daftar = app(DaftarBlokir::class);
+    // Selagi permintaan ini diproses, admin sudah memblokir IP yang sama secara permanen.
+    Route::get('/lambat.php', function () use ($daftar) {
+      $daftar->blokir(self::TAMU, null, 'x', 'manual', 'Budi');
+      abort(404);
+    });
+    $this->get('/wp-login.php')->assertNotFound();
+    $this->get('/xmlrpc.php')->assertNotFound();
+    $this->get('/lambat.php')->assertNotFound();
+    $this->assertSame([null, 'x'], [Blokir::sole()->sampai, Blokir::sole()->alasan]);
+
+    $this->assertNull($daftar->blokir(self::TAMU, 60, 'y'), 'sudah terblokir, bukan ditolak');
+    $this->assertSame(1, Blokir::count());
+    $daftar->blokir(self::TAMU, 60, 'z', 'manual', 'Budi');
+    $this->assertSame('z', Blokir::aktif()->sole()->alasan, 'admin tetap bisa mengganti blokirnya');
   }
 
   public function test_config_lama_tetap_mendapat_hukuman_bertingkat(): void
@@ -271,6 +347,45 @@ class PenjagaTest extends TestCase
     }
     $this->get('/')->assertForbidden();
     $this->assertSame('Banyak 404, pemindai otomatis', Blokir::sole()->alasan);
+  }
+
+  public function test_batas_404_bawaan_tiga_puluh_alamat_dalam_semenit(): void
+  {
+    $this->lindungi();
+    $this->travelTo(now()->startOfMinute()->addSeconds(50)); // 60 detik terakhir, jadi pergantian menit tidak memutus hitungannya
+    for ($i = 1; $i <= 29; $i++) {
+      $this->get("/tidak-ada-$i")->assertNotFound();
+      $i === 15 && $this->travel(20)->seconds();
+    }
+    $this->get('/tidak-ada-29?ulang=1')->assertNotFound();
+    $this->get('/')->assertOk();
+    $this->get('/tidak-ada-30')->assertNotFound();
+    $this->get('/')->assertForbidden();
+
+    $this->dari('36.85.1.3');
+    for ($i = 1; $i <= 40; $i++) { // pelan: 40 alamat dalam dua menit
+      $this->get("/tidak-ada-$i")->assertNotFound();
+      $i === 20 && $this->travel(61)->seconds();
+    }
+    $this->get('/')->assertOk();
+  }
+
+  public function test_halaman_yang_rusak_tidak_membuat_pembacanya_diblokir(): void
+  {
+    $this->lindungi(['banyak_404' => 10]);
+    foreach (range(1, 40) as $i) {
+      $this->get("/foto/kegiatan-$i.jpg")->assertNotFound();
+      $this->get("/build/assets/bagian-$i.js?v=2")->assertNotFound();
+      $this->get("/api/pemberitahuan?ke=$i")->assertNotFound();
+    }
+    $this->get('/')->assertOk();
+    $this->assertSame(0, Blokir::count());
+    $this->assertSame(120, Kunjungan::where('jenis', 'tidak_ada')->count(), 'tetap terlihat di Lalu lintas');
+
+    foreach (range(1, 9) as $i) { // yang di atas sudah terhitung satu alamat
+      $this->get("/tebakan-$i")->assertNotFound();
+    }
+    $this->get('/')->assertForbidden();
   }
 
   public function test_permintaan_beruntun_ditahan_sampai_menit_berikutnya(): void

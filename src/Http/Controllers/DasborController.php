@@ -399,7 +399,9 @@ final class DasborController
       $ini = $awal->copy()->addHours($i);
       $data = $isi[$ini->format('Y-m-d H')] ?? null;
 
-      return ['jam' => $ini->setTimezone(config('threatwatch.zona_waktu'))->format('H.00 T'), 'semua' => (int) $data?->semua, 'buruk' => (int) $data?->buruk];
+      $ini->setTimezone(config('threatwatch.zona_waktu'));
+
+      return ['jam' => $ini->format('H.i') . '–' . $ini->copy()->addHour()->format('H.i T'), 'semua' => (int) $data?->semua, 'buruk' => (int) $data?->buruk];
     }, range(0, 23));
   }
 

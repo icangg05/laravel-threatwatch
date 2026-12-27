@@ -42,12 +42,12 @@ return [
   'aturan' => [
     'mode' => 'pantau',
     'serangan' => 3,                 // serangan berbeda dalam 1 jam; yang sama persis bertambah satu setiap 10 kali diulang
-    'lama_blokir' => 2 * 86400,      // detik; juga untuk nama terlarang dan banyak 404
-    'bertingkat' => true,            // penyerang yang kembali: blokir kedua 30 hari, ketiga permanen (lihat README)
-    'banyak_404' => 60,              // kali 404 dalam 1 menit
+    'lama_blokir' => 2 * 86400,      // detik; blokir pertama karena serangan atau banyak 404
+    'bertingkat' => true,            // IP yang kembali diblokir lebih lama: serangan 7 lalu 30 hari, login 6 jam lalu 1 hari
+    'banyak_404' => 30,              // alamat berbeda yang tidak ada dalam 1 menit, selain gambar, CSS, dan skrip
     'permintaan_per_menit' => 240,
     'gagal_login' => 10,             // kali salah sandi dalam 1 jam
-    'lama_blokir_login' => 86400,
+    'lama_blokir_login' => 3600,     // detik; blokir pertama karena salah sandi atau nama terlarang
     'nama_terlarang' => ['admin', 'administrator', 'root', 'test', 'user', 'webmaster', 'superadmin'],
     'daftar_putih' => [],            // IP atau rentang, mis. '203.0.113.7', '198.51.100.0/24'
   ],

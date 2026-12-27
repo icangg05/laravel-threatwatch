@@ -51,6 +51,10 @@ final class DaftarBlokir
     if ($tolak = $this->alasanTidakBoleh($ip)) {
       return $tolak;
     }
+    // Permintaan lain yang datang bersamaan sudah memblokirnya: satu kejadian cukup satu hukuman dan satu kabar.
+    if ($sumber !== 'manual' && $this->periksa($ip)) {
+      return null;
+    }
     // Yang otomatis sudah diperiksa di Penilai. Pemeriksaannya lewat DNS, dan bisa beberapa detik per IP.
     if ($sumber === 'manual' && ! $terperiksa && $mesin = app(BotResmi::class)->milik($ip)) {
       return "Ini perayap asli $mesin, sudah diperiksa lewat DNS. Bila diblokir, situs ini bisa hilang dari pencarian $mesin.";

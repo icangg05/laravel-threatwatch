@@ -17,15 +17,21 @@ final class Penilai
   /** Serangan yang sama persis baru dihitung lagi setiap sekian kali diulang. */
   private const ULANG = 10;
 
-  /** Hukuman bertingkat: lama blokir kedua dalam detik (yang ketiga permanen), dan sekian hari tanpa serangan menghapus hitungannya. */
-  private const KEDUA = 30 * 86400;
+  /**
+   * Hukuman bertingkat, dalam detik: blokir kedua, lalu ketiga dan seterusnya. Yang pertama diatur di Pengaturan. Tidak ada yang
+   * permanen, karena IP bisa berpindah ke orang lain; itu keputusan admin.
+   */
+  private const TANGGA = ['serangan' => [7 * 86400, 30 * 86400], 'login' => [6 * 3600, 86400]];
 
-  private const LUPA = 90;
+  /** Sekian hari tanpa blokir berikutnya mengembalikan hitungannya ke awal. */
+  private const LUPA = ['serangan' => 90, 'login' => 7];
+
+  /** Berkas yang dimuat sendiri oleh halaman; satu galeri yang gambarnya hilang bisa meminta puluhan sekaligus. */
+  private const PELENGKAP = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|css|m?js|map|woff2?|ttf|otf|eot|mp[34]|webm|ogg)$~i';
 
   public function __construct(
     private Pengaturan $aturan,
     private DaftarBlokir $daftar,
-    private Penghitung $hitung,
     private BotResmi $bot,
   ) {}
 
@@ -47,14 +53,13 @@ final class Penilai
   {
     $nama = mb_strtolower(trim($c->namaDepan ?? (string) $c->pengguna));
     if (! $c->akunAda && $this->terlarang($nama)) {
-      return $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir'), "Coba login nama terlarang: $nama", 'login') === null;
+      return $this->hukum($c, 'login', "Coba login nama terlarang: $nama");
     }
 
     $batas = (int) $this->aturan->ambil('gagal_login');
-    $kali = $this->sejam($c, 'login_gagal')->count() + 1;
+    $kali = $this->terakhir($c, 'login_gagal')->count() + 1;
 
-    return $batas > 0 && $kali >= $batas
-      && $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir_login'), "Salah sandi $kali kali dalam 1 jam", 'login') === null;
+    return $batas > 0 && $kali >= $batas && $this->hukum($c, 'login', "Salah sandi $kali kali dalam 1 jam");
   }
 
   public function terlarang(string $nama): bool
@@ -79,15 +84,26 @@ final class Penilai
    */
   private function seranganBerbeda(Catatan $c, int $batas): int
   {
-    return (int) $this->sejam($c, 'serangan')->limit($batas * self::ULANG)->get(['alamat', 'rincian'])
+    return (int) $this->terakhir($c, 'serangan')->limit($batas * self::ULANG)->get(['alamat', 'rincian'])
       ->countBy(fn (Kunjungan $k) => Str::before($k->alamat, '?') . "\n" . $k->rincian)
       ->sum(fn (int $kali) => ceil($kali / self::ULANG));
   }
 
+  /**
+   * Yang dihitung alamat yang berbeda. Pemindai menebak banyak alamat, sedangkan halaman yang rusak meminta alamat yang sama
+   * berulang kali, atau gambar yang hilang; pembacanya tidak boleh ikut diblokir.
+   */
   private function tidakAda(Request $request, Catatan $c): void
   {
     $batas = (int) $this->aturan->ambil('banyak_404');
-    if ($batas > 0 && $this->hitung->tambah('404', $c->jaring) >= $batas) {
+    if ($batas < 1 || preg_match(self::PELENGKAP, $request->getPathInfo())) {
+      return;
+    }
+
+    $berbeda = $this->terakhir($c, 'tidak_ada', menit: 1)->latest('waktu')->limit($batas * self::ULANG)->pluck('alamat')
+      ->map(fn (string $alamat) => Str::before($alamat, '?'))->reject(fn (string $jalur) => preg_match(self::PELENGKAP, $jalur))
+      ->unique()->count();
+    if ($berbeda >= $batas) {
       $this->putuskan($request, $c, 'Banyak 404, pemindai otomatis');
     }
   }
@@ -105,20 +121,27 @@ final class Penilai
       return;
     }
 
-    [$lama, $ke] = $this->hukuman($c);
-    $this->daftar->blokir($c->ip, $lama, $ke > 1 ? "Blokir ke-$ke: $alasan" : $alasan);
+    $this->hukum($c, 'serangan', $alasan);
+  }
+
+  /** @return bool IP-nya sekarang diblokir */
+  private function hukum(Catatan $c, string $golongan, string $alasan): bool
+  {
+    [$lama, $ke] = $this->hukuman($c, $golongan);
+
+    return $this->daftar->blokir($c->ip, $lama, $ke > 1 ? "Blokir ke-$ke: $alasan" : $alasan, $golongan === 'login' ? 'login' : 'otomatis') === null;
   }
 
   /**
-   * Penyerang yang kembali setelah blokirnya habis dihukum lebih lama. Yang dihitung hanya blokir yang benar-benar dijalani
-   * sampai habis, setelah terakhir kali IP ini dilepas atau usulannya diabaikan. Blokir karena login tidak ikut: satu kantor
-   * memakai satu IP, dan pegawai yang lupa sandi tidak boleh membuat kantornya terblokir permanen.
+   * IP yang kembali setelah blokirnya habis dihukum lebih lama. Yang dihitung hanya blokir yang benar-benar dijalani sampai
+   * habis, setelah terakhir kali IP ini dilepas atau usulannya diabaikan. Login punya tangga dan hitungan sendiri yang lebih
+   * ringan: satu kantor memakai satu IP, dan pegawai yang lupa sandi tidak boleh menutup akses kantornya berhari-hari.
    *
-   * @return array{?int, int} lamanya dalam detik (null = permanen), dan ini blokir yang ke berapa
+   * @return array{int, int} lamanya dalam detik, dan ini blokir yang ke berapa
    */
-  private function hukuman(Catatan $c): array
+  private function hukuman(Catatan $c, string $golongan): array
   {
-    $lama = (int) $this->aturan->ambil('lama_blokir');
+    $lama = (int) $this->aturan->ambil($golongan === 'login' ? 'lama_blokir_login' : 'lama_blokir');
     if (! $this->aturan->ambil('bertingkat')) {
       return [$lama, 1];
     }
@@ -126,31 +149,28 @@ final class Penilai
     $riwayat = fn () => Blokir::where('jaring', $c->jaring);
     $dilepas = (int) $riwayat()->whereNotNull('dilepas_pada')
       ->where(fn ($q) => $q->whereNull('dilepas_oleh')->orWhere('dilepas_oleh', '!=', DaftarBlokir::DIGANTI))->max('id');
-    $dijalani = $riwayat()->where('id', '>', $dilepas)->where('usulan', false)->where('sumber', '!=', 'login')
+    $dijalani = $riwayat()->where('id', '>', $dilepas)->where('usulan', false)->where('sumber', $golongan === 'login' ? '=' : '!=', 'login')
       ->where('sampai', '<=', now())->where(fn ($q) => $q->whereNull('dilepas_pada')->orWhereColumn('dilepas_pada', '>=', 'sampai'))
       ->orderByDesc('id')->get();
 
     [$kali, $berikutnya] = [0, now()];
     foreach ($dijalani as $b) {
-      if ($b->sampai->lt($berikutnya->copy()->subDays(self::LUPA))) {
+      if ($b->sampai->lt($berikutnya->copy()->subDays(self::LUPA[$golongan]))) {
         break;
       }
       [$kali, $berikutnya] = [$kali + 1, $b->dibuat_pada];
     }
 
-    return [match ($kali) {
-      0 => $lama,
-      1 => max($lama, self::KEDUA),
-      default => null,
-    }, $kali + 1];
+    // Lama yang diatur di Pengaturan adalah batas bawahnya: tangga ini hanya bisa memperpanjang.
+    return [$kali === 0 ? $lama : max($lama, self::TANGGA[$golongan][min($kali, 2) - 1]), $kali + 1];
   }
 
-  /** Kejadian dalam 1 jam terakhir; yang terjadi sebelum blokirnya dilepas (atau usulannya diabaikan) tidak dihitung lagi. */
-  private function sejam(Catatan $c, string $jenis): Builder
+  /** Kejadian dalam sekian menit terakhir; yang terjadi sebelum blokirnya dilepas (atau usulannya diabaikan) tidak dihitung lagi. */
+  private function terakhir(Catatan $c, string $jenis, int $menit = 60): Builder
   {
     $dilepas = Blokir::where('jaring', $c->jaring)->max('dilepas_pada');
 
-    return Kunjungan::where('jaring', $c->jaring)->where('jenis', $jenis)->where('waktu', '>=', now()->subHour())
+    return Kunjungan::where('jaring', $c->jaring)->where('jenis', $jenis)->where('waktu', '>=', now()->subMinutes($menit))
       ->when($dilepas, fn ($q) => $q->where('waktu', '>', $dilepas));
   }
 }

@@ -167,6 +167,21 @@ class DasborTest extends TestCase
     $this->assertStringNotContainsString('sejak', $baru['nomor']);
   }
 
+  public function test_grafik_sidebar_menyebut_isi_setiap_jam(): void
+  {
+    config(['threatwatch.zona_waktu' => 'Asia/Makassar']);
+    $this->travelTo(Carbon::parse('2026-03-02 10:20', 'Asia/Makassar'));
+    foreach (['2026-03-01 23:59:59' => 'serangan', '2026-03-01 23:00:00' => 'tidak_ada', '2026-03-01 10:59:59' => 'serangan', '2026-03-02 10:05:00' => 'tidak_ada'] as $waktu => $jenis) {
+      Kunjungan::create(['waktu' => Carbon::parse($waktu, 'Asia/Makassar')->utc(), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => '/x', 'status' => 404, 'jenis' => $jenis]);
+    }
+    $this->sebagaiAdmin();
+    $isi = preg_replace('~\s+~', ' ', $this->get('/threatwatch/pengaturan')->assertOk()->getContent());
+    $this->assertStringContainsString('<b>23.00–00.00 WITA</b>2 kejadian<br>1 mencurigakan', $isi);
+    $this->assertStringContainsString('<b>10.00–11.00 WITA</b>2 kejadian<br>0 mencurigakan', $isi, 'satu 404 dan login admin barusan');
+    $this->assertStringContainsString('<b>11.00–12.00 WITA</b> Tidak ada kejadian', $isi, 'jam yang sama kemarin sudah lewat 24 jam');
+    $this->assertSame(24, substr_count($isi, 'class="jam"'));
+  }
+
   public function test_rincian_menyebut_batas_blokir_dan_tombolnya_blokir_lagi_setelah_dilepas(): void
   {
     $this->travelTo(Carbon::parse('2026-03-02 10:00', 'Asia/Makassar'));
@@ -184,7 +199,7 @@ class DasborTest extends TestCase
 
     $daftar->blokir('36.85.1.9', null, 'x', 'manual', 'Budi');
     $lihat()->assertSee('Diblokir permanen');
-    $daftar->blokir('36.85.1.9', 60, 'x');
+    $daftar->blokir('36.85.1.9', 60, 'x', 'manual', 'Budi');
     $this->travel(2)->minutes();
     $lihat()->assertSee('Blokirnya sudah habis 10.06.00 WITA')->assertSee('>Blokir lagi<', false);
   }

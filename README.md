@@ -100,19 +100,28 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 |---|---|---|
 | Pola serangan | dicatat | ditolak (403) |
 | 3 serangan berbeda dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
-| 60 halaman 404 dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
+| 30 alamat berbeda yang tidak ada (404) dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
-| Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 hari | diblokir 1 hari |
-| Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | diblokir 2 hari saat itu juga | diblokir 2 hari saat itu juga |
+| Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
+| Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | langsung diblokir 1 jam, lalu bertingkat | langsung diblokir 1 jam, lalu bertingkat |
 
 Serangan yang sama persis (alamat dan isinya) dihitung sekali, lalu bertambah satu setiap 10 kali diulang. Orang yang memuat ulang satu tautan rusak tidak ikut diblokir, sedangkan yang menghantam satu alamat terus-menerus tetap kena.
 
-**Hukuman bertingkat.** IP yang menyerang lagi setelah blokirnya habis diblokir 30 hari, dan berikutnya permanen. Alasannya tertulis di daftar, misalnya "Blokir ke-2: Cari webshell".
+Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yang diminta berulang dihitung sekali. Orang yang membuka halaman dengan banyak gambar rusak tidak ikut diblokir.
 
-- Yang dihitung hanya blokir yang dijalani sampai habis, termasuk blokir manual.
-- Hitungannya kembali ke awal bila IP itu dilepas atau usulannya diabaikan, atau bila 90 hari tidak menyerang.
-- Blokir karena login (salah sandi dan nama terlarang) tidak ikut bertingkat, karena satu kantor sering memakai satu IP.
-- Bisa dimatikan di **Pengaturan → Serangan**.
+**Hukuman bertingkat.** IP yang kembali setelah blokirnya habis diblokir lebih lama:
+
+| | Pertama | Kedua | Ketiga dan seterusnya |
+|---|---|---|---|
+| Serangan dan banyak 404 | 2 hari | 7 hari | 30 hari |
+| Salah sandi dan nama terlarang | 1 jam | 6 jam | 1 hari |
+
+- Blokir pertama selama yang dipilih di **Pengaturan**, dan yang berikutnya tidak pernah lebih pendek dari itu. Bila lama blokir login diatur 2 hari, semuanya 2 hari.
+- Tidak ada yang otomatis permanen, karena IP bisa berpindah ke orang lain. Yang terus kembali terlihat dari alasannya, misalnya "Blokir ke-3: Cari webshell", dan bisa dipermanenkan dari halaman Blokir.
+- Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; blokir manual ikut hitungan serangan.
+- Hitungannya kembali ke awal bila IP itu dilepas atau usulannya diabaikan, setelah 90 hari tanpa serangan, atau 7 hari tanpa blokir login.
+- Hukuman login lebih ringan karena satu kantor sering memakai satu IP.
+- Bisa dimatikan di **Pengaturan → Serangan**. Setelah itu setiap blokir selama yang dipilih di Pengaturan.
 
 Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail.com` dinilai sebagai `admin`. Bila ada akun dengan nama depan itu, misalnya `admin@situs-anda.id`, percobaannya hanya dihitung sebagai salah sandi, karena pemiliknya bisa saja salah menulis domain.
 
@@ -191,7 +200,7 @@ composer update icangg05/laravel-threatwatch
 php artisan threatwatch:install --force
 ```
 
-Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess` di folder website, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah.
+Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess` di folder website, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah. Nilai awal yang baru hanya berlaku untuk pemasangan baru, jadi angka yang sudah ada di Pengaturan atau `config/threatwatch.php` proyek tetap dipakai.
 
 Bila servernya memakai `php artisan optimize`, jalankan `php artisan optimize:clear` lalu `php artisan optimize` sesudahnya.
 
