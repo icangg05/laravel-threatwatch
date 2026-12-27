@@ -19,6 +19,9 @@
     RewriteCond %{REMOTE_ADDR} ^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}): [NC]
     RewriteCond %{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/%1 -f
     RewriteRule ^ - [F]
+
+    # Kunci folder unggahan: skrip yang lolos terunggah tidak pernah dijalankan, juga yang berakhiran ganda (foto.php.jpg).
+    RewriteRule ^(.+/)?(storage|uploads?)/.+(\.(php\d*|phtml|phar|pht)([./]|$)|\.(cgi|pl|py|sh|aspx?|jsp)$) - [F,NC]
 </IfModule>
 # Halaman penolakannya ditulis di sini: halaman galat 403 bawaan hosting akan ikut ditolak dan berputar-putar.
 <If "-f '%{DOCUMENT_ROOT}/../storage/framework/threatwatch/blokir/%{REMOTE_ADDR}' || -f '%{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/%{REMOTE_ADDR}' || (%{REMOTE_ADDR} =~ /^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):/i && (-f '%{DOCUMENT_ROOT}/../storage/framework/threatwatch/blokir/$1' || -f '%{DOCUMENT_ROOT}/storage/framework/threatwatch/blokir/$1'))">

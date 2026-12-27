@@ -23,10 +23,14 @@ final class Htaccess
   public const PESAN = [
     'belum' => 'Blok Threatwatch belum ada di %s, jadi IP yang diblokir masih bisa membukanya.',
     'salah' => 'Blok Threatwatch di %s salah alamat, jadi IP yang diblokir masih bisa membukanya.',
+    'lama' => 'Blok Threatwatch di %s masih versi lama, jadi skrip yang lolos ke folder unggahan masih bisa dijalankan.',
     'cloudflare' => 'Apache melihat IP Cloudflare, bukan IP pengunjung, jadi IP yang diblokir masih bisa membuka halaman cache. Minta pengelola server mengaktifkan mod_remoteip.',
   ];
 
   private const POLA = '~# BEGIN Threatwatch\b.*?# END Threatwatch\b~s';
+
+  /** Awal aturan yang mengunci folder unggahan; blok sebelum versi 1.5 belum memuatnya. */
+  private const KUNCI_UNGGAHAN = 'RewriteRule ^(.+/)?(storage|uploads?)/';
 
   private const TANYA = 'X-Threatwatch-Letak';
 
@@ -84,7 +88,7 @@ final class Htaccess
     return response($isi, 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store', self::TANDA => hash_hmac('sha256', $isi, $kunci)]);
   }
 
-  /** baik | belum (tidak ada bloknya) | salah (alamat atau letaknya keliru) | cloudflare (Apache tidak melihat IP pengunjung) */
+  /** baik | belum (tidak ada bloknya) | salah (alamat atau letaknya keliru) | lama (belum mengunci folder unggahan) | cloudflare (Apache tidak melihat IP pengunjung) */
   public static function keadaan(array $letak): string
   {
     $isi = (string) @file_get_contents("{$letak['folder']}/.htaccess");
@@ -93,19 +97,20 @@ final class Htaccess
       ! $letak['apache'] => 'baik', // server web lain tidak membaca .htaccess
       ! preg_match(self::POLA, $isi, $blok) => 'belum',
       self::adaAturan(strstr($isi, $blok[0], true)) || ! self::menuju($blok[0], $letak['akar']) => 'salah',
+      ! str_contains($blok[0], self::KUNCI_UNGGAHAN) => 'lama',
       AlamatIp::cloudflare($letak['ip']) => 'cloudflare',
       default => 'baik',
     };
   }
 
-  /** Bertanya ke situsnya sendiri; null bila tidak bisa dibuka dari sini. */
-  public function tanya(): ?array
+  /** Bertanya ke situsnya sendiri, paling banyak $kali; null bila tidak bisa dibuka dari sini. */
+  public function tanya(int $kali = 3): ?array
   {
     Threatwatch::siapkan();
     File::put(Threatwatch::folder('letak'), $this->kunci = Str::random(40));
     try {
       // Sesudah kodenya diganti, PHP di web bisa memakai yang lama beberapa detik lagi. Karena itu diulang selama ada jawaban.
-      for ($i = 0, $dijawab = true; $i < 3 && $dijawab; $i++) {
+      for ($i = 0, $dijawab = true; $i < $kali && $dijawab; $i++) {
         $i > 0 && Sleep::for(2)->seconds();
         $dijawab = false;
         foreach ($this->jalan === null ? $this->jalanMungkin() : [$this->jalan] as $jalan) {
@@ -237,6 +242,36 @@ final class Htaccess
     }
   }
 
+  /**
+   * Buka sebuah alamat di situs ini sendiri, setelah tanya() berhasil. `laravel` = permintaannya sampai ke Laravel, jadi server
+   * web tidak punya berkas itu dan tidak menolaknya.
+   *
+   * @return array{status: int, laravel: bool, isi: string}|null null = tidak menjawab
+   */
+  public function intip(string $alamat): ?array
+  {
+    $jawab = $this->jalan === null ? null : $this->coba($alamat);
+
+    return $jawab === null ? null : ['status' => $jawab->status(), 'laravel' => $this->sah($jawab) !== null, 'isi' => substr($jawab->body(), 0, 4096)];
+  }
+
+  /** Isi halaman depan seperti yang dilihat pengunjung dengan peramban ini; null bila tidak bisa dibuka dari sini. */
+  public function halamanDepan(string $agen): ?string
+  {
+    foreach ($this->jalan === null ? $this->jalanMungkin() : array_unique([[], $this->jalan], SORT_REGULAR) as $jalan) {
+      try {
+        $jawab = Http::withoutVerifying()->connectTimeout(3)->timeout(10)->withOptions(['curl' => $jalan])
+          ->withHeaders(['User-Agent' => $agen, 'Accept' => 'text/html'])->get(rtrim((string) config('app.url'), '/') . '/');
+        if ($jawab->status() === 200) {
+          return $jawab->body();
+        }
+      } catch (Throwable) {
+      }
+    }
+
+    return null;
+  }
+
   /** Blok untuk document root ini (`lengkap` = selalu dengan alamat lengkap); null bila alamat foldernya memuat tanda yang tidak aman ditulis di .htaccess. */
   private static function blok(?string $akar, bool $lengkap = false): ?string
   {
@@ -281,23 +316,23 @@ final class Htaccess
   }
 
   /** Buka lagi situsnya setelah tanya() berhasil, dengan rahasia baru. */
-  private function coba(): ?Jawaban
+  private function coba(?string $alamat = null): ?Jawaban
   {
     File::put(Threatwatch::folder('letak'), $this->kunci = Str::random(40));
     try {
-      return $this->buka((array) $this->jalan);
+      return $this->buka((array) $this->jalan, $alamat);
     } finally {
       File::delete(Threatwatch::folder('letak'));
     }
   }
 
-  private function buka(array $jalan): ?Jawaban
+  private function buka(array $jalan, ?string $alamat = null): ?Jawaban
   {
     try {
       // Sertifikatnya tidak diperiksa (sering buatan sendiri di komputer lokal); keaslian jawabannya dijamin tandanya.
       return Http::withoutVerifying()->connectTimeout(3)->timeout(10)->withOptions(['curl' => $jalan])
         ->withHeaders([self::TANYA => hash('sha256', (string) $this->kunci), 'User-Agent' => 'Threatwatch'])
-        ->get(rtrim((string) config('app.url'), '/') . '/' . trim((string) config('threatwatch.alamat'), '/') . '/letak-' . Str::lower(Str::random(16)));
+        ->get(rtrim((string) config('app.url'), '/') . ($alamat ?? '/' . trim((string) config('threatwatch.alamat'), '/') . '/letak-' . Str::lower(Str::random(16))));
     } catch (Throwable) {
       return null;
     }
@@ -315,6 +350,10 @@ final class Htaccess
    */
   private function jalanMungkin(): array
   {
+    if (PHP_SAPI === 'cli-server' && (int) getenv('PHP_CLI_SERVER_WORKERS') < 2) {
+      return []; // php artisan serve hanya melayani satu permintaan: membuka dirinya sendiri membuatnya macet
+    }
+
     $sendiri = collect(['127.0.0.1', gethostbyname((string) gethostname())])->filter(fn ($ip) => filter_var($ip, FILTER_VALIDATE_IP))->unique();
 
     return [

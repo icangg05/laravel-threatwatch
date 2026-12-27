@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
+use Threatwatch\Pemeriksa;
 use Threatwatch\Pengaturan;
 use Threatwatch\Telegram;
 use Threatwatch\Threatwatch;
@@ -24,6 +25,9 @@ final class Status extends Command
     $this->components->twoColumnDetail('Telegram', ! $telegram->siap() ? 'belum diatur' : (Notifikasi::keadaan()['galat'] ?? 'tersambung'));
     $this->components->twoColumnDetail('Serangan 24 jam', (string) $sehari('serangan'));
     $this->components->twoColumnDetail('Login gagal 24 jam', (string) $sehari('login_gagal'));
+
+    $h = Pemeriksa::hasil();
+    $this->components->twoColumnDetail('Pemeriksaan', $h === null ? 'belum pernah' : count($h['bahaya']) . " berbahaya, {$h['jumlah_berubah']} kode berubah");
 
     $aktif = Blokir::aktif()->orderByDesc('id')->get();
     $this->components->twoColumnDetail('IP diblokir', (string) $aktif->count());

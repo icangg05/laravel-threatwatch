@@ -129,17 +129,5 @@
 @endsection
 
 @section('dialog')
-  {{-- Konfirmasi untuk formulir [data-yakin]: isinya dari atribut data-nya, atau dari isian formulirnya (dasbor.js). --}}
-  <dialog id="dialog-yakin" role="alertdialog" aria-labelledby="tw-judul-yakin" aria-describedby="tw-isi-yakin">
-    <div class="dialog-kepala"><h2 id="tw-judul-yakin"></h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
-    <div class="formulir" id="tw-isi-yakin">
-      <dl class="yakin">
-        <div><dt>Alamat IP</dt><dd class="mono" data-isi="ip"></dd></div>
-        <div><dt>Alasan</dt><dd data-isi="alasan"></dd></div>
-        <div><dt>Lama</dt><dd data-isi="lama"></dd></div>
-      </dl>
-      <p class="redup" data-isi="catatan"></p>
-      <div class="aksi"><button type="button" data-tutup autofocus>Batal</button><button type="button" data-ya></button></div>
-    </div>
-  </dialog>
+  @include('threatwatch::dialog-yakin', ['baris' => ['ip' => 'Alamat IP', 'alasan' => 'Alasan', 'lama' => 'Lama']])
 @endsection

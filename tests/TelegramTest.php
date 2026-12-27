@@ -144,7 +144,7 @@ class TelegramTest extends TestCase
     foreach (Telegram::JENIS as $jenis => [$nama]) {
       $this->post('/threatwatch/notifikasi/uji', ['jenis' => $jenis])->assertSessionHas('threatwatch', "Contoh \"$nama\" terkirim ke Kanal Uji.");
     }
-    $this->assertCount(5, $this->terkirim());
+    $this->assertCount(count(Telegram::JENIS), $this->terkirim());
     foreach ($this->terkirim() as $teks) {
       $this->assertStringContainsString('Percobaan', $teks);
       $this->assertSame(substr_count($teks, '<b>') + substr_count($teks, '<code>'), substr_count($teks, '</b>') + substr_count($teks, '</code>'));

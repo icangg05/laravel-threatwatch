@@ -68,6 +68,20 @@ final class Notifikasi
     }
   }
 
+  /**
+   * Temuan baru dari pemeriksaan berkas dan paket.
+   *
+   * @param  list<array{berkas: string, jenis: string}>  $bahaya
+   * @param  int  $berubah  jumlah berkas kode yang berubah
+   * @param  list<string>  $paket  paket yang baru diketahui punya celah tingkat tinggi
+   */
+  public function pemeriksaan(array $bahaya, int $berubah, array $paket): void
+  {
+    if ($this->telegram->mau('pemeriksaan')) {
+      $this->pesan[] = self::tulisPemeriksaan($bahaya, $berubah, $paket);
+    }
+  }
+
   /** Kirim yang terkumpul, yang tertunda, dan ringkasan harian bila sudah waktunya. */
   public function kirim(?Kunjungan $k = null): void
   {
@@ -167,6 +181,7 @@ final class Notifikasi
       'login' => self::tulisLogin($sandi, 'Login berhasil setelah 5 kali salah sandi', 'Bila yang masuk bukan pemiliknya, <b>segera ganti sandi akun ini</b>.'),
       'pengaturan' => self::tulisPengaturan('Mode diganti ke Pantau', 'Serangan hanya dicatat dan diusulkan, tidak lagi diblokir sendiri.', 'threatwatch dari 203.0.113.7'),
       'harian' => self::tulisRingkasan(now(config('threatwatch.zona_waktu'))->subDay(), ['serangan' => 24, 'login_gagal' => 6, 'tidak_ada' => 118], 3, 2, [new Kunjungan(['ip' => $k->ip, 'negara' => 'SG', 'n' => 17])]),
+      'pemeriksaan' => self::tulisPemeriksaan([['berkas' => 'storage/app/public/foto/gambar.php', 'jenis' => 'unggahan']], 4, ['contoh/paket']),
     };
   }
 
@@ -227,6 +242,7 @@ final class Notifikasi
         Blokir::where('usulan', true)->whereNull('dilepas_pada')->where('dibuat_pada', '>=', now()->subDays(7))->count(),
         Kunjungan::whereBetween('waktu', $rentang)->whereIn('jenis', ['serangan', 'login_gagal'])
           ->selectRaw('max(ip) as ip, max(negara) as negara, count(*) as n')->groupBy('jaring')->orderByDesc('n')->limit(3)->get()->all(),
+        Pemeriksa::jumlah(),
       );
     } catch (Throwable) {
       return '📊 <b>Ringkasan harian</b> · ' . self::situs() . "\n\nCatatannya belum bisa dibaca. Periksa database situs ini.";
@@ -285,8 +301,23 @@ final class Notifikasi
     return self::baris("⚙️ <b>$judul</b> · " . self::situs() . "\n", $isi, 'Oleh: ' . ($dariIp ? $oleh : "<b>$oleh</b>"), "\nBila ini bukan Anda, <b>segera ganti sandi dasbornya</b>.");
   }
 
+  private static function tulisPemeriksaan(array $bahaya, int $berubah, array $paket): string
+  {
+    $lebih = fn (array $isi, int $maks) => count($isi) > $maks ? ['dan <b>' . (count($isi) - $maks) . ' lainnya</b>'] : [];
+    $n = fn (int $angka) => number_format($angka, 0, ',', '.');
+
+    return self::baris(
+      ($bahaya ? '🚨 <b>Temuan berbahaya</b>' : '🔎 <b>Temuan pemeriksaan</b>') . ' · ' . self::situs() . "\n",
+      ...array_map(fn ($b) => self::kode($b['berkas']) . "\n" . self::teks(PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis']) . "\n", array_slice($bahaya, 0, 5)),
+      ...array_map(fn ($teks) => "$teks\n", $lebih($bahaya, 5)),
+      ...($berubah ? ['<b>' . $n($berubah) . " berkas kode berubah.</b> Wajar bila Anda baru mengunggah pembaruan; bila tidak, segera periksa.\n"] : []),
+      ...($paket ? ['Celah paket tingkat tinggi: ' . implode(', ', array_map(self::kode(...), array_slice($paket, 0, 8))), ...$lebih($paket, 8), ''] : []),
+      ...['Rinciannya di dasbor Threatwatch, menu <b>Pemeriksaan</b>.'],
+    );
+  }
+
   /** @param iterable<Kunjungan> $teratas */
-  private static function tulisRingkasan(CarbonInterface $hari, array $jumlah, int $diblokir, int $usulan, iterable $teratas): string
+  private static function tulisRingkasan(CarbonInterface $hari, array $jumlah, int $diblokir, int $usulan, iterable $teratas, int $temuan = 0): string
   {
     $angka = fn (string $nama, int $n) => "$nama: <b>" . number_format($n, 0, ',', '.') . '</b>';
     $ip = [];
@@ -301,6 +332,7 @@ final class Notifikasi
       $angka('Halaman 404', (int) ($jumlah['tidak_ada'] ?? 0)),
       $angka('IP diblokir otomatis', $diblokir),
       $angka('Usulan menunggu', $usulan),
+      $temuan ? $angka('Temuan pemeriksaan', $temuan) : null,
       $ip ? "\n<b>Paling sering menyerang</b>\n" . implode("\n", $ip) : null,
     );
   }

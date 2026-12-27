@@ -47,6 +47,7 @@ abstract class TestCase extends Dasar
     File::makeDirectory("{$this->simpanan}/framework/views", 0755, true);
     $app->useStoragePath($this->simpanan);
     $app['config']->set([
+      'threatwatch.pemeriksaan.setiap_jam' => 0, // tidak menumpang permintaan tes lain
       'app.key' => 'base64:' . base64_encode(str_repeat('k', 32)),
       'view.compiled' => "{$this->simpanan}/framework/views",
       'database.default' => 'testing',

@@ -22,8 +22,14 @@
     ['baik', 'Tebak sandi', trim("$penahan {$aturan['gagal_login']} kali salah dalam 1 jam, IP diblokir " . ($lama[$aturan['lama_blokir_login']] ?? '') . '.'), null, null],
     match (true) {
       ! $bisaDitulis => ['buruk', 'Blokir tidak berjalan', 'Folder storage/framework/threatwatch tidak bisa ditulis. Samakan pemiliknya dengan pengguna server web.', null, null],
-      $htaccess !== 'baik' => ['ingat', 'Halaman cache', sprintf(Threatwatch\Htaccess::PESAN[$htaccess], $berkasHtaccess), null, ['belum' => 'Pasang', 'salah' => 'Betulkan'][$htaccess] ?? null],
+      $htaccess !== 'baik' => ['ingat', $htaccess === 'lama' ? 'Folder unggahan' : 'Halaman cache', sprintf(Threatwatch\Htaccess::PESAN[$htaccess], $berkasHtaccess), null, ['belum' => 'Pasang', 'salah' => 'Betulkan', 'lama' => 'Perbarui'][$htaccess] ?? null],
       default => ['baik', 'Halaman cache', 'Ikut tertutup bagi IP yang diblokir.', null, null],
+    },
+    match (true) {
+      $pemeriksaan === null => ['ingat', 'Berkas situs', 'Belum pernah diperiksa.', route('threatwatch.pemeriksaan'), 'Periksa'],
+      $pemeriksaan['bahaya'] !== [] => ['buruk', 'Berkas situs', $n(count($pemeriksaan['bahaya'])) . ' temuan berbahaya.', route('threatwatch.pemeriksaan'), 'Lihat'],
+      $pemeriksaan['jumlah_berubah'] > 0 => ['ingat', 'Berkas situs', $n($pemeriksaan['jumlah_berubah']) . ' berkas kode berubah.', route('threatwatch.pemeriksaan'), 'Lihat'],
+      default => ['baik', 'Berkas situs', $n($pemeriksaan['banyak']) . ' berkas diperiksa, tidak ada temuan.', null, null],
     },
     ['baik', 'Sandi dasbor', $sandiAwal ? 'Dibuat acak oleh sistem, sudah aman.' : 'Memakai sandi buatan Anda.', null, null],
   ];

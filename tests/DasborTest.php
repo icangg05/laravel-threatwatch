@@ -176,8 +176,8 @@ class DasborTest extends TestCase
     }
     $this->sebagaiAdmin();
     $isi = preg_replace('~\s+~', ' ', $this->get('/threatwatch/pengaturan')->assertOk()->getContent());
-    $this->assertStringContainsString('<b>23.00–00.00 WITA</b>2 kejadian<br>1 mencurigakan', $isi);
-    $this->assertStringContainsString('<b>10.00–11.00 WITA</b>2 kejadian<br>0 mencurigakan', $isi, 'satu 404 dan login admin barusan');
+    $this->assertStringContainsString('<b>23.00–00.00 WITA</b>2 kejadian<br><span>1 mencurigakan</span>', $isi);
+    $this->assertStringContainsString('<b>10.00–11.00 WITA</b>2 kejadian<br><span>0 mencurigakan</span>', $isi, 'satu 404 dan login admin barusan');
     $this->assertStringContainsString('<b>11.00–12.00 WITA</b> Tidak ada kejadian', $isi, 'jam yang sama kemarin sudah lewat 24 jam');
     $this->assertSame(24, substr_count($isi, 'class="jam"'));
   }

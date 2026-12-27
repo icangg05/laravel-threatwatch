@@ -10,6 +10,29 @@
   document.querySelectorAll('[data-tutup-menu]').forEach((e) => e.addEventListener('click', () => aturMenu(false)))
   addEventListener('keydown', (e) => e.key === 'Escape' && document.body.classList.contains('menu-buka') && aturMenu(false))
 
+  // Ponsel: kartu "24 jam terakhir" bukan tautan, supaya batangnya bisa diketuk. Batangnya lebih sempit dari jari, jadi
+  // ketukan di mana pun di kartu itu memilih batang yang terdekat; ketuk lagi untuk menutupnya.
+  const nadi = document.querySelector('.nadi')
+  const jam = [...nadi.querySelectorAll('.jam')]
+  const lalulintas = nadi.getAttribute('href')
+  const ponsel = matchMedia('(max-width:980px),(hover:none)')
+  const pilihJam = (dipilih) => jam.forEach((j) => j.classList.toggle('pilih', j === dipilih))
+  const aturNadi = () => {
+    pilihJam()
+    const [pasang, lepas] = ponsel.matches ? [['role', 'img'], 'href'] : [['href', lalulintas], 'role']
+    nadi.setAttribute(...pasang)
+    nadi.removeAttribute(lepas)
+  }
+  aturNadi()
+  ponsel.addEventListener('change', aturNadi)
+  nadi.addEventListener('click', (e) => {
+    if (!ponsel.matches) return
+    const { left, width } = nadi.querySelector('.nadi-grafik').getBoundingClientRect()
+    const dekat = jam[Math.min(jam.length - 1, Math.max(0, Math.floor((e.clientX - left) / width * jam.length)))]
+    pilihJam(dekat.classList.contains('pilih') ? null : dekat)
+  })
+  document.addEventListener('pointerdown', (e) => nadi.contains(e.target) || pilihJam())
+
   // Pemilik sebuah IP. Bila yang lain ditanyakan sebelum terjawab, jawaban lama dibuang (null).
   let tanya = 0
   const cariPemilik = async (alamat, ip) => {
@@ -301,6 +324,33 @@
     menu.querySelector('[name=banyak]').max = jumlah
     menu.querySelector('[data-maks]').textContent = jumlah.toLocaleString('id')
   }
+
+  // Pemeriksaan: servernya bekerja sedikit demi sedikit, dan halaman ini meminta langkah berikutnya sampai selesai.
+  document.querySelector('[data-periksa-situs]')?.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const formulir = e.currentTarget
+    const kotak = document.querySelector('[data-kemajuan]')
+    const tombol = formulir.querySelector('button')
+    tombol.disabled = true
+    kotak.hidden = false
+    const isi = new FormData(formulir)
+    try {
+      for (;;) {
+        const r = await fetch(formulir.action, { method: 'POST', body: isi, headers: { Accept: 'application/json' } })
+        if (r.status === 404 || r.status === 419) throw new Error('Sesi berakhir. Masuk lagi lewat link login Anda.')
+        const kini = r.ok ? await r.json() : { galat: `Server menjawab ${r.status}. Coba lagi, atau jalankan php artisan threatwatch:scan.` }
+        if (kini.galat) throw new Error(kini.galat)
+        kotak.querySelector('[data-kerja]').textContent = kini.kerja
+        kotak.querySelector('[data-persen]').textContent = `${kini.persen}%`
+        kotak.querySelector('progress').value = kini.persen
+        if (kini.selesai) return location.reload()
+      }
+    } catch (galat) {
+      tombol.disabled = false
+      kotak.hidden = true
+      threatwatchToast.galat('Pemeriksaan terhenti', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
+    }
+  })
 
   // Lalu lintas menyegar sendiri selama halaman terlihat.
   const daftar = document.querySelector('[data-langsung]')

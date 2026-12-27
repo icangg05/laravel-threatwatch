@@ -80,6 +80,16 @@ return [
   */
   'telegram_api' => env('THREATWATCH_TELEGRAM_API', 'https://api.telegram.org'),
 
+  /*
+  | Menu Pemeriksaan: webshell, kode yang berubah, sisipan judi online, dan paket bercelah. Jalan sendiri setiap sekian jam,
+  | menumpang kunjungan setelah halamannya terkirim; 0 = hanya dari dasbor atau php artisan threatwatch:scan.
+  | `lewati`: yang tidak diperiksa (pola Str::is), dari akar proyek atau folder website, mis. 'public/arsip/*'.
+  */
+  'pemeriksaan' => [
+    'setiap_jam' => 6,
+    'lewati' => [],
+  ],
+
   /* Jaringan Cloudflare (https://www.cloudflare.com/ips/). Header CF-Connecting-IP hanya dipercaya dari sini. */
   'cloudflare' => [
     '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',

@@ -25,6 +25,7 @@ use Threatwatch\Notifikasi;
 use Threatwatch\PemilikIp;
 use Threatwatch\Penahan;
 use Threatwatch\PenahanAplikasi;
+use Threatwatch\Pemeriksa;
 use Threatwatch\Pengaturan;
 use Threatwatch\Telegram;
 use Threatwatch\Threatwatch;
@@ -66,17 +67,19 @@ final class DasborController
       'penahan' => $this->penahan(),
       'sandiAwal' => Akun::aktif()->sandi_awal,
       'htaccess' => Htaccess::keadaan($letak = Htaccess::letak($request)),
+      'pemeriksaan' => Pemeriksa::hasil(),
       'berkasHtaccess' => basename($letak['folder']) . '/.htaccess',
       'bisaDitulis' => is_writable(is_dir(Threatwatch::folder('blokir')) ? Threatwatch::folder('blokir') : storage_path('framework')),
     ]);
   }
 
   /** Pasang atau betulkan blok .htaccess di folder website. Letaknya sudah pasti, karena dibaca dari permintaan ini sendiri. */
-  public function pasangHtaccess(Request $request, Htaccess $htaccess): RedirectResponse
+  public function pasangHtaccess(Request $request, Htaccess $htaccess, Pemeriksa $pemeriksa): RedirectResponse
   {
     $letak = Htaccess::letak($request);
     $dariSini = $htaccess->tanya(); // bila situsnya bisa dibuka dari sini, hasilnya langsung dicoba
     $hasil = $htaccess->pasang($letak['folder'], $letak['akar']);
+    $dariSini === null || $pemeriksa->perbaruiSitus();
     $pesan = Htaccess::pesan(basename($letak['folder']) . '/.htaccess', $hasil);
 
     return match (true) {
@@ -405,7 +408,8 @@ final class DasborController
     }, range(0, 23));
   }
 
-  private function tampil(string $halaman, array $data)
+  /** Halaman dasbor lengkap dengan isi sidebar-nya; juga dipakai PemeriksaanController. */
+  public function tampil(string $halaman, array $data)
   {
     return response()->view("threatwatch::$halaman", $data + [
       'halaman' => $halaman,
@@ -415,6 +419,7 @@ final class DasborController
       'pengguna' => $this->pengguna(),
       'jumlahAktif' => isset($data['aktif']) ? $data['aktif']->count() : Blokir::aktif()->count(),
       'jumlahUsulan' => isset($data['usulan']) ? $data['usulan']->count() : $this->usulan()->count(),
+      'jumlahTemuan' => Pemeriksa::jumlah(),
       'lama' => self::LAMA,
       'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Googlebot palsu',
         'Banyak 404, pemindai otomatis', 'Permintaan beruntun berlebihan', 'Menyerang lagi setelah diblokir'],

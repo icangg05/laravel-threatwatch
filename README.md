@@ -8,8 +8,11 @@ Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). 
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
-- **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, atau login mencurigakan, ditambah ringkasan harian.
+- **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, login mencurigakan, atau berkas berbahaya, ditambah ringkasan harian.
 - **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup. Beberapa IP bisa dicentang lalu dilepas, dipermanenkan, diblokir, atau diabaikan sekaligus.
+- **Pemeriksaan berkas**: webshell, skrip asing, `.htaccess` yang disusupi, sisipan judi online, dan kode yang berubah tanpa sepengetahuan Anda.
+- **Kunci folder unggahan**: skrip yang lolos terunggah ke `storage` atau `uploads` tidak bisa dijalankan.
+- **Cek kesehatan**: paket PHP yang celahnya sudah diumumkan, `.env` atau `.git` yang bisa dibuka dari luar, `APP_DEBUG` yang masih menyala, dan versi PHP yang sudah tidak didukung.
 - **Pemilik IP**: ikon di sebelah IP di Lalu lintas dan Blokir menanyakan perusahaan pemilik jaringannya ke rdap.org, misalnya operator seluler atau penyedia server.
 - Dasbor sendiri di `/threatwatch`, dengan akun terpisah dari aplikasi dan link login rahasia yang tidak bisa ditebak. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
 
@@ -129,6 +132,43 @@ Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan*
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing asli** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
 
+## Pemeriksaan
+
+Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Jalan sendiri setiap 6 jam tanpa cron: menumpang kunjungan setelah halamannya terkirim, paling lama 1 detik per kunjungan. Bisa juga kapan saja lewat tombol **Periksa sekarang** atau `php artisan threatwatch:scan`. Setelah pemeriksaan pertama, hanya berkas yang berubah yang dibaca ulang.
+
+| Yang dicari | Contoh |
+|---|---|
+| Skrip di folder unggahan | `storage/app/public/foto.php`, atau kode PHP di dalam gambar |
+| Ciri webshell, di semua berkas PHP termasuk `vendor` | kode yang menjalankan perintah kiriman pengunjung |
+| Skrip asing di folder website | `public/slot/index.php` |
+| `.htaccess` yang disusupi | gambar dijalankan sebagai PHP, atau pengalihan khusus pengunjung dari Google |
+| Sisipan judi online | beberapa frasa khasnya sekaligus, di kode atau di halaman depan saat dibuka sebagai Google. Satu berita yang menyebut satu frasa tidak kena |
+| Kode yang berubah, baru, atau hilang | dibandingkan dengan isi terakhir yang Anda setujui |
+
+- **Setelah mengunggah pembaruan**, berkas yang berubah tampil sebagai satu kelompok. Tekan **Ini pembaruan saya**, atau jalankan `php artisan threatwatch:scan --terima`.
+- **Berkas yang memang sah** cukup ditekan **Tandai aman**. Bila isinya berubah, berkas itu muncul lagi.
+- **Threatwatch tidak menghapus atau mengubah berkas Anda.** Yang ditampilkan letak, alasan, waktu berubah, dan potongan kodenya. Isi `.env` tidak pernah ditampilkan.
+- **Yang tidak diperiksa**: aplikasi lain di folder website (WordPress atau Laravel lain), dan yang ditulis di `pemeriksaan.lewati`. Namanya tetap disebut di halaman itu, dan aplikasi lain yang baru muncul dilaporkan.
+- Di komputer lokal (`APP_ENV=local`) perubahan kode tidak diikuti, karena memang sering berubah. Ciri berbahaya tetap dicari.
+
+**Batasnya.** Pemeriksaan pertama menjadikan kode yang ada saat itu sebagai patokan. Kode yang sudah disusupi sebelumnya hanya ketahuan bila cocok dengan salah satu ciri di atas, jadi pasang di atas kode yang Anda yakini bersih. Pemeriksaan ini juga tidak membaca isi database.
+
+**Kesehatan** membuka situs Anda sendiri untuk memastikan `.env`, `.git`, dan log tidak bisa dibuka dari luar, lalu menanyakan celah paket ke packagist.org dan versi terbaru Threatwatch ke GitHub. Yang dikirim hanya nama paket yang memang berasal dari Packagist, tanpa nama situs. Bila layanannya tidak bisa dihubungi, tertulis "belum bisa diperiksa".
+
+### Kunci folder unggahan
+
+Di Apache dan LiteSpeed aturannya sudah termasuk di blok `.htaccess`: berkas PHP dan skrip lain di folder `storage`, `upload`, dan `uploads` selalu ditolak (403), termasuk `foto.php.jpg`. Gambar dan PDF tidak terpengaruh.
+
+### nginx
+
+nginx tidak membaca `.htaccess`. Tambahkan ini di blok `server`, **sebelum** `location ~ \.php$`, lalu muat ulang nginx:
+
+```nginx
+location ~* ^/(.+/)?(storage|uploads?)/.+(\.(php\d*|phtml|phar|pht)([./]|$)|\.(cgi|pl|py|sh|aspx?|jsp)$) {
+    return 403;
+}
+```
+
 ## Mengunduh catatan
 
 **Lalu lintas → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
@@ -152,6 +192,7 @@ Gambar untuk foto bot dan channel tersedia di folder [`art`](art). Satu bot dan 
 | IP diblokir otomatis | saat itu juga |
 | Usulan blokir baru | saat itu juga, di mode Pantau |
 | Login mencurigakan | berhasil setelah banyak salah sandi, atau masuk ke dasbor dari IP baru |
+| Temuan pemeriksaan | berkas berbahaya, kode yang berubah, atau celah paket tingkat tinggi. Sekali per temuan, digabung dalam satu pesan |
 | Pengaturan keamanan berubah | mode, sandi dasbor, link login, atau tujuan notifikasi diganti |
 | Ringkasan harian | kejadian kemarin, dikirim oleh kunjungan pertama setelah jam 07.00 |
 
@@ -176,6 +217,7 @@ Lewat terminal: `php artisan threatwatch:unblock 203.0.113.7`. Untuk mematikan s
 php artisan threatwatch:status
 php artisan threatwatch:block 203.0.113.7 --jam=48 --alasan="Cari webshell"   # tanpa --jam: permanen
 php artisan threatwatch:unblock 203.0.113.7
+php artisan threatwatch:scan            # tambahkan --terima setelah mengunggah pembaruan
 php artisan threatwatch:password
 php artisan threatwatch:link            # tambahkan --baru untuk menggantinya
 ```
@@ -190,6 +232,8 @@ Semua pilihan dijelaskan di `config/threatwatch.php`. Yang paling sering dipakai
 - `kecualikan`: alamat yang polanya tidak diperiksa.
 - `matikan_aturan`: mematikan satu jenis deteksi yang sering keliru di proyek itu.
 - `simpan_hari` dan `simpan_baris`: catatan disimpan 14 hari, paling banyak 20.000 baris.
+- `pemeriksaan.setiap_jam`: bawaannya 6. Isi `0` bila hanya ingin memeriksa dari dasbor atau terminal.
+- `pemeriksaan.lewati`: berkas atau folder yang tidak diperiksa, misalnya `'public/arsip/*'`.
 
 Angka untuk menu admin proyek Anda (blokir otomatis 24 jam terakhir dan usulan yang belum diputuskan): `Threatwatch\Threatwatch::jumlahBaru()`.
 
@@ -201,6 +245,8 @@ php artisan threatwatch:install --force
 ```
 
 Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess` di folder website, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah. Nilai awal yang baru hanya berlaku untuk pemasangan baru, jadi angka yang sudah ada di Pengaturan atau `config/threatwatch.php` proyek tetap dipakai.
+
+Tanpa perintah kedua, blok `.htaccess` yang lama tetap bekerja, tetapi aturan barunya belum berlaku. **Ringkasan** memberi tahu, dengan tombol **Perbarui**.
 
 Bila servernya memakai `php artisan optimize`, jalankan `php artisan optimize:clear` lalu `php artisan optimize` sesudahnya.
 

@@ -29,14 +29,14 @@
 
     <a class="nadi" href="{{ route('threatwatch.lalu-lintas') }}" aria-label="24 jam terakhir: {{ $n($semua) }} kejadian, {{ $n($buruk) }} mencurigakan">
       <span class="nadi-judul"><small>24 jam terakhir</small><b>{{ $n($semua) }}</b></span>
-      <span class="nadi-grafik" aria-hidden="true">@foreach ($aktivitas as $i => $a)<span class="jam" style="--i:{{ $i }}"><i style="height:{{ $a['semua'] ? max(6, round($a['semua'] / $puncak * 100)) : 3 }}%"><s style="height:{{ $a['semua'] ? round($a['buruk'] / $a['semua'] * 100) : 0 }}%"></s></i><span class="balon"><b>{{ $a['jam'] }}</b>@if ($a['semua']){{ $n($a['semua']) }} kejadian<br>{{ $n($a['buruk']) }} mencurigakan @else Tidak ada kejadian @endif</span></span>@endforeach</span>
+      <span class="nadi-grafik" aria-hidden="true">@foreach ($aktivitas as $i => $a)<span class="jam" style="--i:{{ $i }}"><i style="height:{{ $a['semua'] ? max(6, round($a['semua'] / $puncak * 100)) : 3 }}%"><s style="height:{{ $a['semua'] ? round($a['buruk'] / $a['semua'] * 100) : 0 }}%"></s></i><span class="balon"><b>{{ $a['jam'] }}</b>@if ($a['semua']){{ $n($a['semua']) }} kejadian<br><span>{{ $n($a['buruk']) }} mencurigakan</span>@else Tidak ada kejadian @endif</span></span>@endforeach</span>
       <small class="{{ $buruk ? 'ada' : '' }}">{{ $buruk ? "{$n($buruk)} mencurigakan" : 'Tidak ada yang mencurigakan' }}</small>
     </a>
 
     <nav aria-label="Menu">
-      @foreach (['ringkasan' => 'Ringkasan', 'lalu-lintas' => 'Lalu lintas', 'blokir' => 'Blokir', 'notifikasi' => 'Notifikasi', 'pengaturan' => 'Pengaturan'] as $rute => $nama)
+      @foreach (['ringkasan' => 'Ringkasan', 'lalu-lintas' => 'Lalu lintas', 'blokir' => 'Blokir', 'pemeriksaan' => 'Pemeriksaan', 'notifikasi' => 'Notifikasi', 'pengaturan' => 'Pengaturan'] as $rute => $nama)
         <a class="m-{{ $rute }}" href="{{ route("threatwatch.$rute") }}" @if ($halaman === $rute) aria-current="page" @endif><span class="petak">@include('threatwatch::ikon', ['nama' => $rute])</span>{{ $nama }}
-          @if ($rute === 'blokir')<span class="jumlah">@if ($jumlahUsulan)<span class="lencana" title="{{ $jumlahUsulan }} usulan menunggu">{{ $jumlahUsulan }}<span class="sembunyi"> usulan</span></span>@endif{{ $jumlahAktif ?: '' }}</span>@endif</a>
+          @if ($rute === 'blokir')<span class="jumlah">@if ($jumlahUsulan)<span class="lencana" title="{{ $jumlahUsulan }} usulan menunggu">{{ $jumlahUsulan }}<span class="sembunyi"> usulan</span></span>@endif{{ $jumlahAktif ?: '' }}</span>@elseif ($rute === 'pemeriksaan' && $jumlahTemuan)<span class="jumlah"><span class="lencana" title="{{ $jumlahTemuan }} temuan perlu ditangani">{{ $jumlahTemuan }}<span class="sembunyi"> temuan</span></span></span>@endif</a>
       @endforeach
     </nav>
 

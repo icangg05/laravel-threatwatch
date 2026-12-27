@@ -4,6 +4,8 @@
   'ringkasan' => '<rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/>',
   'lalu-lintas' => '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   'blokir' => '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
+  'pemeriksaan' => '<path d="M11 20.5H6.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5H13L18.5 9v2"/><path d="M13 3.5V9h5.5"/><circle cx="16" cy="16.5" r="3"/><path d="m18.2 18.7 2.3 2.3"/>',
+  'tanya-saja' => '<path d="M9.2 9a2.8 2.8 0 1 1 4.2 2.5c-1 .6-1.4 1.1-1.4 2.2M12 17.6v.1"/>',
   'pengaturan' => '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   'notifikasi' => '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4"/>',
   'kirim' => '<path d="M20.5 3.5 10 14M20.5 3.5 14 20.5 10 14 3.5 10z"/>',

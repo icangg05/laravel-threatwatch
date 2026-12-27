@@ -17,7 +17,11 @@ final class Telegram
     'login' => ['Login mencurigakan', 'Berhasil setelah banyak salah sandi, atau masuk ke dasbor ini dari IP baru.'],
     'pengaturan' => ['Pengaturan keamanan berubah', 'Mode, sandi, link login, atau tujuan notifikasi diganti.'],
     'harian' => ['Ringkasan harian', 'Jumlah kejadian kemarin, dikirim mulai jam 07.00.'],
+    'pemeriksaan' => ['Temuan pemeriksaan', 'Webshell, sisipan judi online, kode yang berubah, atau celah paket tingkat tinggi.'],
   ];
+
+  /** Jenis yang sudah ada sebelum pilihan ini ikut disimpan (versi 1.4 ke bawah). */
+  private const JENIS_AWAL = ['blokir', 'usulan', 'login', 'pengaturan', 'harian'];
 
   public const POLA_TOKEN = '\d{6,14}:[A-Za-z0-9_\-]{30,60}';
 
@@ -43,6 +47,9 @@ final class Telegram
     } catch (DecryptException) {
       $a['token'] = ''; // APP_KEY aplikasinya diganti
     }
+    // Jenis yang baru ada setelah pilihannya disimpan dianggap menyala, supaya pembaruan tidak diam-diam tidak mengabarkan.
+    $a['jenis'] = array_values(array_unique([...$a['jenis'], ...array_diff(array_keys(self::JENIS), $a['dikenal'] ?? self::JENIS_AWAL)]));
+    unset($a['dikenal']);
 
     return $a;
   }
@@ -63,7 +70,7 @@ final class Telegram
   /** @param array{token: string, tujuan: string, jenis: list<string>}|null $a null = putuskan */
   public function simpan(?array $a): void
   {
-    $this->aturan->simpan(['telegram' => $a === null ? [] : ['token' => Crypt::encryptString($a['token'])] + $a]);
+    $this->aturan->simpan(['telegram' => $a === null ? [] : ['token' => Crypt::encryptString($a['token']), 'dikenal' => array_keys(self::JENIS)] + $a]);
   }
 
   /**

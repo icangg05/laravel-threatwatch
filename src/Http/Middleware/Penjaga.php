@@ -13,6 +13,7 @@ use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
 use Threatwatch\Htaccess;
 use Threatwatch\Notifikasi;
+use Threatwatch\Pemeriksa;
 use Threatwatch\Pencatat;
 use Threatwatch\Pengaturan;
 use Threatwatch\Penghitung;
@@ -72,6 +73,12 @@ final class Penjaga
       app(DaftarBlokir::class)->rapikan();
     } catch (Throwable) {
       // Tabel belum ada atau database mati: kunjungan ini tidak tercatat.
+    }
+
+    try {
+      Pemeriksa::menumpang($request);
+    } catch (Throwable) {
+      // Foldernya tidak bisa ditulis: Ringkasan sudah memperingatkannya.
     }
 
     try {
