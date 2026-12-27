@@ -72,6 +72,7 @@ final class Ekspor
       'per_jenis' => (object) $temuan->countBy('jenis')->all(),
       'per_folder' => (object) $temuan->where('id', '!=', 'halaman')->countBy(fn (array $b) => Pemeriksa::kelompok($b['berkas']))->sortDesc()->take(100)->all(),
       'tidak_diperiksa' => array_map(fn (array $d) => ['folder' => $d[0], 'sebab' => $d[1]], $h['dilewati'] ?? []),
+      'situs_lain' => array_map(fn (array $d) => ['folder' => $d[0], 'aplikasi' => $d[1]], $h['situs'] ?? []),
     ], 'berbahaya', $temuan->map(fn (array $b) => $this->tulis($this->isi([
       'berkas' => $b['berkas'], 'jenis' => $b['jenis'], 'cuplikan' => $b['cuplikan'] === '' ? null : $b['cuplikan'],
       'berubah' => $b['waktu'] ? $this->waktu(Carbon::createFromTimestamp($b['waktu'])) : null, 'ukuran' => $b['ukuran'] ?? null, 'bisa_dihapus' => $b['hapus'],

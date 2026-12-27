@@ -2,9 +2,9 @@
 @php
   use Threatwatch\Pembaru;
 
-  $selesai = $p ? $p['selesai'] : 'baik';
+  $selesai = $p['selesai'];
   $ubah = $p['ubah'] ?? $cadangan['ubah'] ?? [];
-  $jenis = ($p['jenis'] ?? $cadangan['jenis']) === 'threatwatch' ? 'Threatwatch' : 'paket';
+  $jenis = ($p['jenis'] ?? $cadangan['jenis'] ?? null) === 'threatwatch' ? 'Threatwatch' : 'paket';
   $bisaKembali = $cadangan && in_array($selesai, ['baik', 'gagal'], true);
   [$judul, $isi] = match (true) {
     $selesai === null => [$p['kerja'] === 'kembalikan' ? 'Mengembalikan paket' : ($p['kerja'] === 'rencana' ? 'Menyiapkan pembaruan' : "Memperbarui $jenis"), 'Halaman ini boleh ditutup, prosesnya tetap berjalan.'],
@@ -17,7 +17,7 @@
 @endphp
 <section class="kartu pembaruan" id="pembaruan">
   <div class="kartu-kepala"><div class="arti"><h2>{{ $judul }}</h2><p class="redup kecil">{{ $isi }}</p></div>
-    @if ($p && in_array($selesai, ['baik', 'gagal', 'kembali'], true))<form method="post" action="{{ route('threatwatch.pembaruan.tutup') }}">@csrf<button class="polos" aria-label="Tutup" title="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></form>@endif
+    @if (in_array($selesai, ['baik', 'gagal', 'kembali'], true))<form method="post" action="{{ route('threatwatch.pembaruan.tutup') }}">@csrf<button class="polos" aria-label="Tutup" title="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></form>@endif
   </div>
 
   @if ($selesai === null)

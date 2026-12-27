@@ -85,6 +85,7 @@
         @if ($terhapus)
           <form class="redup kecil catatan dilewati" method="post" action="{{ route('threatwatch.pemeriksaan.pulihkan') }}" data-yakin="Kembalikan {{ $n($terhapus['jumlah']) }} berkas?" data-tombol="Kembalikan" data-warna="utama" data-catatan="Berkasnya ditaruh lagi di tempat semula dan bisa dibuka seperti sebelumnya. Lakukan hanya bila ternyata salah hapus.">@csrf<input type="hidden" name="id" value="{{ $terhapus['id'] }}">{{ $n($terhapus['jumlah']) }} berkas dihapus {{ $jam($terhapus['waktu']) }}. <button class="tautan">Kembalikan</button></form>
         @endif
+        @if ($hasil['situs'] ?? [])<p class="redup kecil catatan dilewati">Situs lain, hanya dicari ciri jahat dan perubahannya: @foreach ($hasil['situs'] as [$folder, $sebab])<span class="mono">{{ $folder }}</span> ({{ $sebab }}){{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
         @if ($hasil['dilewati'] ?? [])<p class="redup kecil catatan dilewati">Tidak diperiksa: @foreach ($hasil['dilewati'] as [$folder, $sebab])<span class="mono">{{ $folder }}</span> ({{ $sebab }}){{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
       </section>
 
@@ -130,7 +131,10 @@
           @endif
         </section>
       @endif
-      @if (! $pembaruan && $cadangan)@include('threatwatch::pembaruan', ['p' => null])@endif
+      {{-- Hasilnya sudah ditutup: cukup sebaris, selama versi sebelumnya masih disimpan. --}}
+      @if (! $pembaruan && $cadangan)
+        <section class="kartu" id="pembaruan"><p class="redup kecil catatan dilewati">{{ $cadangan['jenis'] === 'threatwatch' ? 'Threatwatch' : 'Paket' }} diperbarui {{ $jam($cadangan['waktu']) }}. Versi sebelumnya bisa dikembalikan sampai {{ Tampilan::tanggal(\Illuminate\Support\Carbon::createFromTimestamp($cadangan['waktu'])->addDays(Threatwatch\Pembaru::SIMPAN_HARI)) }}. <button type="button" class="tautan" data-dialog="dialog-kembalikan">Kembalikan</button></p></section>
+      @endif
     </div>
 
     <div><section class="kartu">

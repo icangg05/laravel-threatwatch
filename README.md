@@ -141,6 +141,7 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 | Skrip di folder unggahan | `storage/app/public/foto.php`, atau kode PHP di dalam gambar |
 | Ciri webshell, di semua berkas PHP termasuk `vendor` | kode yang menjalankan perintah kiriman pengunjung |
 | Pintu belakang | skrip di folder website atau unggahan yang menyimpan kiriman siapa saja menjadi berkas |
+| Halaman palsu untuk mesin pencari | skrip yang memberi Google isi berkas lain, sementara pengunjung biasa melihat situs normal |
 | Skrip asing di folder website | `public/slot/index.php` |
 | `.htaccess` yang disusupi | gambar dijalankan sebagai PHP, atau pengalihan khusus pengunjung dari Google |
 | Sisipan judi online | beberapa frasa khasnya sekaligus, di kode atau di halaman depan saat dibuka sebagai Google. Satu berita yang menyebut satu frasa tidak kena |
@@ -152,6 +153,7 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 - **Banyak sekaligus**: centang barisnya, atau cari nama foldernya lalu **Pilih semua**. Konfirmasinya menyebut jumlah berkas per folder. Pastikan foldernya bukan milik situs lain yang masih dipakai. Yang berciri webshell hanya bisa ditandai aman satu per satu.
 - **Kode aplikasi yang disusupi tidak punya tombol Hapus**, karena menghapusnya membuat situs galat. Unggah lagi berkas aslinya.
 - **Threatwatch tidak pernah menghapus atau mengubah berkas sendiri.** Yang ditampilkan letak, alasan, waktu berubah, dan potongan kodenya. Isi `.env` tidak pernah ditampilkan.
+- **Situs lain di folder yang sama** (CodeIgniter, atau folder `public` milik Laravel lain, mis. folder subdomain di `public_html`) tidak dianggap skrip asing. Yang dicari di sana hanya ciri jahatnya, dan kode yang berubah tampil di **Kode berubah**.
 - **Yang tidak diperiksa**: aplikasi lain di folder website (WordPress atau Laravel lain), dan yang ditulis di `pemeriksaan.lewati`. Namanya tetap disebut di halaman itu, dan aplikasi lain yang baru muncul dilaporkan.
 - Di komputer lokal (`APP_ENV=local`) perubahan kode tidak diikuti, karena memang sering berubah. Ciri berbahaya tetap dicari.
 
@@ -198,7 +200,7 @@ Composer milik server dipakai bila ada dan versinya 2.7 ke atas. Bila tidak, sat
 
 **Mengembalikan paket yang lama**
 
-- **Tombol Kembalikan** di Pemeriksaan, selama cadangannya ada. Satu cadangan terakhir disimpan 30 hari.
+- **Tombol Kembalikan** di Pemeriksaan, selama cadangannya ada. Satu cadangan terakhir disimpan 30 hari. Setelah hasilnya ditutup, tombolnya tinggal satu baris di bawah halaman.
 - **Link darurat**, berlaku 24 jam. Link ini tetap bekerja walaupun Laravel tidak bisa jalan sama sekali. Simpan seperti kata sandi.
 - **Terminal**: `php artisan threatwatch:update --kembalikan`. Bila artisan pun tidak jalan:
 

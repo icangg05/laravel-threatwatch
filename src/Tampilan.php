@@ -65,6 +65,12 @@ final class Tampilan
     return $waktu->isSameDay(now(config('threatwatch.zona_waktu'))) ? $waktu->format('H.i.s T') : $waktu->translatedFormat('j M H.i') . $waktu->format(' T');
   }
 
+  /** "27 Jan 2027" */
+  public static function tanggal(CarbonInterface $waktu): string
+  {
+    return $waktu->copy()->setTimezone(config('threatwatch.zona_waktu'))->locale('id')->translatedFormat('j M Y');
+  }
+
   /** Keadaan sebuah blokir sekarang: sampai kapan, atau sejak kapan sudah tidak berlaku. */
   public static function keadaan(Blokir $blokir): string
   {

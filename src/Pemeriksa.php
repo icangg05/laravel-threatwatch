@@ -490,11 +490,11 @@ final class Pemeriksa
   /** Susun hasil.json dari catatan berkasnya, lalu simpan keduanya. */
   private function simpan(array $sidik, array $h): void
   {
-    [$berubah, $dilewati] = [[], []];
+    [$berubah, $folder] = [[], [1 => [], 2 => []]];
     $pemeriksa = new PemeriksaBerkas($h['web']);
     foreach ($sidik['berkas'] as $alamat => $c) {
-      if ($c['l'] ?? 0) {
-        $c['h'] === '' || $dilewati[] = [$pemeriksa->tulis($alamat), $c['h']];
+      if (($c['l'] ?? 0) && $c['h'] !== '') {
+        $folder[$c['l']][] = [$pemeriksa->tulis($alamat), $c['h']];
       }
       if (! self::berbahaya($c) && self::berubah($c)) {
         $berubah[] = [$pemeriksa->tulis($alamat), match (true) {
@@ -514,7 +514,8 @@ final class Pemeriksa
       'jumlah_bahaya' => $jumlah,
       'berubah' => array_slice($berubah, 0, self::MAKS_TAMPIL),
       'jumlah_berubah' => count($berubah),
-      'dilewati' => $dilewati,
+      'dilewati' => $folder[1],
+      'situs' => $folder[2],
     ] + $h);
     @touch(self::jalur('hasil'), $h['waktu']); // jadwal berikutnya dihitung dari pemeriksaannya, bukan dari tombol yang ditekan
   }
@@ -600,7 +601,7 @@ final class Pemeriksa
   {
     [$jenis, $alamat] = explode(':', $baris, 2);
 
-    return $jenis === 'lain' ? substr($alamat, 0, (int) strrpos($alamat, ':')) : $alamat;
+    return $jenis === 'lain' || $jenis === 'situs' ? substr($alamat, 0, (int) strrpos($alamat, ':')) : $alamat;
   }
 
   // --- penyimpanan

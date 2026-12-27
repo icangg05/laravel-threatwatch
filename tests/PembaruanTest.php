@@ -120,11 +120,12 @@ class PembaruanTest extends TestCase
     $this->get('/threatwatch/pemeriksaan')->assertSee('Gagal, paket lama dikembalikan')->assertSee('/ menjawab 500')->assertSee('Class &lt;b&gt;hilang', false);
 
     $this->post('/threatwatch/pemeriksaan/pembaruan/tutup')->assertRedirect('/threatwatch/pemeriksaan');
-    $this->get('/threatwatch/pemeriksaan')->assertSee('Paket sudah diperbarui')->assertDontSee('Gagal, paket lama dikembalikan');
+    $this->get('/threatwatch/pemeriksaan')->assertDontSee('Gagal, paket lama dikembalikan')
+      ->assertSee('Versi sebelumnya bisa dikembalikan sampai ' . \Threatwatch\Tampilan::tanggal(now()->addDays(30)))->assertSee('data-dialog="dialog-kembalikan"', false)->assertDontSee('Unduh composer.lock')->assertDontSee('sudah diperbarui');
 
     // Vendor yang diunggah lewat cara lain: cadangan itu tidak cocok lagi.
     $this->isi('vendor/composer/installed.json', '{"packages": [1]}');
-    $this->get('/threatwatch/pemeriksaan')->assertDontSee('dialog-kembalikan')->assertDontSee('sudah diperbarui');
+    $this->get('/threatwatch/pemeriksaan')->assertDontSee('dialog-kembalikan')->assertDontSee('bisa dikembalikan sampai');
   }
 
   public function test_hanya_untuk_yang_sudah_masuk(): void

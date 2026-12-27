@@ -17,6 +17,7 @@ final class PemeriksaBerkas
   public const LABEL = [
     'webshell' => 'Ciri webshell: bisa menjalankan perintah dari luar',
     'pengunggah' => 'Pintu belakang: siapa pun bisa menaruh berkas di server ini',
+    'samaran' => 'Halaman palsu: Google melihat isi yang berbeda dari pengunjung',
     'gambar' => 'Kode PHP di dalam gambar',
     'htaccess' => 'Pengaturan server web yang disusupi',
     'unggahan' => 'Skrip di folder unggahan',
@@ -25,7 +26,7 @@ final class PemeriksaBerkas
   ];
 
   /** Hampir pasti milik penyusup, jadi hanya bisa ditandai aman satu per satu. */
-  public const GAWAT = ['webshell', 'pengunggah'];
+  public const GAWAT = ['webshell', 'pengunggah', 'samaran'];
 
   /**
    * Huruf dalam [ ] supaya berkas ini sendiri tidak dianggap webshell atau sisipan judi. Polanya sengaja sempit: kode paket
@@ -36,6 +37,7 @@ final class PemeriksaBerkas
     '~\b(eval|assert|system|exec|shell_exec|passthru|popen|proc_open|pcntl_exec|call_user_func(_array)?|create_function)\s*\(\s*[@(\s]*(\w+\s*\(\s*){0,2}\$_(GET|POST|REQUEST|COOKIE|FILES|SERVER\s*\[\s*[\'"]HTTP_)~i',
     '~\b(include|require)(_once)?[\s(@]+\$_(GET|POST|REQUEST|COOKIE)\b~i',
     '~\$_(GET|POST|REQUEST|COOKIE)\s*\[[^\]]{1,40}\]\s*\(|`[^`\n]{0,80}\$_(GET|POST|REQUEST|COOKIE)\b~i',
+    '~\$\w+\s*\[\s*\d+\s*\]\s*\(\s*\$\w+\s*\[\s*\d+\s*\]\s*\)\s*\(~',
     '~\$\{\s*["\'](\\\\x[0-9a-f]{2}|\\\\[0-7]{2,3}){4,}~i',
     '~\bpreg_replace\s*\(\s*([\'"])(.)[^\'"]{0,60}\2[a-z]*e[a-z]*\1\s*,[^;]{0,120}\$_~i',
     '~[F]ilesMan|\b[b]374k|\b[W]SO_VERSION|\b[c]99sh|\b[r]57shell|[I]ndoXploit|\b[A]lfa ?Shell|[G]ecko ?Shell|[M]arijuana ?Shell|[P]HPSPY|[w]eevely|[p]0wny|[A]nonymous ?Fox|[0]byt3m1n1|\b[M]ini ?Shell\b|[t]inyfilemanager~i',
@@ -46,8 +48,12 @@ final class PemeriksaBerkas
 
   private const ACAK = '~[\'"][A-Za-z0-9+/=]{2000}~';
 
-  /** Menaruh kiriman pengunjung menjadi berkas. Hanya dicari di skrip yang memang tidak semestinya ada: di kode aplikasi, ini wajar. */
+  /** Menaruh kiriman pengunjung menjadi berkas. Tidak dicari di kode proyek ini sendiri: di sana wajar. */
   private const PENGUNGGAH = '~\b(move_uploaded_file|copy)\s*\(\s*\$_FILES\b|\bfile_put_contents\s*\([^;]{0,160}\$_(GET|POST|REQUEST|COOKIE|FILES)\b~i';
+
+  /** Bot atau pengunjung dari Google diberi berkas lain, lalu berhenti. Hanya dicari di skrip yang membaca HTTP_USER_AGENT atau HTTP_REFERER. */
+  private const SAMARAN = '~\b(stri?pos|str_contains|stristr|strstr|preg_match)\s*\([^;{}]{0,300}?\b(google|bing|bot|crawler|spider)[^;{}]{0,1500}?[){]\s*\{?\s*'
+    . '((echo|print|die|exit)[\s(@]+(file_get_contents|curl_exec|base64_decode|gzinflate)\s*\(|readfile\s*\(|(include|require)(_once)?\b[^;{}]{1,160}(\.(txt|html?|log|dat|jpe?g|png|gif|ico|css)\b|;\s*(exit|die)\b))~i';
 
   private const HTACCESS = [
     '~^\s*(AddType|AddHandler)\s+\S*php\S*\s[^\n]*\.?\b(jpe?g|png|gif|ico|webp|svg|txt|html?|css|js|pdf|log)\b~mi',
@@ -134,9 +140,15 @@ final class PemeriksaBerkas
     for ($i = 0; $tumpukan && ($i === 0 || microtime(true) < $batas); $i++) { // paling sedikit satu folder, supaya selalu maju
       [$jenis, $folder] = array_pop($tumpukan);
       $utama = in_array($folder, $akar, true);
-      if (! $utama && $lain = $jenis === 'web' ? self::aplikasiLain($folder) : null) {
-        $daftar[] = "lain:$folder:$lain";
-        continue;
+      if (! $utama && $jenis === 'web') {
+        if ($lain = self::aplikasiLain($folder)) {
+          $daftar[] = "lain:$folder:$lain";
+          continue;
+        }
+        if ($situs = self::situsLain($folder)) {
+          $daftar[] = "situs:$folder:$situs";
+          $jenis = 'tetangga';
+        }
       }
       if (! $isi = @scandir($folder)) {
         $daftar[] = "lain:$folder:tidak bisa dibaca";
@@ -153,7 +165,7 @@ final class PemeriksaBerkas
           if (! in_array($alamat, $akar, true) && $alamat !== $simpanan) {
             $tumpukan[] = [$jenis, $alamat];
           }
-        } elseif (preg_match(self::DIPERIKSA[$jenis], $alamat)) {
+        } elseif (preg_match(self::DIPERIKSA[$jenis === 'tetangga' ? 'web' : $jenis], $alamat)) {
           $daftar[] = "$jenis:$alamat";
         }
       }
@@ -172,9 +184,9 @@ final class PemeriksaBerkas
   public function periksa(string $baris, ?array $lama, bool $ulang, bool $sah): ?array
   {
     [$jenis, $alamat] = explode(':', $baris, 2);
-    if ($jenis === 'lain') {
+    if ($jenis === 'lain' || $jenis === 'situs') {
       $titik = strrpos($alamat, ':');
-      $catatan = ['s' => '', 'h' => substr($alamat, $titik + 1), 't' => null, 'l' => 1];
+      $catatan = ['s' => '', 'h' => substr($alamat, $titik + 1), 't' => null, 'l' => $jenis === 'lain' ? 1 : 2];
       $alamat = substr($alamat, 0, $titik);
     } else {
       clearstatcache(true, $alamat);
@@ -188,7 +200,8 @@ final class PemeriksaBerkas
         : ['s' => max($stat['mtime'], $stat['ctime']) >= time() - 1 ? "$keadaan~" : $keadaan] + $this->baca($jenis, $alamat, $stat);
     }
 
-    $diikuti = $jenis !== 'unggahan' && $jenis !== 'sementara' && ! preg_match(self::GAMBAR, $alamat);
+    // Situs lain yang baru muncul tidak perlu diikuti foldernya: semua skrip di dalamnya sudah tercatat baru.
+    $diikuti = ! in_array($jenis, ['unggahan', 'sementara', 'situs'], true) && ! preg_match(self::GAMBAR, $alamat);
     $catatan['d'] = match (true) {
       ! $diikuti => null,
       $sah => $catatan['h'],
@@ -208,7 +221,8 @@ final class PemeriksaBerkas
       return true;
     }
     $atur = preg_match('~/\.(htaccess|user\.ini)$~', $alamat) === 1;
-    if ($this->pintu($alamat) || ($atur && in_array(dirname($alamat), [$this->dasar, $this->publik, $this->web], true))) {
+    if ($this->pintu($alamat) || ($atur && in_array(dirname($alamat), [$this->dasar, $this->publik, $this->web], true))
+      || (($atur || basename($alamat) === 'index.php') && self::situsLain(dirname($alamat)))) {
       return false;
     }
 
@@ -273,12 +287,18 @@ final class PemeriksaBerkas
       if (preg_match(self::ACAK, $isi) && preg_match(self::TERSEMBUNYI, $isi, $m, PREG_OFFSET_CAPTURE)) {
         return ['webshell', self::cuplikan($isi, $m[0][1])];
       }
+      if (preg_match('~HTTP_(USER_AGENT|REFERER)~', $isi) && preg_match(self::SAMARAN, $isi, $m, PREG_OFFSET_CAPTURE)) {
+        return ['samaran', self::cuplikan($isi, $m[0][1])];
+      }
     }
 
     if ($skrip && $jenis !== 'kode' && $jenis !== 'sementara' && ! self::kosong($isi) && ! $this->pintu($alamat)) {
-      return preg_match(self::PENGUNGGAH, $isi, $m, PREG_OFFSET_CAPTURE)
-        ? ['pengunggah', self::cuplikan($isi, $m[0][1])]
-        : [$jenis === 'unggahan' ? 'unggahan' : 'asing', self::cuplikan($isi, 0)];
+      if (preg_match(self::PENGUNGGAH, $isi, $m, PREG_OFFSET_CAPTURE)) {
+        return ['pengunggah', self::cuplikan($isi, $m[0][1])];
+      }
+      if ($jenis !== 'tetangga') {
+        return [$jenis === 'unggahan' ? 'unggahan' : 'asing', self::cuplikan($isi, 0)];
+      }
     }
 
     $judi = $jenis === 'sementara' ? [] : self::judi($isi);
@@ -315,6 +335,19 @@ final class PemeriksaBerkas
     return match (true) {
       is_file("$folder/wp-includes/version.php") => 'WordPress',
       is_file("$folder/artisan") && is_file("$folder/bootstrap/app.php") => 'aplikasi Laravel lain',
+      default => null,
+    };
+  }
+
+  /**
+   * Situs lain yang kodenya dikenali, mis. folder subdomain di public_html. Skripnya memang semestinya ada, jadi yang dicari
+   * hanya ciri jahat dan perubahannya. Folder tanpa aplikasi yang dikenali tetap dianggap asing.
+   */
+  private static function situsLain(string $folder): ?string
+  {
+    return match (true) {
+      is_file("$folder/system/core/CodeIgniter.php") && is_dir("$folder/application") => 'CodeIgniter',
+      is_file("$folder/index.php") && preg_match('~LARAVEL_START.*bootstrap/app\.php~s', (string) @file_get_contents("$folder/index.php", length: 4096)) === 1 => 'Laravel',
       default => null,
     };
   }
