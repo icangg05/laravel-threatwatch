@@ -38,6 +38,9 @@
           <label class="isian"><span class="nama">Halaman 404 dalam 1 menit</span><input type="number" name="banyak_404" min="10" max="1000" required value="{{ $isi('banyak_404') }}"><small>Tanda pemindai yang menebak-nebak alamat.</small></label>
           <label class="isian"><span class="nama">Permintaan per menit</span><input type="number" name="permintaan_per_menit" min="60" max="10000" required value="{{ $isi('permintaan_per_menit') }}"><small>Lebih dari ini ditahan sampai menit berikutnya, tidak diblokir.</small></label>
         </div>
+        <div class="daftar-pilihan">
+          <div><label><input type="checkbox" name="bertingkat" value="1" @checked(old('mode') === null ? $a['bertingkat'] : old('bertingkat'))><b>Hukuman bertingkat</b><span>IP yang menyerang lagi setelah blokirnya habis diblokir 30 hari, lalu permanen. Hitungannya kembali ke awal bila IP itu Anda lepas, atau 90 hari tidak menyerang. Salah sandi dan nama terlarang tidak ikut bertingkat.</span></label></div>
+        </div>
       </section>
     </form>
 
@@ -66,7 +69,8 @@
           @include('threatwatch::sandi', ['nama' => 'sandi_sekarang', 'label' => 'Sandi sekarang', 'otomatis' => 'current-password'])
           @include('threatwatch::sandi', ['nama' => 'sandi_baru', 'label' => 'Sandi baru', 'otomatis' => 'new-password', 'baru' => true, 'catatan' => 'Minimal 12 karakter.'])
           @include('threatwatch::sandi', ['nama' => 'sandi_baru_confirmation', 'label' => 'Ulangi sandi baru', 'otomatis' => 'new-password', 'baru' => true])
-          <div class="aksi"><button>Ganti sandi</button></div>
+          <small class="redup" data-kabar-sandi role="status"></small>
+          <div class="aksi"><button type="button" data-buat-sandi>@include('threatwatch::ikon', ['nama' => 'kunci'])Buat sandi acak</button><button>Ganti sandi</button></div>
         </div>
       </form>
     </div>

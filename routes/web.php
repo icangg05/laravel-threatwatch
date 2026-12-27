@@ -23,6 +23,7 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::get('/lalu-lintas/unduh', 'unduh')->name('lalu-lintas.unduh');
     Route::get('/blokir', 'blokir')->name('blokir');
     Route::post('/blokir', 'simpanBlokir')->name('blokir.simpan');
+    Route::post('/blokir/massal', 'massal')->name('blokir.massal');
     Route::post('/blokir/{id}/permanen', 'permanen')->whereNumber('id')->name('blokir.permanen');
     Route::post('/blokir/{id}/lepas', 'lepas')->whereNumber('id')->name('blokir.lepas');
     Route::get('/pengaturan', 'pengaturan')->name('pengaturan');

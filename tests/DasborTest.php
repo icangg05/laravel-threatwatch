@@ -29,6 +29,8 @@ class DasborTest extends TestCase
       $this->get('/threatwatch')->assertNotFound();
       $this->getJson('/threatwatch/lalu-lintas?sejak=0')->assertNotFound();
       $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 0, 'alasan' => 'x'])->assertNotFound();
+      $this->post('/threatwatch/blokir/massal', ['tindakan' => 'lepas', 'id' => [1]])->assertNotFound();
+      $this->getJson('/threatwatch/pemilik-ip?ip=36.85.1.3')->assertNotFound();
     }
     $this->assertSame(0, Blokir::count());
   }
@@ -115,6 +117,18 @@ class DasborTest extends TestCase
     $this->assertStringContainsString('immutable', $r->headers->get('Cache-Control'));
     $this->assertSame([], $r->headers->getCookies());
     $this->get('/threatwatch/font/lain')->assertNotFound();
+  }
+
+  public function test_tombol_tema_ada_di_header_setiap_halaman(): void
+  {
+    $masuk = $this->get(TautanMasuk::alamat())->assertOk()->getContent();
+    $this->assertSame(1, substr_count($masuk, '<button type="button" class="polos ganti-tema"'));
+    $this->sebagaiAdmin();
+    foreach (['', '/lalu-lintas', '/blokir', '/notifikasi', '/pengaturan'] as $halaman) {
+      $isi = $this->get("/threatwatch$halaman")->assertOk()->getContent();
+      $this->assertSame(1, substr_count($isi, '<button type="button" class="polos ganti-tema"'), $halaman);
+      $this->assertMatchesRegularExpression('~<header class="kepala">(?:(?!</header>).)*data-ganti-tema~s', $isi, $halaman);
+    }
   }
 
   public function test_hasil_tindakan_dan_galat_menjadi_toast(): void
@@ -317,6 +331,70 @@ class DasborTest extends TestCase
     $this->post('/threatwatch/blokir', ['ip' => '127.0.0.1', 'lama' => 0, 'alasan' => 'x'])->assertSessionHasErrors('ip');
   }
 
+  public function test_tindakan_massal_di_halaman_blokir(): void
+  {
+    // Semua baris di halaman ini sudah diperiksa waktu dicatat; pemeriksaan DNS untuk puluhan IP bisa bermenit-menit.
+    $this->app->bind(BotResmi::class, fn () => new BotResmi(fn () => $this->fail('tidak perlu memeriksa DNS lagi'), fn () => []));
+    $daftar = app(DaftarBlokir::class);
+    foreach (['36.85.1.3', '36.85.1.4', '2404:c0:1:2::1'] as $ip) {
+      $daftar->blokir($ip, 3600, 'Cari webshell');
+    }
+    $daftar->blokir('36.85.1.5', null, 'x');
+    foreach (['36.85.2.1', '36.85.2.2', '36.85.2.3', self::TAMU] as $ip) {
+      $daftar->usulkan($ip, 'Cari celah WordPress');
+    }
+    $this->sebagaiAdmin();
+    $id = fn (string ...$ip) => Blokir::whereIn('ip', $ip)->whereNull('dilepas_pada')->pluck('id')->all();
+    $kirim = fn (string $tindakan, array $id, array $lain = []) => $this->from('/threatwatch/blokir')->followingRedirects()->post('/threatwatch/blokir/massal', compact('tindakan', 'id') + $lain)->assertOk();
+
+    $tetap = $id('36.85.1.5');
+    $kirim('permanen', $id('36.85.1.3', '2404:c0:1:2::1', '36.85.1.5'))->assertSee('2 IP diblokir permanen.')->assertDontSee('Belum berhasil');
+    $this->assertSame(['36.85.1.5', '36.85.1.3', '2404:c0:1:2::1'], Blokir::aktif()->whereNull('sampai')->orderBy('id')->pluck('ip')->all());
+    $this->assertSame($tetap, $id('36.85.1.5'), 'yang sudah permanen tidak dicatat ulang');
+    $this->assertSame(['Cari webshell', 'manual', 'threatwatch'], array_values(Blokir::aktif()->where('ip', '36.85.1.3')->sole()->only('alasan', 'sumber', 'oleh')));
+
+    $kirim('abaikan', [...$id('36.85.2.1'), ...$id('36.85.1.3')])->assertSee('1 usulan diabaikan.');
+    $this->assertFileExists($this->berkasBlokir('36.85.1.3'), 'tindakan untuk usulan tidak menyentuh yang diblokir');
+    $kirim('lepas', $id('36.85.2.2'))->assertSee('Tidak ada yang berubah');
+    $this->assertCount(1, $id('36.85.2.2'), 'dan sebaliknya');
+
+    $kirim('blokir', $id('36.85.2.2', '36.85.2.3', self::TAMU), ['lama' => 172800])
+      ->assertSee('2 IP diblokir selama 2 hari.')->assertSee(self::TAMU . ': Itu IP yang sedang Anda pakai.');
+    $this->assertEqualsWithDelta(172800, now()->diffInSeconds(Blokir::aktif()->where('ip', '36.85.2.2')->sole()->sampai), 5);
+    $this->assertFileDoesNotExist($this->berkasBlokir(self::TAMU));
+
+    $semua = Blokir::aktif()->pluck('id')->all();
+    $kirim('lepas', $semua)->assertSee('Blokir 6 IP dilepas.');
+    $this->assertSame(0, Blokir::aktif()->count());
+    $this->assertFileDoesNotExist($this->berkasBlokir('2404:c0:1:2::1'));
+    $kirim('lepas', $semua)->assertSee('Tidak ada yang berubah');
+
+    $kirim('lepas', [])->assertSee('Belum ada IP yang dipilih.');
+    $kirim('lepas', range(1, 501))->assertSee('Paling banyak 500 IP sekali jalan.');
+    foreach ([['tindakan' => 'hapus', 'id' => [1]], ['tindakan' => 'blokir', 'id' => [1]], ['tindakan' => 'blokir', 'id' => [1], 'lama' => 5], ['tindakan' => 'lepas', 'id' => ['x']]] as $salah) {
+      $this->post('/threatwatch/blokir/massal', $salah)->assertSessionHasErrors();
+    }
+  }
+
+  public function test_kotak_centang_dan_ikon_pemilik_ip(): void
+  {
+    $this->get('/cari?q=<script>alert(1)</script>');
+    app(DaftarBlokir::class)->blokir('36.85.9.9', null, 'x');
+    app(DaftarBlokir::class)->blokir('36.85.9.10', 3600, 'x');
+    app(DaftarBlokir::class)->usulkan('2404:c0:1:2::1', 'x');
+    $this->sebagaiAdmin();
+
+    $isi = $this->get('/threatwatch/blokir')->assertOk()->assertSee('data-cek-ip="36.85.9.9"', false)->assertSee('data-cek-ip="2404:c0:1:2::1"', false)
+      ->assertSee('id="tw-massal-aktif"', false)->assertSee('id="tw-massal-usulan"', false)->assertDontSee('id="dialog-pemilik"', false)->getContent();
+    $this->assertSame([2, 1], [substr_count($isi, 'form="tw-massal-aktif"'), substr_count($isi, 'form="tw-massal-usulan"')]);
+    $this->assertSame(1, preg_match_all('/data-pilih="[^"]+"\s+data-permanen/', $isi), 'yang sudah permanen ditandai');
+
+    $ikon = 'data-cek-ip="' . self::TAMU . '"';
+    $this->get('/threatwatch/lalu-lintas')->assertSee($ikon, false)->assertSee('id="dialog-pemilik"', false);
+    $this->assertStringContainsString($ikon, $this->getJson('/threatwatch/lalu-lintas?sejak=0')->json('html'), 'baris yang menyusul juga punya ikonnya');
+    $this->get('/threatwatch')->assertSee(self::TAMU)->assertDontSee('data-cek-ip="', false);
+  }
+
   public function test_pengaturan_disimpan_dan_langsung_berlaku(): void
   {
     app(DaftarBlokir::class)->blokir('36.85.9.9', null, 'x');
@@ -329,6 +407,10 @@ class DasborTest extends TestCase
     $this->assertTrue($aturan->melindungi());
     $this->assertSame([5, ['admin', 'root'], ['36.85.9.0/24']], [$aturan->ambil('serangan'), $aturan->ambil('nama_terlarang'), $aturan->ambil('daftar_putih')]);
     $this->assertSame(0, Blokir::aktif()->count(), 'IP di daftar putih dibebaskan');
+    $this->assertFalse($aturan->ambil('bertingkat'), 'kotak yang tidak dicentang berarti mati');
+    $this->post('/threatwatch/pengaturan', ['bertingkat' => '1'] + $isi)->assertSessionHasNoErrors();
+    $this->assertTrue($this->app->make(Pengaturan::class)->ambil('bertingkat'));
+    $this->get('/threatwatch/pengaturan')->assertSee('name="bertingkat" value="1" checked', false)->assertSee('data-buat-sandi', false);
 
     foreach (['bukan-ip', '1.2.3.4/99', '0.0.0.0/0'] as $salah) {
       $this->post('/threatwatch/pengaturan', ['daftar_putih' => $salah] + $isi)->assertSessionHasErrors('daftar_putih');
@@ -337,10 +419,32 @@ class DasborTest extends TestCase
 
   public function test_pemilik_ip(): void
   {
-    Http::fake(['rdap.org/*' => Http::response(['name' => 'TELKOMNET', 'country' => 'ID', 'entities' => [['roles' => ['registrant'], 'vcardArray' => ['vcard', [['fn', [], 'text', 'PT Telkom Indonesia']]]]]])]);
+    $kartu = fn (string $peran, string $nama, ?string $jenis = null) => ['roles' => [$peran], 'vcardArray' => ['vcard', [...($jenis ? [['kind', [], 'text', $jenis]] : []), ['fn', [], 'text', $nama]]]];
+    Http::fake([
+      '*/36.85.1.3' => Http::response(['name' => 'TELKOMNET', 'country' => 'ID', 'startAddress' => '36.80.0.0', 'endAddress' => '36.95.255.255', 'entities' => [$kartu('abuse', 'Petugas'), $kartu('registrant', 'PT Telkom Indonesia')]]),
+      // Asia Pasifik: kontaknya petugas teknis, nama perusahaannya di keterangan.
+      '*/203.83.40.8' => Http::response(['name' => 'MYREPUBLIC-ID', 'country' => 'ID', 'entities' => [$kartu('technical', 'Nama Petugas', 'individual')], 'remarks' => [['title' => 'remarks', 'description' => ['Lapor ke …']], ['title' => 'description', 'description' => ['PT. Eka Mas Republik', 'Internet Service Provider']]]]),
+      // Eropa: pemegang haknya bisa beberapa, yang perorangan bukan perusahaannya.
+      '*/185.220.101.1' => Http::response(['name' => 'ARTIKEL10', 'country' => 'DE', 'entities' => [$kartu('registrant', 'ARTIKEL10-MNT', 'individual'), $kartu('registrant', 'Artikel10 e.V.', 'org')]]),
+      '*/102.130.113.1' => Http::response(['country' => 'ZA', 'entities' => [$kartu('technical', 'Nama Petugas', 'individual')]]),
+      '*/8.8.8.8' => Http::response(['handle' => 'x']),
+      '*' => Http::response('', 429),
+    ]);
     $this->sebagaiAdmin();
-    $this->getJson('/threatwatch/pemilik-ip?ip=36.85.1.3')->assertExactJson(['pemilik' => 'PT Telkom Indonesia · TELKOMNET · ID']);
-    $this->getJson('/threatwatch/pemilik-ip?ip=192.168.1.1')->assertExactJson(['pemilik' => 'IP lokal']);
-    Http::assertSentCount(1);
+    $cek = fn (string $ip) => $this->getJson("/threatwatch/pemilik-ip?ip=$ip");
+
+    $cek('36.85.1.3')->assertExactJson(['pemilik' => 'PT Telkom Indonesia · TELKOMNET · Indonesia', 'rincian' => ['pemilik' => 'PT Telkom Indonesia', 'jaringan' => 'TELKOMNET', 'negara' => 'Indonesia', 'rentang' => '36.80.0.0 – 36.95.255.255']]);
+    $cek('203.83.40.8')->assertJsonPath('pemilik', 'PT. Eka Mas Republik · MYREPUBLIC-ID · Indonesia');
+    $cek('185.220.101.1')->assertJsonPath('pemilik', 'Artikel10 e.V. · ARTIKEL10 · Jerman');
+    $cek('102.130.113.1')->assertExactJson(['pemilik' => 'Afrika Selatan', 'rincian' => ['negara' => 'Afrika Selatan']]);
+    $this->assertStringContainsString('"rincian":{}', $cek('8.8.8.8')->assertJsonPath('pemilik', 'Tidak diketahui')->getContent());
+    $cek('192.168.1.1')->assertExactJson(['pemilik' => 'IP lokal']);
+    Http::assertSentCount(5);
+
+    $cek('36.85.1.3')->assertJsonPath('rincian.negara', 'Indonesia');
+    $cek('8.8.8.8')->assertOk();
+    Http::assertSentCount(5); // diingat sehari
+    $cek('9.9.9.9')->assertStatus(502)->assertExactJson(['pemilik' => 'Tidak bisa diperiksa sekarang']);
+    $cek('bukan-ip')->assertStatus(422);
   }
 }

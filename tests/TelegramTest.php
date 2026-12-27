@@ -127,6 +127,16 @@ class TelegramTest extends TestCase
     $this->assertSame('-100999888777', $telegram->atur()['tujuan']);
   }
 
+  public function test_pesan_menyebut_domain_dari_app_url(): void
+  {
+    foreach (['https://www.contoh.go.id/' => 'Laravel|🌐 www.contoh.go.id', 'http://localhost:8002' => 'Laravel (lokal)|🌐 localhost:8002'] as $url => $harap) {
+      config(['app.url' => $url]);
+      foreach ([Notifikasi::tersambung(), ...array_map(Notifikasi::contoh(...), array_keys(Telegram::JENIS))] as $teks) {
+        $this->assertStringContainsString(' · ' . str_replace('|', "\n", $harap) . "\n\n", $teks);
+      }
+    }
+  }
+
   public function test_contoh_setiap_jenis_bisa_dicoba(): void
   {
     $this->sebagaiAdmin();
@@ -151,7 +161,7 @@ class TelegramTest extends TestCase
     }
     [$teks] = $this->terkirim();
     $this->assertCount(1, $this->terkirim());
-    $this->assertStringStartsWith("⚠️ <b>Usulan blokir</b> · Laravel (lokal)\n\nIP: <code>36.85.1.2</code> 🇮🇩 Indonesia\nAlasan: <b>Cari file rahasia (.env, .git)</b>\nHalaman: <code>/.aws/config?", $teks);
+    $this->assertStringStartsWith("⚠️ <b>Usulan blokir</b> · Laravel (lokal)\n🌐 localhost\n\nIP: <code>36.85.1.2</code> 🇮🇩 Indonesia\nAlasan: <b>Cari file rahasia (.env, .git)</b>\nHalaman: <code>/.aws/config?", $teks);
     $this->assertStringNotContainsString('<b>x</b>', $teks);
 
     $this->lindungi();
@@ -160,7 +170,7 @@ class TelegramTest extends TestCase
       $this->get($alamat)->assertForbidden();
     }
     $this->assertCount(2, $this->terkirim());
-    $this->assertStringContainsString("<b>IP diblokir</b> · Laravel (lokal)\n\nIP: <code>45.1.1.1</code>\n", $this->terkirim()[1]);
+    $this->assertStringContainsString("<b>IP diblokir</b> · Laravel (lokal)\n🌐 localhost\n\nIP: <code>45.1.1.1</code>\n", $this->terkirim()[1]);
     $this->assertStringContainsString('Lama: <b>2 hari</b>, sampai ', $this->terkirim()[1]);
 
     app(DaftarBlokir::class)->blokir('45.1.1.2', 3600, 'Manual', 'manual', 'threatwatch');
@@ -202,7 +212,7 @@ class TelegramTest extends TestCase
     $this->assertSame([], $this->terkirim());
     array_map($masuk, [...array_fill(0, 5, 'salah'), 'rahasia-benar', 'rahasia-benar']);
     $this->assertCount(1, $this->terkirim());
-    $this->assertStringContainsString("Login berhasil setelah 5 kali salah sandi</b> · Laravel (lokal)\n\nAkun: <code>budi@contoh.go.id</code>\nIP: <code>36.85.1.2</code>", $this->terkirim()[0]);
+    $this->assertStringContainsString("Login berhasil setelah 5 kali salah sandi</b> · Laravel (lokal)\n🌐 localhost\n\nAkun: <code>budi@contoh.go.id</code>\nIP: <code>36.85.1.2</code>", $this->terkirim()[0]);
 
     $sandi = Akun::buat();
     $dasbor = fn (string $ip) => $this->dari($ip)->post(TautanMasuk::alamat(), ['username' => 'threatwatch', 'password' => $sandi]);
@@ -226,7 +236,7 @@ class TelegramTest extends TestCase
     $this->artisan('threatwatch:password')->assertSuccessful();
     $semua = $this->terkirim();
     $this->assertCount(4, $semua);
-    $this->assertStringContainsString("Mode diganti ke Lindungi</b> · Laravel (lokal)\n\nSerangan langsung ditolak, dan IP yang mengulanginya diblokir.\nOleh: <b>threatwatch</b> dari <code>36.85.1.2</code>", $semua[0]);
+    $this->assertStringContainsString("Mode diganti ke Lindungi</b> · Laravel (lokal)\n🌐 localhost\n\nSerangan langsung ditolak, dan IP yang mengulanginya diblokir.\nOleh: <b>threatwatch</b> dari <code>36.85.1.2</code>", $semua[0]);
     $this->assertStringContainsString('Link login dasbor diganti', $semua[1]);
     $this->assertStringContainsString('Sandi dasbor diganti', $semua[2]);
     $this->assertStringContainsString('Oleh: <b>terminal server</b>', $semua[3]);

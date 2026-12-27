@@ -17,6 +17,9 @@ use Throwable;
  */
 final class DaftarBlokir
 {
+  /** dilepas_oleh untuk baris yang digantikan blokir berikutnya; selain ini berarti sengaja dilepas. */
+  public const DIGANTI = 'diganti blokir baru';
+
   /** @return array{ip:string, sampai:?int, alasan:string}|null */
   public function periksa(string $ip): ?array
   {
@@ -39,16 +42,17 @@ final class DaftarBlokir
 
   /**
    * @param  int|null  $detik  null = permanen
+   * @param  bool  $terperiksa  sudah pasti bukan perayap asli, karena sedang diblokir atau diusulkan
    * @return string|null alasan IP ini tidak boleh diblokir, atau null bila berhasil
    */
-  public function blokir(string $ip, ?int $detik, string $alasan, string $sumber = 'otomatis', ?string $oleh = null): ?string
+  public function blokir(string $ip, ?int $detik, string $alasan, string $sumber = 'otomatis', ?string $oleh = null, bool $terperiksa = false): ?string
   {
     $ip = AlamatIp::baku($ip) ?? '';
     if ($tolak = $this->alasanTidakBoleh($ip)) {
       return $tolak;
     }
-    // Yang otomatis sudah diperiksa di Penilai.
-    if ($sumber === 'manual' && $mesin = app(BotResmi::class)->milik($ip)) {
+    // Yang otomatis sudah diperiksa di Penilai. Pemeriksaannya lewat DNS, dan bisa beberapa detik per IP.
+    if ($sumber === 'manual' && ! $terperiksa && $mesin = app(BotResmi::class)->milik($ip)) {
       return "Ini perayap asli $mesin, sudah diperiksa lewat DNS. Bila diblokir, situs ini bisa hilang dari pencarian $mesin.";
     }
 
@@ -66,7 +70,7 @@ final class DaftarBlokir
 
     // Riwayat lama jaringan ini (termasuk usulan) digantikan yang baru.
     $this->riwayat(function () use ($ip, $jaring, $alasan, $sumber, $oleh, $sampai) {
-      Blokir::where('jaring', $jaring)->whereNull('dilepas_pada')->update(['dilepas_pada' => now(), 'dilepas_oleh' => 'diganti blokir baru']);
+      Blokir::where('jaring', $jaring)->whereNull('dilepas_pada')->update(['dilepas_pada' => now(), 'dilepas_oleh' => self::DIGANTI]);
       Blokir::create(compact('ip', 'jaring', 'sumber', 'oleh', 'sampai') + ['alasan' => mb_substr($alasan, 0, 150), 'dibuat_pada' => now()]);
     });
 

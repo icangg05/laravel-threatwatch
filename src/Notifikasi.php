@@ -152,7 +152,7 @@ final class Notifikasi
 
   public static function tersambung(): string
   {
-    return '✅ <b>Telegram tersambung</b> · ' . self::situs() . "\nNotifikasi keamanan situs ini akan masuk ke sini.";
+    return '✅ <b>Telegram tersambung</b> · ' . self::situs() . "\n\nNotifikasi keamanan situs ini akan masuk ke sini.";
   }
 
   /** Contoh sebuah jenis notifikasi, untuk tombol Coba di dasbor. */
@@ -229,7 +229,7 @@ final class Notifikasi
           ->selectRaw('max(ip) as ip, max(negara) as negara, count(*) as n')->groupBy('jaring')->orderByDesc('n')->limit(3)->get()->all(),
       );
     } catch (Throwable) {
-      return '📊 <b>Ringkasan harian</b> · ' . self::situs() . "\nCatatannya belum bisa dibaca. Periksa database situs ini.";
+      return '📊 <b>Ringkasan harian</b> · ' . self::situs() . "\n\nCatatannya belum bisa dibaca. Periksa database situs ini.";
     }
   }
 
@@ -310,13 +310,19 @@ final class Notifikasi
     return implode("\n", array_filter($baris, fn ($b) => $b !== null));
   }
 
-  /** Nama situsnya, ditandai bila ini salinan di komputer sendiri. */
+  /**
+   * Nama situsnya (ditandai bila ini salinan di komputer sendiri), lalu domainnya di baris kedua. Domainnya dari APP_URL,
+   * bukan dari permintaan yang sedang berjalan: penyerang bisa mengarang header Host.
+   */
   private static function situs(): string
   {
     $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
     $lokal = $host === 'localhost' || preg_match('~\.(test|local|localhost)$~', $host) || (AlamatIp::baku($host) && AlamatIp::lokal($host));
 
-    return self::teks((string) config('threatwatch.tampilan.nama')) . ($lokal ? ' (lokal)' : '');
+    $port = parse_url((string) config('app.url'), PHP_URL_PORT);
+
+    return self::teks((string) config('threatwatch.tampilan.nama')) . ($lokal ? ' (lokal)' : '')
+      . ($host === '' ? '' : "\n🌐 " . self::teks($host . ($port ? ":$port" : '')));
   }
 
   /** "<b>2 hari</b>, sampai 29 Des 14.20 WITA". */

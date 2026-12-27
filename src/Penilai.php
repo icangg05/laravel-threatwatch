@@ -17,6 +17,11 @@ final class Penilai
   /** Serangan yang sama persis baru dihitung lagi setiap sekian kali diulang. */
   private const ULANG = 10;
 
+  /** Hukuman bertingkat: lama blokir kedua dalam detik (yang ketiga permanen), dan sekian hari tanpa serangan menghapus hitungannya. */
+  private const KEDUA = 30 * 86400;
+
+  private const LUPA = 90;
+
   public function __construct(
     private Pengaturan $aturan,
     private DaftarBlokir $daftar,
@@ -94,9 +99,50 @@ final class Penilai
       return;
     }
 
-    $this->aturan->melindungi()
-      ? $this->daftar->blokir($c->ip, (int) $this->aturan->ambil('lama_blokir'), $alasan)
-      : $this->daftar->usulkan($c->ip, $alasan);
+    if (! $this->aturan->melindungi()) {
+      $this->daftar->usulkan($c->ip, $alasan);
+
+      return;
+    }
+
+    [$lama, $ke] = $this->hukuman($c);
+    $this->daftar->blokir($c->ip, $lama, $ke > 1 ? "Blokir ke-$ke: $alasan" : $alasan);
+  }
+
+  /**
+   * Penyerang yang kembali setelah blokirnya habis dihukum lebih lama. Yang dihitung hanya blokir yang benar-benar dijalani
+   * sampai habis, setelah terakhir kali IP ini dilepas atau usulannya diabaikan. Blokir karena login tidak ikut: satu kantor
+   * memakai satu IP, dan pegawai yang lupa sandi tidak boleh membuat kantornya terblokir permanen.
+   *
+   * @return array{?int, int} lamanya dalam detik (null = permanen), dan ini blokir yang ke berapa
+   */
+  private function hukuman(Catatan $c): array
+  {
+    $lama = (int) $this->aturan->ambil('lama_blokir');
+    if (! $this->aturan->ambil('bertingkat')) {
+      return [$lama, 1];
+    }
+
+    $riwayat = fn () => Blokir::where('jaring', $c->jaring);
+    $dilepas = (int) $riwayat()->whereNotNull('dilepas_pada')
+      ->where(fn ($q) => $q->whereNull('dilepas_oleh')->orWhere('dilepas_oleh', '!=', DaftarBlokir::DIGANTI))->max('id');
+    $dijalani = $riwayat()->where('id', '>', $dilepas)->where('usulan', false)->where('sumber', '!=', 'login')
+      ->where('sampai', '<=', now())->where(fn ($q) => $q->whereNull('dilepas_pada')->orWhereColumn('dilepas_pada', '>=', 'sampai'))
+      ->orderByDesc('id')->get();
+
+    [$kali, $berikutnya] = [0, now()];
+    foreach ($dijalani as $b) {
+      if ($b->sampai->lt($berikutnya->copy()->subDays(self::LUPA))) {
+        break;
+      }
+      [$kali, $berikutnya] = [$kali + 1, $b->dibuat_pada];
+    }
+
+    return [match ($kali) {
+      0 => $lama,
+      1 => max($lama, self::KEDUA),
+      default => null,
+    }, $kali + 1];
   }
 
   /** Kejadian dalam 1 jam terakhir; yang terjadi sebelum blokirnya dilepas (atau usulannya diabaikan) tidak dihitung lagi. */

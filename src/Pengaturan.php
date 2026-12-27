@@ -12,8 +12,11 @@ use Throwable;
  */
 final class Pengaturan
 {
-  /** Disimpan dengan cara yang sama, tetapi bukan aturan pemblokiran, jadi tidak ada di config. */
-  private const LAIN = ['telegram' => []];
+  /**
+   * Kunci yang mungkin tidak ada di config proyek: telegram memang bukan aturan pemblokiran, dan bertingkat baru ada sejak
+   * versi 1.3, sedangkan config yang sudah disalin ke proyek tidak ikut diperbarui.
+   */
+  private const LAIN = ['telegram' => [], 'bertingkat' => true];
 
   private ?array $nilai = null;
 

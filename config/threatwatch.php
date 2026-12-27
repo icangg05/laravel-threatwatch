@@ -43,6 +43,7 @@ return [
     'mode' => 'pantau',
     'serangan' => 3,                 // serangan berbeda dalam 1 jam; yang sama persis bertambah satu setiap 10 kali diulang
     'lama_blokir' => 2 * 86400,      // detik; juga untuk nama terlarang dan banyak 404
+    'bertingkat' => true,            // penyerang yang kembali: blokir kedua 30 hari, ketiga permanen (lihat README)
     'banyak_404' => 60,              // kali 404 dalam 1 menit
     'permintaan_per_menit' => 240,
     'gagal_login' => 10,             // kali salah sandi dalam 1 jam

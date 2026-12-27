@@ -9,7 +9,8 @@ Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). 
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
 - **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, atau login mencurigakan, ditambah ringkasan harian.
-- **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup.
+- **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup. Beberapa IP bisa dicentang lalu dilepas, dipermanenkan, diblokir, atau diabaikan sekaligus.
+- **Pemilik IP**: ikon di sebelah IP di Lalu lintas dan Blokir menanyakan perusahaan pemilik jaringannya ke rdap.org, misalnya operator seluler atau penyedia server.
 - Dasbor sendiri di `/threatwatch`, dengan akun terpisah dari aplikasi dan link login rahasia yang tidak bisa ditebak. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
 
 ## Memasang
@@ -98,13 +99,20 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | | Pantau (awal) | Lindungi |
 |---|---|---|
 | Pola serangan | dicatat | ditolak (403) |
-| 3 serangan berbeda dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari |
-| 60 halaman 404 dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari |
+| 3 serangan berbeda dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
+| 60 halaman 404 dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 hari | diblokir 1 hari |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | diblokir 2 hari saat itu juga | diblokir 2 hari saat itu juga |
 
 Serangan yang sama persis (alamat dan isinya) dihitung sekali, lalu bertambah satu setiap 10 kali diulang. Orang yang memuat ulang satu tautan rusak tidak ikut diblokir, sedangkan yang menghantam satu alamat terus-menerus tetap kena.
+
+**Hukuman bertingkat.** IP yang menyerang lagi setelah blokirnya habis diblokir 30 hari, dan berikutnya permanen. Alasannya tertulis di daftar, misalnya "Blokir ke-2: Cari webshell".
+
+- Yang dihitung hanya blokir yang dijalani sampai habis, termasuk blokir manual.
+- Hitungannya kembali ke awal bila IP itu dilepas atau usulannya diabaikan, atau bila 90 hari tidak menyerang.
+- Blokir karena login (salah sandi dan nama terlarang) tidak ikut bertingkat, karena satu kantor sering memakai satu IP.
+- Bisa dimatikan di **Pengaturan → Serangan**.
 
 Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail.com` dinilai sebagai `admin`. Bila ada akun dengan nama depan itu, misalnya `admin@situs-anda.id`, percobaannya hanya dihitung sebagai salah sandi, karena pemiliknya bisa saja salah menulis domain.
 
@@ -128,7 +136,7 @@ Diatur di dasbor, menu **Notifikasi**. Tidak perlu `.env`, antrean, atau cron.
 4. Buka `https://api.telegram.org/bot123456789:AAE…/getUpdates` di peramban. Kata `bot` tetap ditulis, langsung diikuti token Anda. Chat ID-nya angka setelah `"chat":{"id":`, diawali `-100`. Bila hasilnya `"result":[]`, ulangi langkah 3 lalu muat ulang.
 5. Isi token dan Chat ID di menu Notifikasi, lalu **Simpan**. Pesan uji langsung dikirim.
 
-Gambar untuk foto bot dan channel tersedia di folder [`art`](art). Satu bot dan satu channel bisa dipakai banyak situs, karena nama situsnya tertulis di setiap pesan.
+Gambar untuk foto bot dan channel tersedia di folder [`art`](art). Satu bot dan satu channel bisa dipakai banyak situs, karena nama dan domain situsnya (dari `APP_URL`) tertulis di setiap pesan.
 
 | Notifikasi | Kapan |
 |---|---|

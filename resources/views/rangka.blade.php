@@ -44,7 +44,6 @@
       <a class="mode-kini {{ $mode }}" href="{{ route('threatwatch.pengaturan') }}"><i></i><span><b>Mode {{ $mode }}</b><small>{{ $mode === 'pantau' ? 'Serangan hanya dicatat' : 'Serangan langsung ditolak' }}</small></span></a>
       <button type="button" class="akun" popovertarget="tw-akun"><span class="inisial">{{ mb_strtoupper(mb_substr($pengguna, 0, 1)) }}</span><span class="satu">{{ $pengguna }}</span>@include('threatwatch::ikon', ['nama' => 'pilih'])</button>
       <div class="menu-akun" id="tw-akun" popover>
-        <button type="button" data-ganti-tema>@include('threatwatch::ikon', ['nama' => 'tema']) <span class="saat-terang">Mode gelap</span><span class="saat-gelap">Mode terang</span></button>
         <a href="{{ url('/') }}">@include('threatwatch::ikon', ['nama' => 'kembali']) Kembali ke aplikasi</a>
         <form method="post" action="{{ route('threatwatch.keluar') }}">@csrf<button>@include('threatwatch::ikon', ['nama' => 'keluar']) Keluar</button></form>
       </div>
@@ -55,7 +54,7 @@
   <main class="isi hal-{{ $halaman }}" id="isi" tabindex="-1">
     <header class="kepala">
       <h1>@yield('judul')</h1>
-      <div class="aksi">@yield('aksi')</div>
+      <div class="aksi">@yield('aksi')@include('threatwatch::tombol-tema')</div>
     </header>
     <div class="badan">@yield('isi')</div>
   </main>

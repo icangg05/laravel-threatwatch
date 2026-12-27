@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Threatwatch\Akun;
@@ -23,6 +22,7 @@ use Threatwatch\Htaccess;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
+use Threatwatch\PemilikIp;
 use Threatwatch\Penahan;
 use Threatwatch\PenahanAplikasi;
 use Threatwatch\Pengaturan;
@@ -176,7 +176,7 @@ final class DasborController
   public function permanen(int $id): RedirectResponse
   {
     $b = Blokir::aktif()->findOrFail($id);
-    $tolak = $this->daftar->blokir($b->ip, null, $b->alasan, 'manual', $this->pengguna());
+    $tolak = $this->daftar->blokir($b->ip, null, $b->alasan, 'manual', $this->pengguna(), true);
 
     return $tolak ? back()->withErrors(['ip' => $tolak]) : back()->with('threatwatch', "{$b->nama()} diblokir permanen.");
   }
@@ -188,6 +188,48 @@ final class DasborController
     $this->daftar->lepas($b->ip, $this->pengguna());
 
     return back()->with('threatwatch', $b->usulan ? "Usulan untuk {$b->nama()} diabaikan." : "Blokir {$b->nama()} dilepas.");
+  }
+
+  /** Satu tindakan untuk semua baris yang dicentang di halaman Blokir. Yang ditolak tidak menghentikan sisanya. */
+  public function massal(Request $request): RedirectResponse
+  {
+    $data = $request->validate([
+      'tindakan' => 'required|in:permanen,lepas,blokir,abaikan',
+      'lama' => ['required_if:tindakan,blokir', Rule::in(array_keys(self::LAMA))],
+      'id' => 'required|array|max:500',
+      'id.*' => 'integer',
+    ], ['id.required' => 'Belum ada IP yang dipilih.', 'id.max' => 'Paling banyak 500 IP sekali jalan.'], ['lama' => 'lama blokir']);
+
+    $tindakan = $data['tindakan'];
+    $detik = $tindakan === 'blokir' ? (int) $data['lama'] ?: null : null;
+    $dipilih = (in_array($tindakan, ['blokir', 'abaikan'], true) ? Blokir::where('usulan', true)->whereNull('dilepas_pada') : Blokir::aktif())
+      ->when($tindakan === 'permanen', fn ($q) => $q->whereNotNull('sampai'))
+      ->whereIn('id', $data['id'])->orderBy('id')->get();
+
+    [$selesai, $galat] = [0, []];
+    foreach ($dipilih as $b) {
+      $tolak = null;
+      if (in_array($tindakan, ['lepas', 'abaikan'], true)) {
+        $this->daftar->lepas($b->ip, $this->pengguna());
+      } elseif ($b->jaring === $this->jaringAnda()) {
+        $tolak = 'Itu IP yang sedang Anda pakai.';
+      } else {
+        $tolak = $this->daftar->blokir($b->ip, $detik, $b->alasan, 'manual', $this->pengguna(), true);
+      }
+      $tolak ? $galat[$tolak][] = $b->nama() : $selesai++;
+    }
+    if ($dipilih->isEmpty()) {
+      return back()->withErrors(['id' => 'Tidak ada yang berubah, karena IP yang dipilih sudah ditangani lebih dulu.']);
+    }
+
+    $kembali = back()->withErrors(collect($galat)->map(fn ($siapa, $alasan) => implode(', ', $siapa) . ": $alasan")->values()->all());
+
+    return $selesai === 0 ? $kembali : $kembali->with('threatwatch', match ($tindakan) {
+      'permanen' => "$selesai IP diblokir permanen.",
+      'lepas' => "Blokir $selesai IP dilepas.",
+      'abaikan' => "$selesai usulan diabaikan.",
+      'blokir' => "$selesai IP diblokir" . ($detik ? ' selama ' . self::LAMA[$detik] : ' permanen') . '.',
+    });
   }
 
   public function pengaturan()
@@ -215,6 +257,7 @@ final class DasborController
       'mode' => 'required|in:pantau,lindungi',
       'serangan' => 'required|integer|between:1,100',
       'lama_blokir' => ['required', $lama],
+      'bertingkat' => 'boolean',
       'banyak_404' => 'required|integer|between:10,1000',
       'permintaan_per_menit' => 'required|integer|between:60,10000',
       'gagal_login' => 'required|integer|between:3,100',
@@ -237,6 +280,7 @@ final class DasborController
     foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
+    $data['bertingkat'] = $request->boolean('bertingkat');
     $modeLama = $this->aturan->ambil('mode');
     $this->aturan->simpan($data);
     if ($data['mode'] !== $modeLama) {
@@ -253,28 +297,21 @@ final class DasborController
     return back()->with('threatwatch', 'Pengaturan disimpan dan langsung berlaku.');
   }
 
-  /** Pemilik jaringan sebuah IP dari RDAP, disimpan sehari. */
-  public function pemilikIp(Request $request): JsonResponse
+  /** Untuk ikon dan tautan "Cek pemilik IP": ringkasannya di panel Blokir, rinciannya di dialog Lalu lintas. */
+  public function pemilikIp(Request $request, PemilikIp $pemilik): JsonResponse
   {
     $ip = AlamatIp::baku($request->validate(['ip' => 'required|ip'])['ip']);
     if (AlamatIp::lokal($ip)) {
       return response()->json(['pemilik' => 'IP lokal']);
     }
 
-    $pemilik = Cache::get("threatwatch:pemilik:$ip");
-    if ($pemilik === null) {
-      $data = rescue(fn () => Http::timeout(8)->acceptJson()->get("https://rdap.org/ip/$ip")->throw()->json(), report: false);
-      if (! $data) {
-        return response()->json(['pemilik' => 'Tidak bisa diperiksa sekarang'], 502);
-      }
-      $nama = collect($data['entities'] ?? [])
-        ->sortByDesc(fn ($e) => in_array('registrant', $e['roles'] ?? [], true))
-        ->map(fn ($e) => collect($e['vcardArray'][1] ?? [])->firstWhere(0, 'fn')[3] ?? null)->filter()->first();
-      $pemilik = implode(' · ', array_unique(array_filter([$nama, $data['name'] ?? null, $data['country'] ?? null]))) ?: 'Tidak diketahui';
-      Cache::put("threatwatch:pemilik:$ip", $pemilik, 86400);
+    $rincian = $pemilik->cari($ip);
+    if ($rincian === null) {
+      return response()->json(['pemilik' => 'Tidak bisa diperiksa sekarang'], 502);
     }
+    $ringkas = array_unique(array_diff_key($rincian, ['rentang' => 0]));
 
-    return response()->json(['pemilik' => $pemilik]);
+    return response()->json(['pemilik' => implode(' · ', $ringkas) ?: 'Tidak diketahui', 'rincian' => (object) $rincian]);
   }
 
   /**

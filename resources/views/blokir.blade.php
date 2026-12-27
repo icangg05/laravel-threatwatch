@@ -36,12 +36,13 @@
           </div>
           <div class="gulir" tabindex="0" role="region" aria-label="Usulan blokir">
             <table class="ramping">
-              <colgroup><col class="l-ip"><col><col class="l-tanggal"><col class="l-dua"></colgroup>
-              <thead><tr><th>IP</th><th>Alasan</th><th>Waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
+              <colgroup><col class="l-pilih"><col class="l-ip"><col><col class="l-tanggal"><col class="l-dua"></colgroup>
+              <thead><tr><th class="s-pilih"><label><input type="checkbox" data-pilih-semua autocomplete="off"><span>Pilih semua</span></label></th><th>IP</th><th>Alasan</th><th>Waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
               <tbody>
                 @foreach ($usulan as $b)
                   <tr>
-                    <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => false, 'tulis' => $b->nama()])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
+                    <td class="s-pilih"><label><input type="checkbox" name="id[]" value="{{ $b->id }}" form="tw-massal-usulan" data-pilih="{{ $b->nama() }}" autocomplete="off" aria-label="Pilih {{ $b->nama() }}"></label></td>
+                    <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => false, 'tulis' => $b->nama(), 'cek' => true])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
                     <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}">{{ $b->alasan }}</div></td>
                     <td class="s-waktu mono redup">{{ Tampilan::waktu($b->dibuat_pada) }}</td>
                     <td class="s-aksi"><div class="aksi">
@@ -54,6 +55,17 @@
               </tbody>
             </table>
           </div>
+          {{-- Bilah tindakan massal: muncul setelah ada yang dicentang. :n diisi jumlahnya (dasbor.js). --}}
+          <form class="massal" id="tw-massal-usulan" method="post" action="{{ route('threatwatch.blokir.massal') }}" data-massal hidden>
+            @csrf
+            <span><b data-jumlah></b> dipilih <button type="button" class="tautan" data-batal-pilih>Batal</button></span>
+            <div class="aksi">
+              <label class="sembunyi" for="tw-massal-lama">Lama blokir</label>
+              <select id="tw-massal-lama" name="lama">@foreach ($lama as $detik => $nama)<option value="{{ $detik }}" @selected($detik === 172800)>{{ $nama }}</option>@endforeach</select>
+              <button class="mini" name="tindakan" value="abaikan" data-judul="Abaikan :n usulan?" data-tombol="Abaikan" data-warna="utama" data-lama="" data-catatan="Semuanya tetap bisa membuka situs. Yang melewati batas lagi akan diusulkan kembali.">Abaikan</button>
+              <button class="mini bahaya" name="tindakan" value="blokir" data-judul="Blokir :n IP?" data-tombol="Blokir" data-catatan="Seluruh situs tertutup bagi IP tersebut. Anda bisa melepasnya kapan saja.">Blokir</button>
+            </div>
+          </form>
         </section>
       @endif
 
@@ -74,12 +86,13 @@
           </div>
           <div class="gulir" tabindex="0" role="region" aria-label="IP yang sedang diblokir">
             <table class="ramping" id="tw-aktif">
-              <colgroup><col class="l-ip"><col><col class="l-asal"><col class="l-tanggal"><col class="l-dua"></colgroup>
-              <thead><tr><th>IP</th><th>Alasan</th><th>Diblokir</th><th>Sisa waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
+              <colgroup><col class="l-pilih"><col class="l-ip"><col><col class="l-asal"><col class="l-tanggal"><col class="l-dua"></colgroup>
+              <thead><tr><th class="s-pilih"><label><input type="checkbox" data-pilih-semua autocomplete="off"><span>Pilih semua</span></label></th><th>IP</th><th>Alasan</th><th>Diblokir</th><th>Sisa waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
               <tbody>
                 @foreach ($aktif as $b)
                   <tr data-jenis="{{ $b->sumber }}{{ $b->sampai ? '' : ' permanen' }}">
-                    <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => true, 'tulis' => $b->nama()])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
+                    <td class="s-pilih"><label><input type="checkbox" name="id[]" value="{{ $b->id }}" form="tw-massal-aktif" data-pilih="{{ $b->nama() }}" @if (! $b->sampai) data-permanen @endif autocomplete="off" aria-label="Pilih {{ $b->nama() }}"></label></td>
+                    <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => true, 'tulis' => $b->nama(), 'cek' => true])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
                     <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}. {{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}">{{ $b->alasan }}</div>
                       <div class="lipat redup">{{ Tampilan::keadaan($b) }}</div><div class="lipat redup asal-blokir">{{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}</div></td>
                     <td class="s-agen redup"><div class="satu">{{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}</div></td>
@@ -95,6 +108,14 @@
             </table>
             <p class="kosong" data-blokir-kosong hidden>@include('threatwatch::ikon', ['nama' => 'cari'])<b>Tidak ada yang cocok</b>Ganti saringan atau kata pencariannya.</p>
           </div>
+          <form class="massal" id="tw-massal-aktif" method="post" action="{{ route('threatwatch.blokir.massal') }}" data-massal hidden>
+            @csrf
+            <span><b data-jumlah></b> dipilih <button type="button" class="tautan" data-batal-pilih>Batal</button></span>
+            <div class="aksi">
+              <button class="mini bahaya" name="tindakan" value="permanen" data-judul="Jadikan :n IP permanen?" data-tombol="Jadikan permanen" data-lama="Permanen" data-pesan="Blokirnya tidak berakhir sendiri. Anda bisa melepasnya kapan saja.">Permanen</button>
+              <button class="mini" name="tindakan" value="lepas" data-judul="Lepas blokir :n IP?" data-tombol="Lepas" data-warna="utama" data-catatan="Semuanya langsung bisa membuka situs lagi.">Lepas</button>
+            </div>
+          </form>
         @endif
       </section>
     </div>

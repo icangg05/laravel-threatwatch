@@ -33,7 +33,7 @@
       @include('threatwatch::sandi', ['nama' => 'password', 'label' => 'Kata sandi', 'otomatis' => 'current-password', 'fokus' => (bool) old('username')])
       <button class="utama">Masuk</button>
     </form>
-    <p class="masuk-kaki"><a href="{{ url('/') }}">@include('threatwatch::ikon', ['nama' => 'kembali'])Kembali ke aplikasi</a><button type="button" class="polos" data-ganti-tema aria-label="Ganti mode terang atau gelap">@include('threatwatch::ikon', ['nama' => 'tema'])</button></p>
+    <p class="masuk-kaki"><a href="{{ url('/') }}">@include('threatwatch::ikon', ['nama' => 'kembali'])Kembali ke aplikasi</a>@include('threatwatch::tombol-tema')</p>
   </main>
   @include('threatwatch::toast')
   <script>{!! \Threatwatch\Tampilan::berkas('js/bersama.js') !!}</script>

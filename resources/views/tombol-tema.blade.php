@@ -1,0 +1,2 @@
+{{-- Ganti mode terang atau gelap, di header dasbor dan di halaman masuk. Ikonnya mode yang dituju: bulan saat terang, matahari saat gelap. --}}
+<button type="button" class="polos ganti-tema" data-ganti-tema title="Ganti mode terang atau gelap" aria-label="Ganti mode terang atau gelap"><span class="saat-terang">@include('threatwatch::ikon', ['nama' => 'tema'])</span><span class="saat-gelap">@include('threatwatch::ikon', ['nama' => 'terang'])</span></button>

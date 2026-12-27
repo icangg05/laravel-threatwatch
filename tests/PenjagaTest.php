@@ -122,6 +122,84 @@ class PenjagaTest extends TestCase
     $this->assertEqualsWithDelta(48, now()->diffInHours($b->sampai), 0.1);
   }
 
+  /** Tiga serangan berbeda, lalu blokir yang dihasilkannya: [lamanya dalam jam (null = permanen), alasannya]. */
+  private function hukumanBerikutnya(): array
+  {
+    $this->get("/cari?q=1'+OR+'1'='1")->assertForbidden();
+    $this->get('/.env')->assertForbidden();
+    $this->get('/cache.php')->assertNotFound();
+    $b = Blokir::aktif()->where('jaring', self::TAMU)->sole();
+
+    return [$b->sampai ? (int) round(now()->diffInHours($b->sampai)) : null, $b->alasan];
+  }
+
+  public function test_hukuman_bertingkat_untuk_penyerang_yang_kembali(): void
+  {
+    $this->lindungi();
+    $alasan = 'Cari webshell (cache.php, dll)';
+    $this->assertSame([48, $alasan], $this->hukumanBerikutnya());
+    $this->travel(49)->hours();
+    $this->assertSame([720, "Blokir ke-2: $alasan"], $this->hukumanBerikutnya());
+    // Jarak antarblokir yang dilihat, bukan umur blokir pertamanya.
+    $this->travel(30 + 85)->days();
+    $this->assertSame([null, "Blokir ke-3: $alasan"], $this->hukumanBerikutnya());
+    $this->travel(400)->days();
+    $this->get('/')->assertForbidden();
+
+    app(DaftarBlokir::class)->lepas(self::TAMU, 'Budi');
+    $this->travel(5)->seconds();
+    $this->assertSame([48, $alasan], $this->hukumanBerikutnya(), 'dilepas = dianggap salah blokir, hitungannya kembali ke awal');
+  }
+
+  public function test_hitungan_hukuman_kembali_ke_awal(): void
+  {
+    $this->lindungi();
+    $this->assertSame(48, $this->hukumanBerikutnya()[0]);
+    $this->travel(2 + 91)->days();
+    $this->assertSame(48, $this->hukumanBerikutnya()[0], '90 hari tidak menyerang');
+
+    // Blokirnya habis, lalu usulan berikutnya (sempat kembali ke mode pantau) dinilai bukan penyerang.
+    $this->travel(3)->days();
+    app(DaftarBlokir::class)->usulkan(self::TAMU, 'x');
+    app(DaftarBlokir::class)->lepas(self::TAMU, 'Budi');
+    $this->travel(2)->hours();
+    $this->assertSame(48, $this->hukumanBerikutnya()[0], 'usulannya diabaikan');
+
+    $this->travel(3)->days();
+    $this->lindungi(['bertingkat' => false]);
+    $this->assertSame([48, 'Cari webshell (cache.php, dll)'], $this->hukumanBerikutnya(), 'dimatikan');
+  }
+
+  public function test_blokir_yang_ikut_dihitung_dalam_hukuman(): void
+  {
+    $this->lindungi();
+    $daftar = app(DaftarBlokir::class);
+    $daftar->blokir(self::TAMU, 3600, 'Salah sandi 10 kali dalam 1 jam', 'login');
+    $this->travel(2)->hours();
+    $this->assertSame(48, $this->hukumanBerikutnya()[0], 'blokir karena login tidak ikut');
+
+    // Diperpanjang tangan selagi berlaku: tetap satu hukuman, bukan dua.
+    $daftar->blokir(self::TAMU, 5 * 86400, 'x', 'manual', 'Budi');
+    $this->travel(6)->days();
+    $this->assertSame(720, $this->hukumanBerikutnya()[0]);
+
+    $this->travel(31)->days();
+    foreach (['admin', 'root'] as $nama) { // nama terlarang: selalu selama yang diatur, walau IP ini sudah dua kali dihukum
+      $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->post('/login', ['email' => $nama, 'password' => 'x'])->assertForbidden();
+      $this->assertEqualsWithDelta(48, now()->diffInHours(Blokir::aktif()->sole()->sampai), 0.1);
+      $this->travel(3)->days();
+    }
+  }
+
+  public function test_config_lama_tetap_mendapat_hukuman_bertingkat(): void
+  {
+    config(['threatwatch.aturan' => array_diff_key(config('threatwatch.aturan'), ['bertingkat' => 1])]);
+    $aturan = $this->app->make(Pengaturan::class);
+    $this->assertTrue($aturan->ambil('bertingkat'));
+    $aturan->simpan(['bertingkat' => false]);
+    $this->assertFalse($this->app->make(Pengaturan::class)->ambil('bertingkat'));
+  }
+
   public function test_serangan_yang_sama_persis_dihitung_sekali_per_sepuluh_kali(): void
   {
     $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);

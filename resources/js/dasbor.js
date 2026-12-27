@@ -10,6 +10,19 @@
   document.querySelectorAll('[data-tutup-menu]').forEach((e) => e.addEventListener('click', () => aturMenu(false)))
   addEventListener('keydown', (e) => e.key === 'Escape' && document.body.classList.contains('menu-buka') && aturMenu(false))
 
+  // Pemilik sebuah IP. Bila yang lain ditanyakan sebelum terjawab, jawaban lama dibuang (null).
+  let tanya = 0
+  const cariPemilik = async (alamat, ip) => {
+    const ini = ++tanya
+    let isi
+    try {
+      const r = await fetch(`${alamat}?ip=${encodeURIComponent(ip)}`, { headers: { Accept: 'application/json' } })
+      const galat = { 404: 'Sesi berakhir, masuk lagi lewat link login Anda', 422: 'Alamat IP tidak benar' }[r.status]
+      isi = galat ? { pemilik: galat } : await r.json()
+    } catch {}
+    return ini === tanya ? { pemilik: 'Tidak bisa diperiksa sekarang', ...isi } : null
+  }
+
   // Formulir "Blokir IP": di dalam dialog, atau panel tetap di halaman Blokir. Tombol [data-blokir="IP"] mengisinya
   // (alasannya ditebak dari kejadiannya), lalu membuka dialognya atau, di halaman Blokir, langsung meminta konfirmasi.
   const f = document.querySelector('[data-formulir-blokir]')
@@ -29,9 +42,19 @@
       gantiAlasan()
       if (!tulis.hidden && e.bubbles) tulis.focus() // dipilih sendiri, bukan diisi tombol [data-blokir]
     })
-    f.ip.addEventListener('input', () => { pemilik.textContent = '' })
+    const kosongkan = () => {
+      tanya++
+      pemilik.textContent = ''
+    }
+    const periksa = async () => {
+      if (!f.ip.value) return f.ip.focus()
+      pemilik.textContent = 'Memeriksa…'
+      const isi = await cariPemilik(f.dataset.pemilikIp, f.ip.value.trim())
+      if (isi) pemilik.textContent = isi.pemilik
+    }
+    f.ip.addEventListener('input', kosongkan)
 
-    document.addEventListener('click', async (e) => {
+    document.addEventListener('click', (e) => {
       const buka = e.target.closest('[data-blokir]')
       if (buka) {
         const alasan = buka.dataset.alasan || ''
@@ -41,69 +64,104 @@
         if (!alasan) pilih.selectedIndex = 0
         else pilih.value = ada ? alasan : ''
         pilih.dispatchEvent(new Event('change'))
-        pemilik.textContent = ''
+        kosongkan()
         if (!dialog) return f.requestSubmit()
         dialog.showModal()
         f.querySelector('.bahaya').focus()
         return
       }
-      if (e.target.closest('[data-periksa]')) {
-        if (!f.ip.value) return f.ip.focus()
-        pemilik.textContent = 'Memeriksa…'
-        try {
-          const r = await fetch(f.dataset.pemilikIp + '?ip=' + encodeURIComponent(f.ip.value.trim()), { headers: { Accept: 'application/json' } })
-          pemilik.textContent = (await r.json()).pemilik || 'Alamat IP tidak benar'
-        } catch {
-          pemilik.textContent = 'Tidak bisa diperiksa sekarang'
-        }
-      }
+      if (e.target.closest('[data-periksa]')) return periksa()
+
+      // Ikon di sebelah IP: di halaman Blokir mengisi panelnya lalu langsung memeriksa, di Lalu lintas membuka dialog.
+      const cek = e.target.closest('[data-cek-ip]')
+      if (!cek) return
+      if (dialog) return bukaPemilik(cek.dataset.cekIp)
+      f.ip.value = cek.dataset.cekIp
+      periksa()
+      if (matchMedia('(pointer: fine)').matches) f.ip.focus({ preventScroll: true }) // di ponsel jangan memunculkan papan ketik
+      f.scrollIntoView({ block: 'nearest' })
     })
+
+    const bukaPemilik = async (ip) => {
+      const kotak = document.getElementById('dialog-pemilik')
+      const isikan = (isi) => kotak.querySelectorAll('[data-isi]').forEach((d) => {
+        d.textContent = isi[d.dataset.isi] ?? ''
+        d.parentElement.hidden = !d.textContent
+      })
+      isikan({ ip, pemilik: 'Memeriksa…' })
+      kotak.showModal()
+      const isi = await cariPemilik(f.dataset.pemilikIp, ip)
+      if (isi) isikan({ ip, ...(isi.rincian ? { pemilik: 'Tidak tercatat', ...isi.rincian } : isi) })
+    }
   }
 
-  // Formulir [data-yakin] baru dikirim setelah disetujui di dialog konfirmasi.
+  // Formulir [data-yakin] baru dikirim setelah disetujui di dialog konfirmasi. Bila tombolnya beberapa, atributnya di tombol.
   const yakin = document.getElementById('dialog-yakin')
   if (yakin) {
     const ya = yakin.querySelector('[data-ya]')
-    let kirim
+    let kirim, tombol
     document.addEventListener('submit', (e) => {
-      if (!e.target.matches('[data-yakin]')) return
+      const atribut = { ...e.target.dataset, ...e.submitter?.dataset }
+      if (!atribut.yakin) return
       e.preventDefault()
       kirim = e.target
+      tombol = e.submitter
       const isi = Object.fromEntries(new FormData(kirim))
       isi.lama = kirim.lama?.selectedOptions[0].text
       isi.catatan = 'Seluruh situs tertutup bagi IP ini. Anda bisa melepasnya kapan saja.'
       yakin.querySelectorAll('[data-isi]').forEach((d) => {
-        d.textContent = kirim.dataset[d.dataset.isi] ?? isi[d.dataset.isi] ?? ''
+        d.textContent = atribut[d.dataset.isi] ?? isi[d.dataset.isi] ?? ''
         if (d.matches('dd')) d.parentElement.hidden = !d.textContent // usulan belum punya lama blokir
       })
-      yakin.querySelector('h2').textContent = kirim.dataset.yakin
-      ya.textContent = kirim.dataset.tombol
-      ya.className = kirim.dataset.warna ?? 'bahaya'
+      yakin.querySelector('h2').textContent = atribut.yakin
+      ya.textContent = atribut.tombol
+      ya.className = atribut.warna ?? 'bahaya'
       ya.disabled = false
       yakin.showModal()
     })
     ya.addEventListener('click', () => {
       ya.disabled = true
+      // submit() tidak menyertakan tombol yang ditekan.
+      if (tombol?.name) kirim.append(Object.assign(document.createElement('input'), { type: 'hidden', name: tombol.name, value: tombol.value }))
       kirim.submit()
     })
   }
 
   // Salin isi sebuah isian. Tanpa https, clipboard peramban tidak tersedia, jadi dipakai cara lama.
-  document.querySelector('[data-salin]')?.addEventListener('click', async (e) => {
-    const tombol = e.currentTarget
-    const isian = document.getElementById(tombol.dataset.salin)
+  const salin = async (isian) => {
     try {
       await navigator.clipboard.writeText(isian.value)
+      return true
     } catch {
       isian.select()
-      document.execCommand('copy')
+      return document.execCommand('copy')
     }
+  }
+  document.querySelector('[data-salin]')?.addEventListener('click', async (e) => {
+    const tombol = e.currentTarget
+    await salin(document.getElementById(tombol.dataset.salin))
     tombol.setAttribute('aria-pressed', true)
     tombol.title = 'Tersalin'
     setTimeout(() => {
       tombol.setAttribute('aria-pressed', false)
       tombol.title = 'Salin'
     }, 2000)
+  })
+
+  // Sandi acak: mengisi kedua isian sandi baru, menampilkannya, lalu menyalinnya. Tanpa huruf yang mudah tertukar (I l O o 0 1).
+  document.querySelector('[data-buat-sandi]')?.addEventListener('click', async (e) => {
+    const HURUF = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+    const sandi = Array.from(crypto.getRandomValues(new Uint32Array(20)), (n) => HURUF[n % HURUF.length]).join('')
+    const { form } = e.currentTarget
+    const isian = [form.sandi_baru, form.sandi_baru_confirmation]
+    isian.forEach((i) => {
+      i.value = sandi
+      if (i.type === 'password') form.querySelector(`[data-lihat][aria-controls="${i.id}"]`).click()
+    })
+    const kabar = form.querySelector('[data-kabar-sandi]')
+    kabar.textContent = await salin(isian[0])
+      ? 'Sandi acak sudah disalin. Simpan dulu di tempat aman, lalu tekan Ganti sandi.'
+      : 'Catat sandi di atas dulu, lalu tekan Ganti sandi.'
   })
 
   // Semua dialog: tombol pembuka [data-dialog], tombol tutup, atau klik di luarnya.
@@ -122,10 +180,12 @@
       const kata = cari.value.trim().toLowerCase()
       let ada = 0
       for (const baris of document.getElementById(saringan.dataset.saringBlokir).tBodies[0].rows) {
-        baris.hidden = (jenis && !baris.dataset.jenis.split(' ').includes(jenis)) || ![...baris.cells].slice(0, 3).some((s) => s.textContent.toLowerCase().includes(kata))
+        baris.hidden = (jenis && !baris.dataset.jenis.split(' ').includes(jenis)) || ![...baris.cells].slice(1, 4).some((s) => s.textContent.toLowerCase().includes(kata))
         ada += !baris.hidden
+        if (baris.hidden) baris.querySelector('[data-pilih]').checked = false // yang tidak terlihat tidak ikut ditindak
       }
       kosong.hidden = ada > 0
+      document.getElementById(saringan.dataset.saringBlokir).dispatchEvent(new Event('change', { bubbles: true }))
     }
     cari.addEventListener('input', saring)
     saringan.addEventListener('click', (e) => {
@@ -136,6 +196,40 @@
       saring()
     })
   }
+
+  // Halaman Blokir: centang beberapa baris, lalu satu tindakan untuk semuanya dari bilah di bawah daftarnya.
+  document.querySelectorAll('[data-massal]').forEach((bilah) => {
+    const kartu = bilah.closest('.kartu')
+    const semua = kartu.querySelector('[data-pilih-semua]')
+    const terlihat = () => [...kartu.querySelectorAll('tbody tr:not([hidden]) [data-pilih]')]
+    const segarkan = () => {
+      const kotak = terlihat()
+      const dipilih = kotak.filter((k) => k.checked)
+      semua.checked = dipilih.length > 0 && dipilih.length === kotak.length
+      semua.indeterminate = dipilih.length > 0 && !semua.checked
+      bilah.hidden = !dipilih.length
+      bilah.querySelector('[data-jumlah]').textContent = dipilih.length
+      bilah.querySelectorAll('[name=tindakan]').forEach((t) => {
+        const kena = dipilih.filter((k) => t.value !== 'permanen' || !('permanen' in k.dataset))
+        const sisa = kena.length - 5
+        t.disabled = !kena.length
+        t.dataset.yakin = t.dataset.judul.replace(':n', kena.length)
+        if (t.value === 'permanen') t.dataset.catatan = t.dataset.pesan + (kena.length < dipilih.length ? ` ${dipilih.length - kena.length} lainnya memang sudah permanen.` : '')
+        t.dataset.ip = kena.slice(0, 5).map((k) => k.dataset.pilih).join(', ') + (sisa > 0 ? `, dan ${sisa} lainnya` : '')
+      })
+    }
+    const aturSemua = (centang) => terlihat().forEach((k) => { k.checked = centang })
+    kartu.addEventListener('change', (e) => {
+      if (e.target === semua) aturSemua(semua.checked)
+      segarkan()
+    })
+    bilah.querySelector('[data-batal-pilih]').addEventListener('click', () => {
+      aturSemua(false)
+      segarkan()
+      semua.focus()
+    })
+    segarkan()
+  })
 
   // Lalu lintas: satu baris per kejadian, isi lengkapnya dibuka dengan tombol panah.
   const rincian = (baris, buka) => {
