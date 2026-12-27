@@ -5,6 +5,7 @@ namespace Threatwatch\Tests;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Threatwatch\Pemeriksa;
 use Threatwatch\PemeriksaBerkas;
@@ -18,6 +19,7 @@ class PemeriksaBerkasTest extends TestCase
   {
     parent::setUp();
     $this->withoutMiddleware([ValidateCsrfToken::class]);
+    Sleep::fake();
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['chat' => ['title' => 'Kanal Uji']]]), '*' => Http::response('', 500)]);
 
     // Proyek dan folder domainnya terpisah, seperti di cPanel; folder public berupa tautan ke sana.
@@ -154,6 +156,91 @@ class PemeriksaBerkasTest extends TestCase
     $this->assertSame('webshell', $this->periksa()['bahaya'][0]['jenis']);
     app(Pemeriksa::class)->terima();
     $this->assertCount(1, Pemeriksa::hasil()['bahaya'], 'menyetujui pembaruan tidak ikut menyetujui yang berbahaya');
+  }
+
+  public static function dihapus(): array
+  {
+    return [
+      'skrip di unggahan' => [true, 'storage:foto/x.php', '<?php echo 1;'],
+      'pengaturan di unggahan' => [true, 'storage:foto/.htaccess', "AddType application/x-httpd-php .jpg\n"],
+      'skrip asing' => [true, '../public_html/slot/index.php', '<?php echo 1;'],
+      'webshell di folder web' => [true, '../public_html/build/a.php', '<?php system($_GET["c"]);'],
+      'gambar di folder web' => [true, '../public_html/img/a.png', 'GIF89a<?php echo 1;'],
+      'webshell di folder sementara' => [true, 'bootstrap/cache/x.php', '<?php system($_GET["c"]);'],
+      'webshell baru di vendor' => [true, 'vendor/contoh/paket/src/Baru.php', '<?php system($_GET["c"]);'],
+      'kode aplikasi disusupi' => [false, 'app/Models/Berita.php', '<?php class Berita {} system($_GET["c"]);'],
+      'pintu situs disusupi' => [false, '../public_html/index.php', '<?php system($_GET["c"]);'],
+      'pengaturan situs disusupi' => [false, '../public_html/.htaccess', "AddType application/x-httpd-php .jpg\n"],
+      'js situs disusupi' => [false, '../public_html/build/app.js', 'x("situs slot, bandar togel")'],
+    ];
+  }
+
+  #[DataProvider('dihapus')]
+  public function test_hapus_hanya_yang_bukan_bagian_aplikasi(bool $boleh, string $berkas, string $isi): void
+  {
+    $this->sebagaiAdmin();
+    $this->periksa();
+    $this->isi($berkas, $isi);
+    [$temuan] = $this->periksa()['bahaya'];
+    $this->assertSame($boleh, $temuan['hapus']);
+    $halaman = $this->get('/threatwatch/pemeriksaan')->assertOk();
+    $boleh ? $halaman->assertSee('Hapus berkas ini?') : $halaman->assertDontSee('Hapus berkas ini?')->assertSee('unggah lagi berkas aslinya');
+
+    $alamat = str_starts_with($berkas, 'storage:') ? storage_path('app/public/' . substr($berkas, 8)) : "{$this->proyek}/$berkas";
+    $jawab = $this->post('/threatwatch/pemeriksaan/hapus', ['id' => $temuan['id']])->assertRedirect();
+    $salinan = glob(storage_path('framework/threatwatch/terhapus/*'));
+    if (! $boleh) {
+      $jawab->assertSessionHasErrors('berkas');
+      $this->assertStringEqualsFile($alamat, $isi);
+      $this->assertSame([], $salinan);
+
+      return;
+    }
+
+    $jawab->assertSessionHas('threatwatch', "$temuan[berkas] dihapus.");
+    $this->assertFileDoesNotExist($alamat);
+    $this->assertStringEqualsFile($salinan[0], $isi);
+    $this->assertStringEndsWith(str_replace('/', '__', $temuan['berkas']) . '.txt', $salinan[0]);
+    foreach ([Pemeriksa::hasil(), $this->periksa()] as $h) {
+      $this->assertSame([[], 0], [$h['bahaya'], $h['jumlah_berubah']]);
+    }
+    $this->post('/threatwatch/pemeriksaan/hapus', ['id' => $temuan['id']])->assertSessionHasErrors(['berkas' => 'Temuan itu sudah tidak ada di hasil terakhir.']);
+  }
+
+  public function test_hapus_menurut_pemeriksaan_pertama(): void
+  {
+    $this->isi('storage:foto/x.php', '<?php echo 1;');
+    $this->isi('../public_html/lama.php', '<?php echo 1;');
+    $this->isi('app/lama.php', '<?php system($_GET["c"]);');
+    $this->assertEqualsCanonicalizing([['storage/app/public/foto/x.php', true], ['public_html/lama.php', true], ['app/lama.php', false]],
+      array_map(fn ($b) => [preg_replace('~^.*/threatwatch-\w+/~', 'storage/', $b['berkas']), $b['hapus']], $this->periksa()['bahaya']));
+  }
+
+  public function test_hapus_yang_sudah_hilang_atau_terkunci(): void
+  {
+    $this->sebagaiAdmin();
+    $this->periksa();
+    $this->isi('storage:foto/a.php', '<?php echo 1;');
+    $this->isi('storage:foto/b.php', '<?php echo 2;');
+    [$a, $b] = $this->periksa()['bahaya'];
+    unlink(storage_path('app/public/foto/a.php'));
+    $this->post('/threatwatch/pemeriksaan/hapus', ['id' => $a['id']])->assertSessionHasNoErrors();
+
+    chmod(storage_path('app/public/foto'), 0555);
+    $this->post('/threatwatch/pemeriksaan/hapus', ['id' => $b['id']])->assertSessionHasErrors('berkas');
+    chmod(storage_path('app/public/foto'), 0755);
+    $this->assertFileExists(storage_path('app/public/foto/b.php'));
+    $this->assertSame([$b['id']], array_column(Pemeriksa::hasil()['bahaya'], 'id'));
+  }
+
+  public function test_salinan_lama_dibuang(): void
+  {
+    $this->periksa();
+    File::ensureDirectoryExists($folder = storage_path('framework/threatwatch/terhapus'));
+    touch("$folder/baru.txt", time() - 29 * 86400);
+    touch("$folder/lama.txt", time() - 31 * 86400);
+    $this->periksa();
+    $this->assertSame(["$folder/baru.txt"], glob("$folder/*"));
   }
 
   public function test_tanggal_palsu_tetap_ketahuan(): void

@@ -45,7 +45,7 @@
                     <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => false, 'tulis' => $b->nama(), 'cek' => true])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
                     <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}">{{ $b->alasan }}</div></td>
                     <td class="s-waktu mono redup">{{ Tampilan::waktu($b->dibuat_pada) }}</td>
-                    <td class="s-aksi"><div class="aksi">
+                    <td class="s-aksi"><div class="aksi lembut">
                       <form method="post" action="{{ route('threatwatch.blokir.lepas', $b->id) }}" data-yakin="Abaikan usulan ini?" data-tombol="Abaikan" data-warna="utama" data-catatan="IP ini tetap bisa membuka situs. Bila melewati batas lagi, usulannya muncul kembali." data-ip="{{ $b->nama() }}" data-alasan="{{ $b->alasan }}">@csrf<button class="mini">Abaikan</button></form>
                       <button class="mini bahaya" data-blokir="{{ $b->ip }}" data-alasan="{{ $b->alasan }}">Blokir</button>
                       <button type="button" class="polos buka-rincian" data-rincian aria-expanded="false" aria-label="Rincian">@include('threatwatch::ikon', ['nama' => 'rincian'])</button>
@@ -97,7 +97,7 @@
                       <div class="lipat redup">{{ Tampilan::keadaan($b) }}</div><div class="lipat redup asal-blokir">{{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}</div></td>
                     <td class="s-agen redup"><div class="satu">{{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}</div></td>
                     <td class="s-waktu">{{ Tampilan::sisa($b->sampai) }}</td>
-                    <td class="s-aksi"><div class="aksi">
+                    <td class="s-aksi"><div class="aksi lembut">
                       @if ($b->sampai)<form method="post" action="{{ route('threatwatch.blokir.permanen', $b->id) }}" data-yakin="Jadikan permanen?" data-tombol="Jadikan permanen" data-ip="{{ $b->nama() }}" data-alasan="{{ $b->alasan }}" data-lama="Permanen (tadinya {{ Tampilan::sisa($b->sampai) }})">@csrf<button class="mini bahaya" title="Jadikan permanen">Permanen</button></form>@endif
                       <form method="post" action="{{ route('threatwatch.blokir.lepas', $b->id) }}" data-yakin="Lepas blokir IP ini?" data-tombol="Lepas" data-warna="utama" data-catatan="IP ini langsung bisa membuka situs lagi." data-ip="{{ $b->nama() }}" data-alasan="{{ $b->alasan }}" data-lama="{{ $b->sampai ? 'Berakhir ' . Tampilan::sisa($b->sampai) : 'Permanen' }}">@csrf<button class="mini">Lepas</button></form>
                       <button type="button" class="polos buka-rincian" data-rincian aria-expanded="false" aria-label="Rincian">@include('threatwatch::ikon', ['nama' => 'rincian'])</button>

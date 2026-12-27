@@ -2,6 +2,7 @@
 @section('judul', 'Pemeriksaan')
 @php
   use Threatwatch\PaketRentan;
+  use Threatwatch\Pemeriksa;
   use Threatwatch\PemeriksaBerkas;
   use Threatwatch\Tampilan;
 
@@ -43,11 +44,12 @@
                 <div><b>{{ $alamat($b['berkas']) }}</b>
                   <p>{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}@if ($b['waktu']), <span class="redup">berubah {{ $jam($b['waktu']) }}</span>@endif</p>
                   @if ($b['cuplikan'] !== '')<code>{{ $b['cuplikan'] }}</code>@endif</div>
-                <form method="post" action="{{ route('threatwatch.pemeriksaan.aman') }}" data-yakin="Tandai aman?" data-tombol="Tandai aman" data-warna="utama" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}" data-catatan="Lakukan hanya bila Anda tahu dari mana asalnya. Bila isinya berubah, temuan ini muncul lagi.">@csrf<input type="hidden" name="id" value="{{ $b['id'] }}"><button class="mini">Tandai aman</button></form>
+                <div class="aksi lembut"><form method="post" action="{{ route('threatwatch.pemeriksaan.aman') }}" data-yakin="Tandai aman?" data-tombol="Tandai aman" data-warna="utama" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}" data-catatan="Lakukan hanya bila Anda tahu dari mana asalnya. Bila isinya berubah, temuan ini muncul lagi.">@csrf<input type="hidden" name="id" value="{{ $b['id'] }}"><button class="mini">Tandai aman</button></form>
+                  @if ($b['hapus'] ?? false)<form method="post" action="{{ route('threatwatch.pemeriksaan.hapus') }}" data-yakin="Hapus berkas ini?" data-tombol="Hapus" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}" data-catatan="Berkasnya langsung tidak bisa dibuka lagi. Untuk berjaga-jaga, salinannya disimpan {{ Pemeriksa::SIMPAN_HARI }} hari di storage/framework/threatwatch/terhapus.">@csrf<input type="hidden" name="id" value="{{ $b['id'] }}"><button class="mini bahaya">Hapus</button></form>@endif</div>
               </li>
             @endforeach
           </ul>
-          <p class="redup kecil catatan">Threatwatch tidak menghapus apa pun. Bila bukan milik Anda, simpan salinannya, hapus lewat File Manager, lalu ganti sandi hosting dan sandi admin.</p>
+          <p class="redup kecil catatan">Bila bukan milik Anda, ganti juga sandi hosting dan sandi admin.@if (collect($bahaya)->contains(fn ($b) => ! ($b['hapus'] ?? false))) Yang tanpa tombol Hapus adalah bagian dari situsnya: unggah lagi berkas aslinya.@endif</p>
         @endif
         @if ($hasil['dilewati'] ?? [])<p class="redup kecil catatan dilewati">Tidak diperiksa: @foreach ($hasil['dilewati'] as [$folder, $sebab])<span class="mono">{{ $folder }}</span> ({{ $sebab }}){{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
       </section>

@@ -134,7 +134,7 @@ Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendir
 
 ## Pemeriksaan
 
-Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Jalan sendiri setiap 6 jam tanpa cron: menumpang kunjungan setelah halamannya terkirim, paling lama 1 detik per kunjungan. Bisa juga kapan saja lewat tombol **Periksa sekarang** atau `php artisan threatwatch:scan`. Setelah pemeriksaan pertama, hanya berkas yang berubah yang dibaca ulang.
+Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang diperiksa seluruh folder proyek (termasuk `vendor`), folder website, dan folder unggahan, tanpa `node_modules`, `.git`, dan isi `storage` lainnya. Jalan sendiri setiap 6 jam tanpa cron: menumpang kunjungan setelah halamannya terkirim, paling lama 1 detik per kunjungan. Bisa juga kapan saja lewat tombol **Periksa sekarang** atau `php artisan threatwatch:scan`. Setelah pemeriksaan pertama, hanya berkas yang berubah yang dibaca ulang.
 
 | Yang dicari | Contoh |
 |---|---|
@@ -147,7 +147,9 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Jalan sen
 
 - **Setelah mengunggah pembaruan**, berkas yang berubah tampil sebagai satu kelompok. Tekan **Ini pembaruan saya**, atau jalankan `php artisan threatwatch:scan --terima`.
 - **Berkas yang memang sah** cukup ditekan **Tandai aman**. Bila isinya berubah, berkas itu muncul lagi.
-- **Threatwatch tidak menghapus atau mengubah berkas Anda.** Yang ditampilkan letak, alasan, waktu berubah, dan potongan kodenya. Isi `.env` tidak pernah ditampilkan.
+- **Berkas yang bukan milik Anda** bisa langsung dihapus dengan tombol **Hapus**. Salinannya disimpan 30 hari di `storage/framework/threatwatch/terhapus`, dengan letak asalnya di nama berkasnya, sebagai bukti dan bila ternyata salah hapus.
+- **Kode aplikasi yang disusupi tidak punya tombol Hapus**, karena menghapusnya membuat situs galat. Unggah lagi berkas aslinya.
+- **Threatwatch tidak pernah menghapus atau mengubah berkas sendiri.** Yang ditampilkan letak, alasan, waktu berubah, dan potongan kodenya. Isi `.env` tidak pernah ditampilkan.
 - **Yang tidak diperiksa**: aplikasi lain di folder website (WordPress atau Laravel lain), dan yang ditulis di `pemeriksaan.lewati`. Namanya tetap disebut di halaman itu, dan aplikasi lain yang baru muncul dilaporkan.
 - Di komputer lokal (`APP_ENV=local`) perubahan kode tidak diikuti, karena memang sering berubah. Ciri berbahaya tetap dicari.
 

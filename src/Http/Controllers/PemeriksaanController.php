@@ -54,6 +54,13 @@ final class PemeriksaanController
       : back()->with('threatwatch', "$berkas ditandai aman. Bila isinya berubah, berkas ini muncul lagi.");
   }
 
+  public function hapus(Request $request): RedirectResponse
+  {
+    ['berkas' => $berkas, 'galat' => $galat] = $this->pemeriksa->hapus((string) $request->input('id'));
+
+    return $galat ? back()->withErrors(['berkas' => $galat]) : back()->with('threatwatch', "$berkas dihapus.");
+  }
+
   /** Folder untuk mengelompokkan berkas yang berubah: satu paket di vendor, atau dua tingkat pertama. */
   private static function kelompok(string $berkas): string
   {

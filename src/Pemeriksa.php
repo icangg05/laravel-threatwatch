@@ -33,6 +33,9 @@ final class Pemeriksa
   /** Yang dimuat di hasil.json; sisanya hanya dihitung. */
   private const MAKS_TAMPIL = 1000;
 
+  /** Lama salinan berkas yang dihapus disimpan. */
+  public const SIMPAN_HARI = 30;
+
   public function __construct(private PemeriksaKesehatan $kesehatan, private Notifikasi $notifikasi) {}
 
   /** Dipanggil setelah halaman terkirim ke pengunjung (Penjaga::terminate). */
@@ -169,6 +172,43 @@ final class Pemeriksa
     });
   }
 
+  /**
+   * Hapus satu temuan. Berkasnya dipindahkan ke threatwatch/terhapus dengan akhiran .txt, sebagai bukti dan bila ternyata salah hapus.
+   *
+   * @return array{berkas: ?string, galat: ?string}
+   */
+  public function hapus(string $id): array
+  {
+    return $this->terkunci(function () use ($id) {
+      $h = self::hasil();
+      $sidik = self::baca('sidik');
+      $temuan = collect($h['bahaya'] ?? [])->firstWhere('id', $id);
+      $alamat = collect(array_keys($sidik['berkas'] ?? []))->first(fn ($a) => self::id($a) === $id);
+      if (! $temuan || $alamat === null) {
+        return ['berkas' => null, 'galat' => 'Temuan itu sudah tidak ada di hasil terakhir.'];
+      }
+
+      $pemeriksa = new PemeriksaBerkas($h['web']);
+      if (! $pemeriksa->bisaDihapus($alamat, $sidik['berkas'][$alamat])) {
+        return ['berkas' => null, 'galat' => "$temuan[berkas] bagian dari aplikasinya, jadi tidak dihapus. Unggah lagi berkas aslinya."];
+      }
+      if (file_exists($alamat)) {
+        Threatwatch::siapkan('terhapus');
+        $salinan = Threatwatch::folder('terhapus/' . now()->format('Ymd-His') . '__' . substr(preg_replace('~[^\w.-]+~', '_', str_replace('/', '__', $temuan['berkas'])), -180) . '.txt');
+        if (! @rename($alamat, $salinan)) {
+          return ['berkas' => null, 'galat' => "$temuan[berkas] tidak bisa dihapus karena izin foldernya. Hapus lewat File Manager."];
+        }
+        @chmod($salinan, 0600);
+        @touch($salinan); // umur salinannya dihitung dari sekarang
+      }
+
+      unset($sidik['berkas'][$alamat]);
+      $this->simpan($sidik, $h);
+
+      return ['berkas' => $temuan['berkas'], 'galat' => null];
+    }) ?? ['berkas' => null, 'galat' => 'Folder storage/framework/threatwatch tidak bisa ditulis.'];
+  }
+
   /** Buka lagi situsnya dari luar, mis. setelah folder unggahannya dikunci, supaya hasil yang tampil bukan yang lama. */
   public function perbaruiSitus(): void
   {
@@ -283,6 +323,7 @@ final class Pemeriksa
 
     $this->simpan($sidik, $h);
     File::delete([self::jalur('jalan'), self::jalur('daftar')]);
+    File::delete(array_filter(glob(Threatwatch::folder('terhapus/*.txt')) ?: [], fn ($f) => filemtime($f) < time() - self::SIMPAN_HARI * 86400));
     if ($baru['bahaya'] || $baru['berubah'] || $baru['paket']) {
       $this->notifikasi->pemeriksaan($baru['bahaya'], $baru['berubah'], $baru['paket']);
     }
@@ -334,15 +375,17 @@ final class Pemeriksa
     @touch(self::jalur('hasil'), $h['waktu']); // jadwal berikutnya dihitung dari pemeriksaannya, bukan dari tombol yang ditekan
   }
 
-  /** @return array{id: string, berkas: string, jenis: string, cuplikan: string, waktu: ?int} */
+  /** @return array{id: string, berkas: string, jenis: string, cuplikan: string, waktu: ?int, hapus: bool} */
   private function temuan(string $web, string $alamat, array $c): array
   {
-    return ['id' => self::id($alamat), 'berkas' => (new PemeriksaBerkas($web))->tulis($alamat), 'jenis' => $c['t'][0], 'cuplikan' => $c['t'][1], 'waktu' => self::waktu($c)];
+    $pemeriksa = new PemeriksaBerkas($web);
+
+    return ['id' => self::id($alamat), 'berkas' => $pemeriksa->tulis($alamat), 'jenis' => $c['t'][0], 'cuplikan' => $c['t'][1], 'waktu' => self::waktu($c), 'hapus' => $pemeriksa->bisaDihapus($alamat, $c)];
   }
 
   private static function temuanHalaman(array $h): array
   {
-    return ['id' => 'halaman', 'berkas' => $h['tersembunyi'] ? 'Halaman depan (hanya terlihat oleh Google)' : 'Halaman depan', 'jenis' => 'judi', 'cuplikan' => implode(', ', $h['frasa']), 'waktu' => null];
+    return ['id' => 'halaman', 'berkas' => $h['tersembunyi'] ? 'Halaman depan (hanya terlihat oleh Google)' : 'Halaman depan', 'jenis' => 'judi', 'cuplikan' => implode(', ', $h['frasa']), 'waktu' => null, 'hapus' => false];
   }
 
   private static function tandaHalaman(array $luar): ?string

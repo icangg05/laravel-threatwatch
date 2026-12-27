@@ -38,6 +38,7 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::post('/langkah', 'langkah')->name('pemeriksaan.langkah');
     Route::post('/terima', 'terima')->name('pemeriksaan.terima');
     Route::post('/aman', 'aman')->name('pemeriksaan.aman');
+    Route::post('/hapus', 'hapus')->name('pemeriksaan.hapus');
   });
 
   Route::controller(TelegramController::class)->prefix('notifikasi')->name('notifikasi.')->group(function () {

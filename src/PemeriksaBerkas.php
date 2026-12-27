@@ -6,7 +6,7 @@ use Illuminate\Support\Str;
 
 /**
  * Mencari berkas yang tidak semestinya: skrip di folder unggahan, webshell, sisipan judi online, dan kode yang berubah sejak
- * terakhir disetujui. Hanya membaca. Setiap berkas dicatat dengan sidik jarinya, jadi yang tidak berubah tidak dibaca ulang.
+ * terakhir disetujui. Kelas ini hanya membaca. Setiap berkas dicatat dengan sidik jarinya, jadi yang tidak berubah tidak dibaca ulang.
  *
  * Catatan sebuah berkas: s = ukuran dan waktunya, h = sidik jari isinya ('' = berkasnya hilang), d = sidik jari yang disetujui
  * (null = perubahannya tidak diikuti), t = temuannya [jenis, cuplikan], a = sidik jari yang ditandai aman, k = yang sudah dikabarkan.
@@ -189,6 +189,33 @@ final class PemeriksaBerkas
     };
 
     return [$alamat, $catatan + array_filter(['a' => $lama['a'] ?? null, 'k' => $lama['k'] ?? null])];
+  }
+
+  /**
+   * Boleh dihapus dari dasbor? Hanya yang bukan bagian dari aplikasinya, karena menghapus kode yang dipakai membuat situsnya
+   * galat: berkas yang belum ada saat terakhir disetujui, isi folder unggahan dan sementara, serta skrip dan gambar di folder website.
+   */
+  public function bisaDihapus(string $alamat, array $catatan): bool
+  {
+    if (($catatan['d'] ?? null) === '') {
+      return true;
+    }
+    $atur = preg_match('~/\.(htaccess|user\.ini)$~', $alamat) === 1;
+    if ($this->pintu($alamat) || ($atur && in_array(dirname($alamat), [$this->dasar, $this->publik, $this->web], true))) {
+      return false;
+    }
+
+    return match ($this->jenis($alamat)) {
+      'unggahan', 'sementara' => true,
+      'web' => $atur || preg_match(self::SKRIP, $alamat) || preg_match(self::GAMBAR, $alamat),
+      default => false,
+    };
+  }
+
+  /** Jenis folder tempat berkas itu berada; yang paling dalam yang berlaku. */
+  private function jenis(string $alamat): ?string
+  {
+    return collect($this->akar())->filter(fn ($a) => str_starts_with($alamat, "$a[1]/"))->sortByDesc(fn ($a) => strlen($a[1]))->first()[0] ?? null;
   }
 
   /** Alamat untuk ditampilkan: dari akar proyek, atau dari folder website. */
