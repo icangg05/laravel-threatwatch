@@ -79,6 +79,7 @@ class TahanLoginTest extends TestCase
 
   public function test_berhasil_masuk_mengulang_hitungan(): void
   {
+    config(['threatwatch.aturan.gagal_login' => 10]); // yang diuji penahannya, bukan pemblokirannya
     foreach (range(1, 3) as $_) {
       $this->masuk('salah')->assertStatus(422);
       $this->masuk('salah')->assertStatus(422);

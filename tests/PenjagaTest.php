@@ -448,11 +448,11 @@ class PenjagaTest extends TestCase
     }
   }
 
-  public function test_salah_sandi_sepuluh_kali_diblokir_walau_mode_pantau(): void
+  public function test_salah_sandi_enam_kali_diblokir_walau_mode_pantau(): void
   {
     $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
     $this->akun();
-    for ($i = 0; $i < 9; $i++) {
+    for ($i = 0; $i < 5; $i++) {
       $this->post('/login', ['email' => 'budi@contoh.go.id', 'password' => 'salah-sekali'])->assertStatus(422);
       $i % 3 === 2 && $this->travel(61)->seconds(); // tiap tiga kali salah, login ditahan 60 detik
     }
@@ -461,7 +461,7 @@ class PenjagaTest extends TestCase
     $this->get('/')->assertForbidden();
     $this->assertSame([422, 403], Kunjungan::where('jenis', 'login_gagal')->distinct()->orderByDesc('status')->pluck('status')->all());
 
-    $this->assertSame('Salah sandi 10 kali dalam 1 jam', Blokir::sole()->alasan);
+    $this->assertSame('Salah sandi 6 kali dalam 1 jam', Blokir::sole()->alasan);
     $k = Kunjungan::where('jenis', 'login_gagal')->first();
     $this->assertSame(['budi@contoh.go.id', 'Sandi salah'], [$k->pengguna, $k->aturan]);
     $this->assertStringNotContainsString('salah-sekali', Kunjungan::all()->toJson());

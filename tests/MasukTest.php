@@ -125,15 +125,15 @@ class MasukTest extends TestCase
     $this->assertSame('Coba login nama terlarang: root', Blokir::sole()->alasan);
   }
 
-  public function test_sepuluh_kali_salah_diblokir(): void
+  public function test_enam_kali_salah_diblokir(): void
   {
     Akun::buat();
-    foreach (range(1, 9) as $_) {
+    foreach (range(1, 5) as $_) {
       $this->masuk('salah')->assertRedirect();
       $this->travel(61)->seconds();
     }
     $this->masuk('salah')->assertForbidden();
-    $this->assertSame('Salah sandi 10 kali dalam 1 jam', Blokir::sole()->alasan);
+    $this->assertSame('Salah sandi 6 kali dalam 1 jam', Blokir::sole()->alasan);
   }
 
   public function test_ganti_sandi_mengeluarkan_perangkat_lain(): void

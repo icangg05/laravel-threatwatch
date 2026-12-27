@@ -31,6 +31,12 @@ class KesehatanTest extends TestCase
 
   private bool $terkunci = true;
 
+  /** Penolakan Apache diteruskan halaman galat hosting ke Laravel. */
+  private bool $dialihkan = false;
+
+  /** Alamatnya dijawab pemeriksaan bot di depan server web. */
+  private bool $tantangan = false;
+
   private bool $putus = false;
 
   private string $google = '<h1>Beranda</h1>';
@@ -66,6 +72,7 @@ class KesehatanTest extends TestCase
         default => match (true) {
           isset($this->berkas[$alamat]) => Http::response($this->berkas[$alamat]),
           $this->terkunci && str_starts_with($alamat, '/storage/uji-') => Http::response('ditolak', 403),
+          $this->tantangan && str_starts_with($alamat, '/storage/uji-') => Http::response('<title>Just a moment...</title>', 403, ['cf-mitigated' => 'challenge']),
           $alamat === '/' || $alamat === '' => Http::response(str_contains($kirim->header('User-Agent')[0], 'Googlebot') ? $this->google : $this->biasa),
           default => $this->laravel($kirim),
         },
@@ -173,6 +180,19 @@ class KesehatanTest extends TestCase
     $this->get('/threatwatch/pemeriksaan')->assertDontSee('Kunci sekarang')->assertSee('Skrip yang lolos terunggah tidak bisa dijalankan.');
   }
 
+  public function test_penolakan_yang_dialihkan_hosting_tetap_terbaca_terkunci(): void
+  {
+    $this->terkunci = false;
+    $this->dialihkan = true; // Apache menolak, lalu halaman galatnya tidak ada dan diteruskan ke Laravel
+    $this->assertSame('baik', $this->periksa()['unggahan']['keadaan']);
+
+    [$this->dialihkan, $this->tantangan] = [false, true]; // yang menolak bukan server web ini
+    $this->assertSame('tanya', $this->periksa()['unggahan']['keadaan']);
+
+    $this->tantangan = false;
+    $this->assertSame('ingat', $this->periksa()['unggahan']['keadaan']);
+  }
+
   public function test_aturan_kunci_unggahan(): void
   {
     preg_match('~RewriteRule (\^\(\.\+/\)\?\(storage\S+) - \[F,NC\]~', File::get(self::STUB), $m);
@@ -256,7 +276,8 @@ class KesehatanTest extends TestCase
   /** Permintaan yang sampai ke Laravel: hanya menjawab bila rahasianya benar. */
   private function laravel(Permintaan $kirim)
   {
-    $masuk = Request::create($kirim->url(), server: ['DOCUMENT_ROOT' => "{$this->dasar}/public", 'SCRIPT_FILENAME' => "{$this->dasar}/public/index.php", 'SERVER_SOFTWARE' => 'Apache', 'REMOTE_ADDR' => '127.0.0.1']);
+    $masuk = Request::create($kirim->url(), server: ['DOCUMENT_ROOT' => "{$this->dasar}/public", 'SCRIPT_FILENAME' => "{$this->dasar}/public/index.php", 'SERVER_SOFTWARE' => 'Apache', 'REMOTE_ADDR' => '127.0.0.1']
+      + ($this->dialihkan && str_contains($kirim->url(), '/storage/uji-') ? ['REDIRECT_STATUS' => '403', 'REDIRECT_URL' => '/403.shtml'] : ['REDIRECT_STATUS' => '200']));
     $masuk->headers->set('X-Threatwatch-Letak', $kirim->header('X-Threatwatch-Letak')[0] ?? '');
     $jawab = Htaccess::jawab($masuk);
 

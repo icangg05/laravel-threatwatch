@@ -87,7 +87,9 @@ final class Htaccess
       return null;
     }
 
-    $isi = json_encode(self::letak($request), JSON_UNESCAPED_SLASHES);
+    // Banyak hosting mengalihkan penolakannya ke halaman galat sendiri (cPanel: /403.shtml). Bila berkasnya tidak ada, yang
+    // menjawab Laravel, padahal Apache sudah menolak permintaan aslinya.
+    $isi = json_encode(self::letak($request) + ['ditolak' => (int) $request->server('REDIRECT_STATUS') === 403], JSON_UNESCAPED_SLASHES);
 
     return response($isi, 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store', self::TANDA => hash_hmac('sha256', $isi, $kunci)]);
   }
@@ -260,16 +262,21 @@ final class Htaccess
   }
 
   /**
-   * Buka sebuah alamat di situs ini sendiri, setelah tanya() berhasil. `laravel` = permintaannya sampai ke Laravel, jadi server
-   * web tidak punya berkas itu dan tidak menolaknya.
+   * Buka sebuah alamat di situs ini sendiri, setelah tanya() berhasil. `laravel` = dijawab Laravel, jadi server web tidak
+   * mengirim berkasnya. `ditolak` = ditolak server web, langsung atau lewat halaman galat hosting.
    *
-   * @return array{status: int, laravel: bool, isi: string}|null null = tidak menjawab
+   * @return array{status: int, laravel: bool, ditolak: bool, isi: string}|null null = tidak menjawab, atau yang menjawab pemeriksaan bot Cloudflare
    */
   public function intip(string $alamat): ?array
   {
     $jawab = $this->jalan === null ? null : $this->coba($alamat);
 
-    return $jawab === null ? null : ['status' => $jawab->status(), 'laravel' => $this->sah($jawab) !== null, 'isi' => substr($jawab->body(), 0, 4096)];
+    if ($jawab === null || $jawab->header('cf-mitigated') !== '') {
+      return null;
+    }
+    $sah = $this->sah($jawab);
+
+    return ['status' => $jawab->status(), 'laravel' => $sah !== null, 'ditolak' => $jawab->status() === 403 || ($sah['ditolak'] ?? false), 'isi' => substr($jawab->body(), 0, 4096)];
   }
 
   /** Isi halaman depan seperti yang dilihat pengunjung dengan peramban ini; null bila tidak bisa dibuka dari sini. */

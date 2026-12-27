@@ -106,7 +106,7 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | 3 serangan berbeda dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | 30 alamat berbeda yang tidak ada (404) dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
-| Salah sandi 10 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
+| Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | langsung diblokir 1 jam, lalu bertingkat | langsung diblokir 1 jam, lalu bertingkat |
 
 Serangan yang sama persis (alamat dan isinya) dihitung sekali, lalu bertambah satu setiap 10 kali diulang. Orang yang memuat ulang satu tautan rusak tidak ikut diblokir, sedangkan yang menghantam satu alamat terus-menerus tetap kena.
@@ -166,7 +166,7 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 
 ### Kunci folder unggahan
 
-Di Apache dan LiteSpeed aturannya sudah termasuk di blok `.htaccess`: berkas PHP dan skrip lain di folder `storage`, `upload`, dan `uploads` selalu ditolak (403), termasuk `foto.php.jpg`. Gambar dan PDF tidak terpengaruh.
+Di Apache dan LiteSpeed aturannya sudah termasuk di blok `.htaccess`: berkas PHP dan skrip lain di folder `storage`, `upload`, dan `uploads` selalu ditolak, termasuk `foto.php.jpg`. Jawabannya 403, atau 404 bila hostingnya punya halaman galat sendiri; keduanya berarti skripnya tidak dijalankan. Gambar dan PDF tidak terpengaruh.
 
 ### nginx
 

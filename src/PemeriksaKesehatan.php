@@ -51,7 +51,7 @@ final class PemeriksaKesehatan
     }
     $kunci = $this->htaccess->intip('/storage/uji-' . Str::lower(Str::random(12)) . '.php');
 
-    return ['terbuka' => $terbuka, 'unggahan' => $kunci === null ? null : $kunci['status'] === 403];
+    return ['terbuka' => $terbuka, 'unggahan' => $kunci['ditolak'] ?? null];
   }
 
   /**

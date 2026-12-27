@@ -202,7 +202,7 @@ class TelegramTest extends TestCase
   public function test_login_mencurigakan(): void
   {
     $this->sambungkan(['login']);
-    config(['threatwatch.tahan_login' => false]);
+    config(['threatwatch.tahan_login' => false, 'threatwatch.aturan.gagal_login' => 10]);
     $this->akun();
     $masuk = fn (string $sandi) => $this->post('/login', ['email' => 'budi@contoh.go.id', 'password' => $sandi]);
 
