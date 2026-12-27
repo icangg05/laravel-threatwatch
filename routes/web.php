@@ -40,6 +40,7 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::post('/terima', 'terima')->name('pemeriksaan.terima');
     Route::post('/aman', 'aman')->name('pemeriksaan.aman');
     Route::post('/hapus', 'hapus')->name('pemeriksaan.hapus');
+    Route::post('/pulihkan', 'pulihkan')->name('pemeriksaan.pulihkan');
   });
 
   Route::controller(PembaruanController::class)->prefix('pemeriksaan/pembaruan')->name('pembaruan.')->group(function () {

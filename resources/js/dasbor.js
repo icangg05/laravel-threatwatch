@@ -144,7 +144,8 @@
     })
     ya.addEventListener('click', () => {
       ya.disabled = true
-      // submit() tidak menyertakan tombol yang ditekan.
+      // submit() tidak menyertakan tombol yang ditekan, juga alamat tujuannya.
+      if (tombol?.hasAttribute('formaction')) kirim.action = tombol.formAction
       if (tombol?.name) kirim.append(Object.assign(document.createElement('input'), { type: 'hidden', name: tombol.name, value: tombol.value }))
       kirim.submit()
     })
@@ -221,25 +222,51 @@
     })
   }
 
-  // Halaman Blokir: centang beberapa baris, lalu satu tindakan untuk semuanya dari bilah di bawah daftarnya.
+  // Halaman Pemeriksaan: cari di daftar temuan, mis. nama folder, lalu Pilih semua hanya mengenai yang tampil.
+  const cariTemuan = document.querySelector('[data-cari-temuan]')
+  cariTemuan?.addEventListener('input', () => {
+    const kata = cariTemuan.value.trim().toLowerCase()
+    let ada = 0
+    document.querySelectorAll('.temuan>li').forEach((baris) => {
+      const kotak = baris.querySelector('[data-pilih]')
+      baris.hidden = !`${kotak.dataset.pilih} ${baris.querySelector('p').textContent}`.toLowerCase().includes(kata)
+      ada += !baris.hidden
+      if (baris.hidden) kotak.checked = false // yang tidak terlihat tidak ikut ditindak
+    })
+    document.querySelector('[data-temuan-kosong]').hidden = ada > 0
+    document.querySelector('.temuan').dispatchEvent(new Event('change', { bubbles: true }))
+  })
+
+  // Halaman Blokir dan Pemeriksaan: centang beberapa baris, lalu satu tindakan untuk semuanya dari bilah di bawah daftarnya.
   document.querySelectorAll('[data-massal]').forEach((bilah) => {
     const kartu = bilah.closest('.kartu')
     const semua = kartu.querySelector('[data-pilih-semua]')
-    const terlihat = () => [...kartu.querySelectorAll('tbody tr:not([hidden]) [data-pilih]')]
+    const gabungan = bilah.querySelector('[data-gabungan]')
+    const angka = (n) => n.toLocaleString('id-ID')
+    const terlihat = () => [...kartu.querySelectorAll(':is(tr,li):not([hidden]) [data-pilih]')]
+    // Beberapa disebut namanya; bila banyak, jumlahnya per folder (bila barisnya punya data-induk).
+    const sebut = (kena) => {
+      if (kena.length <= 5 || !('induk' in kena[0].dataset)) return kena.slice(0, 5).map((k) => k.dataset.pilih).join(', ') + (kena.length > 5 ? `, dan ${angka(kena.length - 5)} lainnya` : '')
+      const folder = new Map()
+      kena.forEach((k) => folder.set(k.dataset.induk, (folder.get(k.dataset.induk) ?? 0) + 1))
+      const urut = [...folder].sort((a, b) => b[1] - a[1])
+      return urut.slice(0, 8).map(([nama, n]) => `${nama} (${angka(n)})`).join(', ') + (urut.length > 8 ? `, dan ${angka(urut.length - 8)} folder lain` : '')
+    }
     const segarkan = () => {
       const kotak = terlihat()
       const dipilih = kotak.filter((k) => k.checked)
       semua.checked = dipilih.length > 0 && dipilih.length === kotak.length
       semua.indeterminate = dipilih.length > 0 && !semua.checked
       bilah.hidden = !dipilih.length
-      bilah.querySelector('[data-jumlah]').textContent = dipilih.length
-      bilah.querySelectorAll('[name=tindakan]').forEach((t) => {
-        const kena = dipilih.filter((k) => t.value !== 'permanen' || !('permanen' in k.dataset))
-        const sisa = kena.length - 5
+      bilah.querySelector('[data-jumlah]').textContent = angka(dipilih.length)
+      if (gabungan) gabungan.value = dipilih.map((k) => k.value).join()
+      bilah.querySelectorAll('[data-tindakan]').forEach((t) => {
+        const { kecuali, judul, pesan, sisa } = t.dataset
+        const kena = dipilih.filter((k) => !kecuali || !(kecuali in k.dataset))
         t.disabled = !kena.length
-        t.dataset.yakin = t.dataset.judul.replace(':n', kena.length)
-        if (t.value === 'permanen') t.dataset.catatan = t.dataset.pesan + (kena.length < dipilih.length ? ` ${dipilih.length - kena.length} lainnya memang sudah permanen.` : '')
-        t.dataset.ip = kena.slice(0, 5).map((k) => k.dataset.pilih).join(', ') + (sisa > 0 ? `, dan ${sisa} lainnya` : '')
+        t.dataset.yakin = judul.replace(':n', angka(kena.length))
+        if (pesan) t.dataset.catatan = pesan + (kena.length < dipilih.length ? ` ${sisa.replace(':n', angka(dipilih.length - kena.length))}` : '')
+        t.dataset[bilah.dataset.massal] = kena.length ? sebut(kena) : ''
       })
     }
     const aturSemua = (centang) => terlihat().forEach((k) => { k.checked = centang })

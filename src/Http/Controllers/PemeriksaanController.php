@@ -16,6 +16,8 @@ final class PemeriksaanController
   /** Lama satu langkah dari dasbor (detik); perambannya meminta langkah berikutnya sampai selesai. */
   private const LANGKAH = 2.0;
 
+  private const TIDAK_ADA = 'Temuan itu sudah tidak ada di hasil terakhir.';
+
   public function __construct(private Pemeriksa $pemeriksa) {}
 
   public function tampil(Request $request, DasborController $dasbor)
@@ -30,6 +32,7 @@ final class PemeriksaanController
       'pembaruan' => Pembaru::keadaan(),
       'cadangan' => Pembaru::cadangan(),
       'halangan' => Pembaru::halangan(),
+      'terhapus' => Pemeriksa::terakhirDihapus(),
       'kelompok' => collect($h['berubah'] ?? [])->groupBy(fn (array $b) => self::kelompok($b[0]))->sortKeys(),
     ]);
   }
@@ -51,18 +54,49 @@ final class PemeriksaanController
 
   public function aman(Request $request): RedirectResponse
   {
-    $berkas = $this->pemeriksa->aman((string) $request->input('id'));
+    ['berkas' => $berkas, 'dilewati' => $dilewati] = $this->pemeriksa->aman(self::dipilih($request));
+    if (! $berkas && ! $dilewati) {
+      return back()->withErrors(['berkas' => self::TIDAK_ADA]);
+    }
+    $kembali = $dilewati ? back()->withErrors(['berkas' => "$dilewati berkas berciri webshell tidak ikut ditandai aman. Lihat isinya satu per satu."]) : back();
 
-    return $berkas === null
-      ? back()->withErrors(['berkas' => 'Temuan itu sudah tidak ada di hasil terakhir.'])
-      : back()->with('threatwatch', "$berkas ditandai aman. Bila isinya berubah, berkas ini muncul lagi.");
+    return $berkas ? $kembali->with('threatwatch', self::sebut($berkas) . ' ditandai aman. Yang isinya berubah akan muncul lagi.') : $kembali;
   }
 
   public function hapus(Request $request): RedirectResponse
   {
-    ['berkas' => $berkas, 'galat' => $galat] = $this->pemeriksa->hapus((string) $request->input('id'));
+    ['berkas' => $berkas, 'aplikasi' => $aplikasi, 'terkunci' => $terkunci] = $this->pemeriksa->hapus(self::dipilih($request));
+    $galat = array_filter([
+      $aplikasi ? self::sebut($aplikasi) . ' bagian dari aplikasinya, jadi tidak dihapus. Unggah lagi berkas aslinya.' : null,
+      $terkunci ? self::sebut($terkunci) . ' tidak bisa dihapus karena izin foldernya. Hapus lewat File Manager.' : null,
+      $berkas || $aplikasi || $terkunci ? null : self::TIDAK_ADA,
+    ]);
+    $kembali = $galat ? back()->withErrors(['berkas' => array_values($galat)]) : back();
 
-    return $galat ? back()->withErrors(['berkas' => $galat]) : back()->with('threatwatch', "$berkas dihapus.");
+    return $berkas ? $kembali->with('threatwatch', self::sebut($berkas) . ' dihapus.') : $kembali;
+  }
+
+  public function pulihkan(Request $request): RedirectResponse
+  {
+    $hasil = $this->pemeriksa->pulihkan((string) $request->input('id'));
+    if ($hasil === null) {
+      return back()->withErrors(['berkas' => 'Salinannya sudah tidak ada, atau sudah dikembalikan.']);
+    }
+    $kembali = $hasil['gagal'] ? back()->withErrors(['berkas' => "$hasil[gagal] berkas tidak dikembalikan, karena di tempatnya sudah ada berkas lain atau foldernya tidak bisa ditulis. Salinannya tetap ada di storage/framework/threatwatch/terhapus."]) : back();
+
+    return $hasil['kembali'] ? $kembali->with('threatwatch', number_format($hasil['kembali'], 0, ',', '.') . ' berkas dikembalikan ke tempat semula.') : $kembali;
+  }
+
+  /** Id temuan yang dipilih, dipisah koma: satu isian saja, karena PHP hanya menerima 1.000 isian per kiriman. @return list<string> */
+  private static function dipilih(Request $request): array
+  {
+    return array_values(array_unique(array_filter(explode(',', (string) $request->input('id')))));
+  }
+
+  /** @param  list<string>  $berkas */
+  private static function sebut(array $berkas): string
+  {
+    return count($berkas) === 1 ? $berkas[0] : number_format(count($berkas), 0, ',', '.') . ' berkas';
   }
 
   /** Folder untuk mengelompokkan berkas yang berubah: satu paket di vendor, atau dua tingkat pertama. */

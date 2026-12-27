@@ -53,6 +53,8 @@ class PemeriksaBerkasTest extends TestCase
       'php di awal gambar' => ['gambar', 'storage:foto/kucing.jpg', "GIF89a<?php echo 1; ?>$gambar"],
       'php di akhir gambar besar' => ['gambar', 'storage:foto/besar.jpg', "$gambar<?php echo 1;"],
       'skrip asing' => ['asing', '../public_html/slot/index.php', '<?php echo "halo";'],
+      'penerima unggahan' => ['pengunggah', '../public_html/x_ai.php', "<?php if (isset(\$_FILES['f'])) move_uploaded_file(\$_FILES['f']['tmp_name'], basename(\$_FILES['f']['name'])); ?> <form method=POST enctype=multipart/form-data><input type=file name=f>"],
+      'penulis berkas' => ['pengunggah', 'storage:foto/tulis.php', '<?php file_put_contents(basename($_GET["n"]), $_POST["isi"]);'],
       'eval tersembunyi' => ['webshell', 'app/Models/Lama.php', '<?php @eval(gzinflate(base64_decode("xx")));'],
       'eval kiriman' => ['webshell', 'vendor/contoh/paket/src/cache.php', '<?php eval($_POST["x"]);'],
       'perintah kiriman' => ['webshell', 'bootstrap/cache/config.php', '<?php system($_GET[\'c\']);'],
@@ -147,8 +149,8 @@ class PemeriksaBerkasTest extends TestCase
   {
     $this->isi('../public_html/alat.php', '<?php echo "punya sendiri";');
     $h = $this->periksa();
-    $this->assertNull(app(Pemeriksa::class)->aman('tidak-ada'));
-    $this->assertSame('public_html/alat.php', app(Pemeriksa::class)->aman($h['bahaya'][0]['id']));
+    $this->assertSame([], app(Pemeriksa::class)->aman(['tidak-ada'])['berkas']);
+    $this->assertSame(['public_html/alat.php'], app(Pemeriksa::class)->aman([$h['bahaya'][0]['id']])['berkas']);
     $this->assertSame([], Pemeriksa::hasil()['bahaya']);
     $this->assertSame([[], 0], [($h = $this->periksa())['bahaya'], $h['jumlah_berubah']]);
 
@@ -188,7 +190,7 @@ class PemeriksaBerkasTest extends TestCase
 
     $alamat = str_starts_with($berkas, 'storage:') ? storage_path('app/public/' . substr($berkas, 8)) : "{$this->proyek}/$berkas";
     $jawab = $this->post('/threatwatch/pemeriksaan/hapus', ['id' => $temuan['id']])->assertRedirect();
-    $salinan = glob(storage_path('framework/threatwatch/terhapus/*'));
+    $salinan = glob(storage_path('framework/threatwatch/terhapus/*.txt'));
     if (! $boleh) {
       $jawab->assertSessionHasErrors('berkas');
       $this->assertStringEqualsFile($alamat, $isi);
@@ -233,12 +235,85 @@ class PemeriksaBerkasTest extends TestCase
     $this->assertSame([$b['id']], array_column(Pemeriksa::hasil()['bahaya'], 'id'));
   }
 
+  public function test_banyak_sekaligus_lalu_dikembalikan(): void
+  {
+    $this->sebagaiAdmin();
+    $this->periksa();
+    // Salinan aplikasi yang tertinggal di folder website, dengan satu pintu belakang di antaranya.
+    foreach (range(1, 6) as $i) {
+      $this->isi("../public_html/resources/views/$i.blade.php", "<h1>{{ $i }}</h1>");
+    }
+    $this->isi('../public_html/zz_ai.php', '<?php move_uploaded_file($_FILES["f"]["tmp_name"], $_FILES["f"]["name"]);');
+    $this->isi('app/Models/Berita.php', '<?php class Berita {} system($_GET["c"]);');
+    chmod("{$this->proyek}/public/resources/views/1.blade.php", 0640);
+    $h = $this->periksa();
+    $this->assertSame(['webshell', 'pengunggah', 'asing'], array_values(array_unique(array_column($h['bahaya'], 'jenis'))), 'yang paling gawat lebih dulu');
+    $semua = implode(',', array_column($h['bahaya'], 'id'));
+    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertSee('data-pilih-semua autocomplete', false)->assertSee('data-induk="public_html/resources"', false);
+
+    $this->post('/threatwatch/pemeriksaan/hapus', ['id' => $semua])->assertSessionHas('threatwatch', '7 berkas dihapus.')
+      ->assertSessionHasErrors(['berkas' => 'app/Models/Berita.php bagian dari aplikasinya, jadi tidak dihapus. Unggah lagi berkas aslinya.']);
+    $this->assertSame([], glob("{$this->proyek}/public/resources/views/*"));
+    $this->assertSame(['app/Models/Berita.php'], array_column(Pemeriksa::hasil()['bahaya'], 'berkas'));
+    $this->get('/threatwatch/pemeriksaan')->assertSee('Kembalikan 7 berkas?')->assertDontSee('data-pilih-semua autocomplete', false);
+
+    $this->isi('../public_html/resources/views/2.blade.php', 'sudah ada yang baru');
+    $id = Pemeriksa::terakhirDihapus()['id'];
+    $this->post('/threatwatch/pemeriksaan/pulihkan', ['id' => $id])->assertSessionHas('threatwatch', '6 berkas dikembalikan ke tempat semula.')->assertSessionHasErrors('berkas');
+    $this->assertStringEqualsFile("{$this->proyek}/public/resources/views/1.blade.php", '<h1>{{ 1 }}</h1>');
+    $this->assertSame(0640, fileperms("{$this->proyek}/public/resources/views/1.blade.php") & 0777);
+    $this->assertStringEqualsFile("{$this->proyek}/public/resources/views/2.blade.php", 'sudah ada yang baru');
+    $this->assertCount(1, glob(storage_path('framework/threatwatch/terhapus/*')), 'salinan yang tidak dikembalikan tetap ada');
+    $this->assertCount(7, Pemeriksa::hasil()['bahaya'], 'langsung tampil lagi tanpa menunggu pemeriksaan');
+    $this->assertCount(8, $this->periksa()['bahaya']);
+
+    foreach ([$id, '../../pengaturan', ''] as $salah) {
+      $this->post('/threatwatch/pemeriksaan/pulihkan', ['id' => $salah])->assertSessionHasErrors(['berkas' => 'Salinannya sudah tidak ada, atau sudah dikembalikan.']);
+    }
+  }
+
+  public function test_ciri_webshell_tidak_bisa_ditandai_aman_massal(): void
+  {
+    $this->sebagaiAdmin();
+    $this->isi('../public_html/a.php', '<?php echo 1;');
+    $this->isi('../public_html/b.php', '<?php echo 2;');
+    $this->isi('../public_html/c.php', '<?php copy($_FILES["f"]["tmp_name"], "x.php");');
+    $this->isi('../public_html/d.php', '<?php system($_GET["c"]);');
+    $id = array_column($this->periksa()['bahaya'], 'id', 'berkas');
+
+    $this->post('/threatwatch/pemeriksaan/aman', ['id' => implode(',', $id)])->assertSessionHas('threatwatch', '2 berkas ditandai aman. Yang isinya berubah akan muncul lagi.')
+      ->assertSessionHasErrors(['berkas' => '2 berkas berciri webshell tidak ikut ditandai aman. Lihat isinya satu per satu.']);
+    $this->assertSame(['public_html/d.php', 'public_html/c.php'], array_column(Pemeriksa::hasil()['bahaya'], 'berkas'));
+    $this->post('/threatwatch/pemeriksaan/aman', ['id' => $id['public_html/c.php']])->assertSessionHas('threatwatch', 'public_html/c.php ditandai aman. Yang isinya berubah akan muncul lagi.');
+    $this->assertCount(1, $this->periksa()['bahaya']);
+  }
+
+  public function test_lebih_banyak_dari_yang_bisa_ditampilkan(): void
+  {
+    $this->sebagaiAdmin();
+    $panjang = str_repeat('panjang/', 30); // nama salinannya terpotong di bagian yang sama
+    foreach (range(1, 1010) as $i) {
+      $this->isi("../public_html/lama$i/{$panjang}a.php", "<?php echo $i;");
+    }
+    $this->isi('../public_html/zz/zz/zz.php', '<?php system($_GET["c"]);');
+    $h = $this->periksa();
+    $this->assertSame([1011, 1000, 'public_html/zz/zz/zz.php'], [$h['jumlah_bahaya'], count($h['bahaya']), $h['bahaya'][0]['berkas']]);
+    $this->get('/threatwatch/pemeriksaan')->assertSee('1.011')->assertSee('Ditampilkan 1.000, sisanya muncul setelah ini ditangani.');
+    $this->get('/threatwatch')->assertSee('1.011 temuan berbahaya.');
+
+    $this->post('/threatwatch/pemeriksaan/hapus', ['id' => implode(',', array_column($h['bahaya'], 'id'))])->assertSessionHas('threatwatch', '1.000 berkas dihapus.')->assertSessionHasNoErrors();
+    $this->assertSame([11, 11], [($h = Pemeriksa::hasil())['jumlah_bahaya'], count($h['bahaya'])]);
+    $this->assertCount(1000, glob(storage_path('framework/threatwatch/terhapus/*.txt')), 'tidak ada salinan yang tertimpa');
+    $this->assertSame(1000, Pemeriksa::terakhirDihapus()['jumlah']);
+  }
+
   public function test_salinan_lama_dibuang(): void
   {
     $this->periksa();
     File::ensureDirectoryExists($folder = storage_path('framework/threatwatch/terhapus'));
     touch("$folder/baru.txt", time() - 29 * 86400);
     touch("$folder/lama.txt", time() - 31 * 86400);
+    touch("$folder/lama.json", time() - 31 * 86400);
     $this->periksa();
     $this->assertSame(["$folder/baru.txt"], glob("$folder/*"));
   }

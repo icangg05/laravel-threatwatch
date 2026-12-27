@@ -61,6 +61,12 @@ final class Pemeriksa
     return self::baca('hasil');
   }
 
+  /** Semua temuan berbahaya, termasuk yang tidak muat di hasil.json. */
+  public static function jumlahBahaya(?array $h): int
+  {
+    return $h['jumlah_bahaya'] ?? count($h['bahaya'] ?? []); // hasil dari versi sebelum 1.5.4 belum menyimpan jumlahnya
+  }
+
   /** Yang perlu ditangani, untuk angka di menu: tiap temuan berbahaya, satu untuk kode yang berubah, dan tiap masalah kesehatan yang berat. */
   public static function jumlah(): int
   {
@@ -68,7 +74,7 @@ final class Pemeriksa
       return 0;
     }
 
-    return count($h['bahaya']) + ($h['jumlah_berubah'] > 0 ? 1 : 0)
+    return self::jumlahBahaya($h) + ($h['jumlah_berubah'] > 0 ? 1 : 0)
       + count(array_filter(PemeriksaKesehatan::daftar($h['luar']), fn ($k) => $k['keadaan'] === 'buruk'));
   }
 
@@ -149,68 +155,142 @@ final class Pemeriksa
     });
   }
 
-  /** Tandai satu temuan aman, selama isinya tidak berubah. @return string|null berkasnya, atau null bila temuannya sudah tidak ada */
-  public function aman(string $id): ?string
+  /**
+   * Tandai temuan aman, selama isinya tidak berubah. Bila sekaligus banyak, yang berciri webshell dilewati: yang seperti itu
+   * harus dilihat satu per satu.
+   *
+   * @param  list<string>  $id
+   * @return array{berkas: list<string>, dilewati: int}
+   */
+  public function aman(array $id): array
   {
     return $this->terkunci(function () use ($id) {
       $h = self::hasil();
-      $temuan = collect($h['bahaya'] ?? [])->firstWhere('id', $id);
-      if (! $temuan) {
-        return null;
-      }
-
-      $sidik = self::baca('sidik');
-      if ($id === 'halaman') {
-        $h['halaman_aman'] = self::tandaHalaman($h['luar']);
-      }
-      foreach ($sidik['berkas'] as $alamat => &$c) {
-        if (self::id($alamat) === $id) {
+      $temuan = collect($h['bahaya'] ?? [])->whereInStrict('id', $id)->keyBy('id');
+      $gawat = $temuan->count() > 1 ? $temuan->whereIn('jenis', PemeriksaBerkas::GAWAT) : collect();
+      $temuan = $temuan->diffKeys($gawat);
+      if ($temuan->isNotEmpty()) {
+        $sidik = self::baca('sidik');
+        if ($temuan->has('halaman')) {
+          $h['halaman_aman'] = self::tandaHalaman($h['luar']);
+        }
+        foreach (self::cariAlamat($sidik, $temuan->keys()->all()) as $alamat) {
+          $c = &$sidik['berkas'][$alamat];
           $c['a'] = $c['h'];
           $c['d'] = $c['d'] === null ? null : $c['h'];
+          unset($c);
         }
+        $this->simpan($sidik, $h);
       }
-      unset($c);
-      $this->simpan($sidik, $h);
 
-      return $temuan['berkas'];
-    });
+      return ['berkas' => $temuan->pluck('berkas')->all(), 'dilewati' => $gawat->count()];
+    }) ?? ['berkas' => [], 'dilewati' => 0];
   }
 
   /**
-   * Hapus satu temuan. Berkasnya dipindahkan ke threatwatch/terhapus dengan akhiran .txt, sebagai bukti dan bila ternyata salah hapus.
+   * Hapus temuan. Berkasnya dipindahkan ke threatwatch/terhapus dengan akhiran .txt, sebagai bukti. Letak asalnya dicatat di
+   * berkas .json di folder yang sama, supaya satu kali hapus bisa dikembalikan sekaligus.
    *
-   * @return array{berkas: ?string, galat: ?string}
+   * @param  list<string>  $id
+   * @return array{berkas: list<string>, aplikasi: list<string>, terkunci: list<string>} yang dihapus; yang ditolak karena bagian aplikasinya; yang foldernya tidak bisa ditulis
    */
-  public function hapus(string $id): array
+  public function hapus(array $id): array
   {
     return $this->terkunci(function () use ($id) {
       $h = self::hasil();
       $sidik = self::baca('sidik');
-      $temuan = collect($h['bahaya'] ?? [])->firstWhere('id', $id);
-      $alamat = collect(array_keys($sidik['berkas'] ?? []))->first(fn ($a) => self::id($a) === $id);
-      if (! $temuan || $alamat === null) {
-        return ['berkas' => null, 'galat' => 'Temuan itu sudah tidak ada di hasil terakhir.'];
-      }
-
-      $pemeriksa = new PemeriksaBerkas($h['web']);
-      if (! $pemeriksa->bisaDihapus($alamat, $sidik['berkas'][$alamat])) {
-        return ['berkas' => null, 'galat' => "$temuan[berkas] bagian dari aplikasinya, jadi tidak dihapus. Unggah lagi berkas aslinya."];
-      }
-      if (file_exists($alamat)) {
-        Threatwatch::siapkan('terhapus');
-        $salinan = Threatwatch::folder('terhapus/' . now()->format('Ymd-His') . '__' . substr(preg_replace('~[^\w.-]+~', '_', str_replace('/', '__', $temuan['berkas'])), -180) . '.txt');
-        if (! @rename($alamat, $salinan)) {
-          return ['berkas' => null, 'galat' => "$temuan[berkas] tidak bisa dihapus karena izin foldernya. Hapus lewat File Manager."];
+      $temuan = collect($h['bahaya'] ?? [])->whereInStrict('id', $id)->keyBy('id');
+      $pemeriksa = new PemeriksaBerkas($h['web'] ?? public_path());
+      $hasil = ['berkas' => [], 'aplikasi' => [], 'terkunci' => []];
+      $rencana = [];
+      foreach (self::cariAlamat($sidik, $temuan->keys()->all()) as $satu => $alamat) {
+        if ($pemeriksa->bisaDihapus($alamat, $sidik['berkas'][$alamat])) {
+          $rencana[$satu] = $alamat;
+        } else {
+          $hasil['aplikasi'][] = $temuan[$satu]['berkas'];
         }
-        @chmod($salinan, 0600);
-        @touch($salinan); // umur salinannya dihitung dari sekarang
+      }
+      if (! $rencana) {
+        return $hasil;
       }
 
-      unset($sidik['berkas'][$alamat]);
+      Threatwatch::siapkan('terhapus');
+      $waktu = now()->format('Ymd-His');
+      $daftar = [];
+      foreach ($rencana as $satu => $alamat) {
+        if (file_exists($alamat)) {
+          $nama = substr(preg_replace('~[^\w.-]+~', '_', str_replace('/', '__', $temuan[$satu]['berkas'])), -180);
+          $daftar[$satu] = ['salinan' => "{$waktu}__{$satu}__$nama.txt", 'alamat' => $alamat, 'izin' => fileperms($alamat) & 0777, 'catatan' => $sidik['berkas'][$alamat]];
+        }
+      }
+      // Ditulis dulu: bila prosesnya mati di tengah jalan, yang sudah dipindahkan tetap bisa dikembalikan.
+      $daftar && File::put($catatan = Threatwatch::folder("terhapus/$waktu-" . bin2hex(random_bytes(3)) . '.json'), self::json($daftar));
+      foreach ($rencana as $satu => $alamat) {
+        if (isset($daftar[$satu])) {
+          $salinan = Threatwatch::folder("terhapus/{$daftar[$satu]['salinan']}");
+          if (! @rename($alamat, $salinan)) {
+            $hasil['terkunci'][] = $temuan[$satu]['berkas'];
+            unset($daftar[$satu]);
+            continue;
+          }
+          @chmod($salinan, 0600);
+          @touch($salinan); // umur salinannya dihitung dari sekarang
+        }
+        unset($sidik['berkas'][$alamat]);
+        $hasil['berkas'][] = $temuan[$satu]['berkas'];
+      }
+      if (isset($catatan)) {
+        $daftar ? File::put($catatan, self::json($daftar)) : File::delete($catatan);
+      }
       $this->simpan($sidik, $h);
 
-      return ['berkas' => $temuan['berkas'], 'galat' => null];
-    }) ?? ['berkas' => null, 'galat' => 'Folder storage/framework/threatwatch tidak bisa ditulis.'];
+      return $hasil;
+    }) ?? ['berkas' => [], 'aplikasi' => [], 'terkunci' => []];
+  }
+
+  /** Penghapusan terakhir yang masih bisa dikembalikan. @return array{id: string, waktu: int, jumlah: int}|null */
+  public static function terakhirDihapus(): ?array
+  {
+    $semua = glob(Threatwatch::folder('terhapus/*.json')) ?: [];
+    if (! $semua) {
+      return null;
+    }
+    $berkas = collect($semua)->sortBy(fn ($f) => [filemtime($f), $f])->last();
+
+    return ['id' => basename($berkas, '.json'), 'waktu' => (int) filemtime($berkas), 'jumlah' => count((array) json_decode((string) File::get($berkas), true))];
+  }
+
+  /**
+   * Kembalikan satu kali hapus ke tempat semula. Yang di tempatnya sudah ada berkas lain tidak ditimpa.
+   *
+   * @return array{kembali: int, gagal: int}|null null = catatannya sudah tidak ada
+   */
+  public function pulihkan(string $id): ?array
+  {
+    return $this->terkunci(function () use ($id) {
+      $catatan = Threatwatch::folder("terhapus/$id.json");
+      if (! preg_match('~^[\w-]+$~', $id) || ! is_file($catatan)) {
+        return null;
+      }
+      $sidik = self::baca('sidik');
+      $sisa = $daftar = (array) json_decode(File::get($catatan), true);
+      foreach ($daftar as $satu => $d) {
+        $salinan = Threatwatch::folder("terhapus/$d[salinan]");
+        if (! is_file($salinan) || file_exists($d['alamat'])) {
+          continue;
+        }
+        File::ensureDirectoryExists(dirname($d['alamat']));
+        if (@rename($salinan, $d['alamat'])) {
+          @chmod($d['alamat'], $d['izin']);
+          $sidik['berkas'][$d['alamat']] = $d['catatan'];
+          unset($sisa[$satu]);
+        }
+      }
+      File::delete($catatan);
+      $sidik && self::hasil() && $this->simpan($sidik, self::hasil());
+
+      return ['kembali' => count($daftar) - count($sisa), 'gagal' => count($sisa)];
+    });
   }
 
   /**
@@ -372,10 +452,11 @@ final class Pemeriksa
     $h['paket_dikabarkan'] = isset($s['luar']['paket']) ? $tinggi($s['luar']) : ($lama['paket_dikabarkan'] ?? []);
     $baru['paket'] = array_values(array_diff($h['paket_dikabarkan'], $lama['paket_dikabarkan'] ?? []));
 
+    usort($baru['bahaya'], fn ($a, $b) => self::kegawatan($a['jenis']) <=> self::kegawatan($b['jenis'])); // pesannya hanya memuat beberapa yang pertama
     $this->simpan($sidik, $h);
     File::delete([self::jalur('jalan'), self::jalur('daftar')]);
     Pembaru::rapikan();
-    File::delete(array_filter(glob(Threatwatch::folder('terhapus/*.txt')) ?: [], fn ($f) => filemtime($f) < time() - self::SIMPAN_HARI * 86400));
+    File::delete(array_filter(glob(Threatwatch::folder('terhapus/*.{txt,json}'), GLOB_BRACE) ?: [], fn ($f) => filemtime($f) < time() - self::SIMPAN_HARI * 86400));
     if ($baru['bahaya'] || $baru['berubah'] || $baru['paket']) {
       $this->notifikasi->pemeriksaan($baru['bahaya'], $baru['berubah'], $baru['paket']);
     }
@@ -384,7 +465,7 @@ final class Pemeriksa
   private function batalkan(array $s): array
   {
     File::delete([self::jalur('jalan'), self::jalur('daftar')]);
-    $lama = self::hasil() ?? ['bahaya' => [], 'berubah' => [], 'jumlah_berubah' => 0, 'banyak' => 0, 'web' => $s['web'], 'luar' => [], 'tanda' => '', 'dilewati' => []];
+    $lama = self::hasil() ?? ['bahaya' => [], 'jumlah_bahaya' => 0, 'berubah' => [], 'jumlah_berubah' => 0, 'banyak' => 0, 'web' => $s['web'], 'luar' => [], 'tanda' => '', 'dilewati' => []];
     self::tulis('hasil', ['waktu' => time(), 'galat' => 'Pemeriksaan terhenti di tahap "' . self::TAHAP[$s['tahap']][0] . '". Coba dari terminal: php artisan threatwatch:scan'] + $lama);
 
     return ['selesai' => true, 'persen' => 100, 'kerja' => 'Terhenti'];
@@ -402,7 +483,7 @@ final class Pemeriksa
         $c['h'] === '' || $dilewati[] = [$pemeriksa->tulis($alamat), $c['h']];
       }
       if (self::berbahaya($c)) {
-        $bahaya[] = $this->temuan($h['web'], $alamat, $c);
+        $bahaya[$alamat] = $c;
       } elseif (self::berubah($c)) {
         $berubah[] = [$pemeriksa->tulis($alamat), match (true) {
           $c['h'] === '' => 'hilang',
@@ -411,15 +492,22 @@ final class Pemeriksa
         }, self::waktu($c)];
       }
     }
+    // Yang paling gawat dan paling dekat ke folder utama lebih dulu, supaya tidak tenggelam atau terpotong MAKS_TAMPIL.
+    uksort($bahaya, fn ($a, $b) => [self::kegawatan($bahaya[$a]['t'][0]), substr_count($a, '/'), $a] <=> [self::kegawatan($bahaya[$b]['t'][0]), substr_count($b, '/'), $b]);
+    $jumlah = count($bahaya);
+    $bahaya = array_slice($bahaya, 0, self::MAKS_TAMPIL, true);
+    $bahaya = array_map(fn ($alamat, $c) => $this->temuan($h['web'], $alamat, $c), array_keys($bahaya), $bahaya);
     if (! empty($h['luar']['halaman']) && self::tandaHalaman($h['luar']) !== ($h['halaman_aman'] ?? null)) {
       array_unshift($bahaya, self::temuanHalaman($h['luar']['halaman']));
+      $jumlah++;
     }
     sort($berubah);
 
     self::tulis('sidik', $sidik);
     self::tulis('hasil', [
       'tanda' => bin2hex(random_bytes(8)),
-      'bahaya' => array_slice($bahaya, 0, self::MAKS_TAMPIL),
+      'bahaya' => $bahaya,
+      'jumlah_bahaya' => $jumlah,
       'berubah' => array_slice($berubah, 0, self::MAKS_TAMPIL),
       'jumlah_berubah' => count($berubah),
       'dilewati' => $dilewati,
@@ -445,6 +533,12 @@ final class Pemeriksa
     return empty($luar['halaman']) ? null : md5(json_encode($luar['halaman']));
   }
 
+  /** 0 = paling gawat. */
+  private static function kegawatan(string $jenis): int
+  {
+    return (int) array_search($jenis, array_keys(PemeriksaBerkas::LABEL), true);
+  }
+
   private static function berbahaya(array $c): bool
   {
     return ! empty($c['t']) && ($c['a'] ?? null) !== $c['h'];
@@ -464,6 +558,18 @@ final class Pemeriksa
   private static function id(string $alamat): string
   {
     return substr(sha1($alamat), 0, 16);
+  }
+
+  /** @param  list<string>  $id  @return array<string, string> id temuan => alamat berkasnya */
+  private static function cariAlamat(?array $sidik, array $id): array
+  {
+    $dicari = array_flip($id);
+    $ada = [];
+    foreach ($sidik['berkas'] ?? [] as $alamat => $c) {
+      isset($dicari[$satu = self::id($alamat)]) && $ada[$satu] = $alamat;
+    }
+
+    return $ada;
   }
 
   private static function alamat(string $baris): string
@@ -523,6 +629,11 @@ final class Pemeriksa
 
   private static function tulis(string $nama, array $isi): void
   {
-    File::replace(self::jalur($nama), json_encode($isi, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+    File::replace(self::jalur($nama), self::json($isi));
+  }
+
+  private static function json(array $isi): string
+  {
+    return json_encode($isi, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
   }
 }

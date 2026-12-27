@@ -27,7 +27,7 @@ final class Status extends Command
     $this->components->twoColumnDetail('Login gagal 24 jam', (string) $sehari('login_gagal'));
 
     $h = Pemeriksa::hasil();
-    $this->components->twoColumnDetail('Pemeriksaan', $h === null ? 'belum pernah' : count($h['bahaya']) . " berbahaya, {$h['jumlah_berubah']} kode berubah");
+    $this->components->twoColumnDetail('Pemeriksaan', $h === null ? 'belum pernah' : Pemeriksa::jumlahBahaya($h) . " berbahaya, {$h['jumlah_berubah']} kode berubah");
 
     $aktif = Blokir::aktif()->orderByDesc('id')->get();
     $this->components->twoColumnDetail('IP diblokir', (string) $aktif->count());

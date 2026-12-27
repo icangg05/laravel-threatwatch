@@ -140,6 +140,7 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 |---|---|
 | Skrip di folder unggahan | `storage/app/public/foto.php`, atau kode PHP di dalam gambar |
 | Ciri webshell, di semua berkas PHP termasuk `vendor` | kode yang menjalankan perintah kiriman pengunjung |
+| Pintu belakang | skrip di folder website atau unggahan yang menyimpan kiriman siapa saja menjadi berkas |
 | Skrip asing di folder website | `public/slot/index.php` |
 | `.htaccess` yang disusupi | gambar dijalankan sebagai PHP, atau pengalihan khusus pengunjung dari Google |
 | Sisipan judi online | beberapa frasa khasnya sekaligus, di kode atau di halaman depan saat dibuka sebagai Google. Satu berita yang menyebut satu frasa tidak kena |
@@ -147,7 +148,8 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 
 - **Setelah mengunggah pembaruan**, berkas yang berubah tampil sebagai satu kelompok. Tekan **Ini pembaruan saya**, atau jalankan `php artisan threatwatch:scan --terima`.
 - **Berkas yang memang sah** cukup ditekan **Tandai aman**. Bila isinya berubah, berkas itu muncul lagi.
-- **Berkas yang bukan milik Anda** bisa langsung dihapus dengan tombol **Hapus**. Salinannya disimpan 30 hari di `storage/framework/threatwatch/terhapus`, dengan letak asalnya di nama berkasnya, sebagai bukti dan bila ternyata salah hapus.
+- **Berkas yang bukan milik Anda** bisa langsung dihapus dengan tombol **Hapus**. Salinannya disimpan 30 hari di `storage/framework/threatwatch/terhapus` sebagai bukti. Bila ternyata salah hapus, tekan **Kembalikan** di bawah daftarnya.
+- **Banyak sekaligus**: centang barisnya, atau cari nama foldernya lalu **Pilih semua**. Konfirmasinya menyebut jumlah berkas per folder. Pastikan foldernya bukan milik situs lain yang masih dipakai. Yang berciri webshell hanya bisa ditandai aman satu per satu.
 - **Kode aplikasi yang disusupi tidak punya tombol Hapus**, karena menghapusnya membuat situs galat. Unggah lagi berkas aslinya.
 - **Threatwatch tidak pernah menghapus atau mengubah berkas sendiri.** Yang ditampilkan letak, alasan, waktu berubah, dan potongan kodenya. Isi `.env` tidak pernah ditampilkan.
 - **Yang tidak diperiksa**: aplikasi lain di folder website (WordPress atau Laravel lain), dan yang ditulis di `pemeriksaan.lewati`. Namanya tetap disebut di halaman itu, dan aplikasi lain yang baru muncul dilaporkan.

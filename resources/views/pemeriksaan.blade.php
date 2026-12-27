@@ -16,6 +16,9 @@
   $bisaPerbarui = ! $halangan && ! ($pembaruan && in_array($pembaruan['selesai'], [null, 'siap'], true)); // satu pembaruan pada satu waktu
   // Alamat yang panjang dipotong setelah garis miring, bukan di tengah nama berkasnya.
   $alamat = fn (string $berkas) => new \Illuminate\Support\HtmlString(str_replace('/', '/<wbr>', e($berkas)));
+  $jumlahBahaya = Pemeriksa::jumlahBahaya($hasil);
+  // Untuk konfirmasi tindakan massal: folder mana saja yang kena, bukan nama berkasnya satu per satu.
+  $induk = fn (string $berkas) => implode('/', array_slice(explode('/', dirname($berkas)), 0, 2));
 @endphp
 
 @section('aksi')
@@ -33,25 +36,53 @@
     <div>
       @if ($pembaruan)@include('threatwatch::pembaruan', ['p' => $pembaruan])@endif
       <section class="kartu">
-        <div class="kartu-kepala"><div class="arti"><h2>Berkas berbahaya @if ($hasil)<span class="hitung">{{ count($bahaya) }}</span>@endif</h2>
-          <p class="redup kecil">{{ $hasil ? "{$n($hasil['banyak'])} berkas diperiksa, terakhir {$jam($hasil['waktu'])}." : 'Webshell, skrip asing, dan sisipan judi online.' }}</p></div></div>
+        <div class="kartu-kepala"><div class="arti"><h2>Berkas berbahaya @if ($hasil)<span class="hitung">{{ $n($jumlahBahaya) }}</span>@endif</h2>
+          <p class="redup kecil">{{ $hasil ? "{$n($hasil['banyak'])} berkas diperiksa, terakhir {$jam($hasil['waktu'])}." : 'Webshell, skrip asing, dan sisipan judi online.' }}</p></div>
+          @if (count($bahaya) > 1)<span class="berikon cari-blokir">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" data-cari-temuan placeholder="Cari berkas atau folder" aria-label="Cari di daftar temuan"></span>@endif</div>
         @if (! $hasil)
           <p class="kosong">@include('threatwatch::ikon', ['nama' => 'pemeriksaan'])<b>Belum pernah diperiksa</b>Tekan Periksa sekarang. Kode yang ada sekarang menjadi patokan untuk mengenali perubahan berikutnya.</p>
         @elseif (! $bahaya)
           <p class="kosong">@include('threatwatch::ikon', ['nama' => 'perisai'])<b>Tidak ada berkas berbahaya</b>Diperiksa lagi sendiri setiap beberapa jam. Temuan baru dikabarkan ke Telegram.</p>
         @else
-          <ul class="temuan">
-            @foreach ($bahaya as $b)
-              <li>
-                <div><b>{{ $alamat($b['berkas']) }}</b>
-                  <p>{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}@if ($b['waktu']), <span class="redup">berubah {{ $jam($b['waktu']) }}</span>@endif</p>
-                  @if ($b['cuplikan'] !== '')<code>{{ $b['cuplikan'] }}</code>@endif</div>
-                <div class="aksi lembut"><form method="post" action="{{ route('threatwatch.pemeriksaan.aman') }}" data-yakin="Tandai aman?" data-tombol="Tandai aman" data-warna="utama" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}" data-catatan="Lakukan hanya bila Anda tahu dari mana asalnya. Bila isinya berubah, temuan ini muncul lagi.">@csrf<input type="hidden" name="id" value="{{ $b['id'] }}"><button class="mini">Tandai aman</button></form>
-                  @if ($b['hapus'] ?? false)<form method="post" action="{{ route('threatwatch.pemeriksaan.hapus') }}" data-yakin="Hapus berkas ini?" data-tombol="Hapus" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis'] }}" data-catatan="Berkasnya langsung tidak bisa dibuka lagi. Untuk berjaga-jaga, salinannya disimpan {{ Pemeriksa::SIMPAN_HARI }} hari di storage/framework/threatwatch/terhapus.">@csrf<input type="hidden" name="id" value="{{ $b['id'] }}"><button class="mini bahaya">Hapus</button></form>@endif</div>
-              </li>
-            @endforeach
-          </ul>
-          <p class="redup kecil catatan">Bila bukan milik Anda, ganti juga sandi hosting dan sandi admin.@if (collect($bahaya)->contains(fn ($b) => ! ($b['hapus'] ?? false))) Yang tanpa tombol Hapus adalah bagian dari situsnya: unggah lagi berkas aslinya.@endif</p>
+          @if (count($bahaya) > 1)
+            <div class="pilih-temuan"><label><input type="checkbox" data-pilih-semua autocomplete="off">Pilih semua</label>
+              @if ($jumlahBahaya > count($bahaya))<span class="redup kecil">Ditampilkan {{ $n(count($bahaya)) }}, sisanya muncul setelah ini ditangani.</span>@endif</div>
+          @endif
+          <div class="temuan-gulir" tabindex="0" role="region" aria-label="Daftar berkas berbahaya">
+            <ul class="temuan">
+              @foreach ($bahaya as $b)
+                @php([$hapus, $label] = [$b['hapus'] ?? false, PemeriksaBerkas::LABEL[$b['jenis']] ?? $b['jenis']])
+                <li>
+                  @if (count($bahaya) > 1)<label class="centang"><input type="checkbox" value="{{ $b['id'] }}" data-pilih="{{ $b['berkas'] }}" data-induk="{{ $induk($b['berkas']) }}" @if (! $hapus) data-aplikasi @endif @if (in_array($b['jenis'], PemeriksaBerkas::GAWAT, true)) data-gawat @endif autocomplete="off" aria-label="Pilih {{ $b['berkas'] }}"></label>@endif
+                  <div><b>{{ $alamat($b['berkas']) }}</b>
+                    <p>{{ $label }}@if ($b['waktu']), <span class="redup">berubah {{ $jam($b['waktu']) }}</span>@endif</p>
+                    @if ($b['cuplikan'] !== '')<code>{{ $b['cuplikan'] }}</code>@endif</div>
+                  <div class="aksi lembut"><button class="mini" form="tw-aman" name="id" value="{{ $b['id'] }}" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ $label }}">Tandai aman</button>
+                    @if ($hapus)<button class="mini bahaya" form="tw-hapus" name="id" value="{{ $b['id'] }}" data-berkas="{{ $b['berkas'] }}" data-alasan="{{ $label }}">Hapus</button>@endif</div>
+                </li>
+              @endforeach
+            </ul>
+            <p class="kosong" data-temuan-kosong hidden>@include('threatwatch::ikon', ['nama' => 'cari'])<b>Tidak ada yang cocok</b>Ganti kata pencariannya.</p>
+          </div>
+          {{-- Dipakai tombol di semua baris, supaya teksnya tidak berulang sampai seribu kali. --}}
+          <form id="tw-aman" method="post" action="{{ route('threatwatch.pemeriksaan.aman') }}" data-yakin="Tandai aman?" data-tombol="Tandai aman" data-warna="utama" data-catatan="Lakukan hanya bila Anda tahu dari mana asalnya. Bila isinya berubah, temuan ini muncul lagi." hidden>@csrf</form>
+          @if (collect($bahaya)->contains(fn ($b) => $b['hapus'] ?? false))<form id="tw-hapus" method="post" action="{{ route('threatwatch.pemeriksaan.hapus') }}" data-yakin="Hapus berkas ini?" data-tombol="Hapus" data-catatan="Berkasnya langsung tidak bisa dibuka lagi. Salinannya disimpan {{ Pemeriksa::SIMPAN_HARI }} hari, jadi masih bisa dikembalikan." hidden>@csrf</form>@endif
+          @if (count($bahaya) > 1)
+            {{-- Bilah tindakan massal, muncul setelah ada yang dicentang (dasbor.js). data-kecuali: yang bertanda itu tidak ikut. --}}
+            <form class="massal" method="post" data-massal="berkas" hidden>
+              @csrf
+              <input type="hidden" name="id" data-gabungan>
+              <span><b data-jumlah></b> dipilih <button type="button" class="tautan" data-batal-pilih>Batal</button></span>
+              <div class="aksi">
+                <button class="mini" formaction="{{ route('threatwatch.pemeriksaan.aman') }}" data-tindakan data-kecuali="gawat" data-judul="Tandai :n berkas aman?" data-tombol="Tandai aman" data-warna="utama" data-pesan="Lakukan hanya bila Anda tahu dari mana asalnya. Yang isinya berubah akan muncul lagi." data-sisa=":n berciri webshell tidak ikut: lihat isinya satu per satu.">Tandai aman</button>
+                <button class="mini bahaya" formaction="{{ route('threatwatch.pemeriksaan.hapus') }}" data-tindakan data-kecuali="aplikasi" data-judul="Hapus :n berkas?" data-tombol="Hapus" data-pesan="Pastikan foldernya bukan milik situs lain yang masih dipakai. Berkasnya langsung tidak bisa dibuka lagi, tetapi bisa dikembalikan selama {{ Pemeriksa::SIMPAN_HARI }} hari." data-sisa=":n bagian dari aplikasinya tidak ikut dihapus.">Hapus</button>
+              </div>
+            </form>
+          @endif
+          <p class="redup kecil catatan dilewati">Bila bukan milik Anda, ganti juga sandi hosting dan sandi admin.@if (collect($bahaya)->contains(fn ($b) => ! ($b['hapus'] ?? false))) Yang tanpa tombol Hapus adalah bagian dari situsnya: unggah lagi berkas aslinya.@endif</p>
+        @endif
+        @if ($terhapus)
+          <form class="redup kecil catatan dilewati" method="post" action="{{ route('threatwatch.pemeriksaan.pulihkan') }}" data-yakin="Kembalikan {{ $n($terhapus['jumlah']) }} berkas?" data-tombol="Kembalikan" data-warna="utama" data-catatan="Berkasnya ditaruh lagi di tempat semula dan bisa dibuka seperti sebelumnya. Lakukan hanya bila ternyata salah hapus.">@csrf<input type="hidden" name="id" value="{{ $terhapus['id'] }}">{{ $n($terhapus['jumlah']) }} berkas dihapus {{ $jam($terhapus['waktu']) }}. <button class="tautan">Kembalikan</button></form>
         @endif
         @if ($hasil['dilewati'] ?? [])<p class="redup kecil catatan dilewati">Tidak diperiksa: @foreach ($hasil['dilewati'] as [$folder, $sebab])<span class="mono">{{ $folder }}</span> ({{ $sebab }}){{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
       </section>

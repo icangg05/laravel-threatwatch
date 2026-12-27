@@ -20,6 +20,11 @@
   ];
 @endphp
 
+@section('aksi')
+  {{-- Hanya di layar sempit: di sana formulirnya ada di bawah daftar, bukan menempel di sampingnya. --}}
+  <a class="tombol ke-formulir" href="#tw-tambah">@include('threatwatch::ikon', ['nama' => 'blokir'])Blokir IP</a>
+@endsection
+
 @section('isi')
   <div class="strip">
     @foreach ($angka as [$ikon, $warna, $jumlah, $nama, $arti])
@@ -34,7 +39,7 @@
           <div class="kartu-kepala"><div class="arti"><h2>Usulan <span class="hitung">{{ $usulan->count() }}</span></h2><p class="redup kecil">Sudah melewati batas di Pengaturan, tetapi belum diblokir. Pilih Blokir, atau Abaikan bila bukan penyerang.</p></div>
             @if ($usulan->count() > 1)<button type="button" class="mini" data-semua-rincian aria-pressed="false">@include('threatwatch::ikon', ['nama' => 'buka-semua'])<span>Buka semua</span></button>@endif
           </div>
-          <div class="gulir" tabindex="0" role="region" aria-label="Usulan blokir">
+          <div>
             <table class="ramping">
               <colgroup><col class="l-pilih"><col class="l-ip"><col><col class="l-tanggal"><col class="l-dua"></colgroup>
               <thead><tr><th class="s-pilih"><label><input type="checkbox" data-pilih-semua autocomplete="off"><span>Pilih semua</span></label></th><th>IP</th><th>Alasan</th><th>Waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
@@ -56,14 +61,14 @@
             </table>
           </div>
           {{-- Bilah tindakan massal: muncul setelah ada yang dicentang. :n diisi jumlahnya (dasbor.js). --}}
-          <form class="massal" id="tw-massal-usulan" method="post" action="{{ route('threatwatch.blokir.massal') }}" data-massal hidden>
+          <form class="massal" id="tw-massal-usulan" method="post" action="{{ route('threatwatch.blokir.massal') }}" data-massal="ip" hidden>
             @csrf
             <span><b data-jumlah></b> dipilih <button type="button" class="tautan" data-batal-pilih>Batal</button></span>
             <div class="aksi">
               <label class="sembunyi" for="tw-massal-lama">Lama blokir</label>
               <select id="tw-massal-lama" name="lama">@foreach ($lama as $detik => $nama)<option value="{{ $detik }}" @selected($detik === 172800)>{{ $nama }}</option>@endforeach</select>
-              <button class="mini" name="tindakan" value="abaikan" data-judul="Abaikan :n usulan?" data-tombol="Abaikan" data-warna="utama" data-lama="" data-catatan="Semuanya tetap bisa membuka situs. Yang melewati batas lagi akan diusulkan kembali.">Abaikan</button>
-              <button class="mini bahaya" name="tindakan" value="blokir" data-judul="Blokir :n IP?" data-tombol="Blokir" data-catatan="Seluruh situs tertutup bagi IP tersebut. Anda bisa melepasnya kapan saja.">Blokir</button>
+              <button class="mini" name="tindakan" value="abaikan" data-tindakan data-judul="Abaikan :n usulan?" data-tombol="Abaikan" data-warna="utama" data-lama="" data-catatan="Semuanya tetap bisa membuka situs. Yang melewati batas lagi akan diusulkan kembali.">Abaikan</button>
+              <button class="mini bahaya" name="tindakan" value="blokir" data-tindakan data-judul="Blokir :n IP?" data-tombol="Blokir" data-catatan="Seluruh situs tertutup bagi IP tersebut. Anda bisa melepasnya kapan saja.">Blokir</button>
             </div>
           </form>
         </section>
@@ -84,7 +89,7 @@
             </div>
             @if ($aktif->count() > 1)<button type="button" class="mini" data-semua-rincian aria-pressed="false">@include('threatwatch::ikon', ['nama' => 'buka-semua'])<span>Buka semua</span></button>@endif
           </div>
-          <div class="gulir" tabindex="0" role="region" aria-label="IP yang sedang diblokir">
+          <div>
             <table class="ramping" id="tw-aktif">
               <colgroup><col class="l-pilih"><col class="l-ip"><col><col class="l-asal"><col class="l-tanggal"><col class="l-dua"></colgroup>
               <thead><tr><th class="s-pilih"><label><input type="checkbox" data-pilih-semua autocomplete="off"><span>Pilih semua</span></label></th><th>IP</th><th>Alasan</th><th>Diblokir</th><th>Sisa waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
@@ -108,19 +113,19 @@
             </table>
             <p class="kosong" data-blokir-kosong hidden>@include('threatwatch::ikon', ['nama' => 'cari'])<b>Tidak ada yang cocok</b>Ganti saringan atau kata pencariannya.</p>
           </div>
-          <form class="massal" id="tw-massal-aktif" method="post" action="{{ route('threatwatch.blokir.massal') }}" data-massal hidden>
+          <form class="massal" id="tw-massal-aktif" method="post" action="{{ route('threatwatch.blokir.massal') }}" data-massal="ip" hidden>
             @csrf
             <span><b data-jumlah></b> dipilih <button type="button" class="tautan" data-batal-pilih>Batal</button></span>
             <div class="aksi">
-              <button class="mini bahaya" name="tindakan" value="permanen" data-judul="Jadikan :n IP permanen?" data-tombol="Jadikan permanen" data-lama="Permanen" data-pesan="Blokirnya tidak berakhir sendiri. Anda bisa melepasnya kapan saja.">Permanen</button>
-              <button class="mini" name="tindakan" value="lepas" data-judul="Lepas blokir :n IP?" data-tombol="Lepas" data-warna="utama" data-catatan="Semuanya langsung bisa membuka situs lagi.">Lepas</button>
+              <button class="mini bahaya" name="tindakan" value="permanen" data-judul="Jadikan :n IP permanen?" data-tombol="Jadikan permanen" data-tindakan data-kecuali="permanen" data-lama="Permanen" data-pesan="Blokirnya tidak berakhir sendiri. Anda bisa melepasnya kapan saja." data-sisa=":n lainnya memang sudah permanen.">Permanen</button>
+              <button class="mini" name="tindakan" value="lepas" data-tindakan data-judul="Lepas blokir :n IP?" data-tombol="Lepas" data-warna="utama" data-catatan="Semuanya langsung bisa membuka situs lagi.">Lepas</button>
             </div>
           </form>
         @endif
       </section>
     </div>
 
-    <section class="kartu tambah">
+    <section class="kartu tambah" id="tw-tambah">
       <div class="kartu-kepala"><div class="arti"><h2>Blokir IP</h2><p class="redup kecil">Tutup akses IP yang Anda curigai, tanpa menunggu sistem.</p></div></div>
       @include('threatwatch::formulir-blokir', ['yakin' => true])
       <p class="redup kecil catatan">IPv6 diblokir satu jaringan (/64). Blokir berlaku di seluruh situs dan bisa dilepas kapan saja.</p>

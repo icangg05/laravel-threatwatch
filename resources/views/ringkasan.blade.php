@@ -27,7 +27,7 @@
     },
     match (true) {
       $pemeriksaan === null => ['ingat', 'Berkas situs', 'Belum pernah diperiksa.', route('threatwatch.pemeriksaan'), 'Periksa'],
-      $pemeriksaan['bahaya'] !== [] => ['buruk', 'Berkas situs', $n(count($pemeriksaan['bahaya'])) . ' temuan berbahaya.', route('threatwatch.pemeriksaan'), 'Lihat'],
+      $pemeriksaan['bahaya'] !== [] => ['buruk', 'Berkas situs', $n(\Threatwatch\Pemeriksa::jumlahBahaya($pemeriksaan)) . ' temuan berbahaya.', route('threatwatch.pemeriksaan'), 'Lihat'],
       $pemeriksaan['jumlah_berubah'] > 0 => ['ingat', 'Berkas situs', $n($pemeriksaan['jumlah_berubah']) . ' berkas kode berubah.', route('threatwatch.pemeriksaan'), 'Lihat'],
       default => ['baik', 'Berkas situs', $n($pemeriksaan['banyak']) . ' berkas diperiksa, tidak ada temuan.', null, null],
     },

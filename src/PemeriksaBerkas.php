@@ -13,15 +13,19 @@ use Illuminate\Support\Str;
  */
 final class PemeriksaBerkas
 {
-  /** Jenis temuan berbahaya => penjelasannya. */
+  /** Jenis temuan berbahaya => penjelasannya, dari yang paling gawat. Urutan ini juga urutan tampilnya. */
   public const LABEL = [
     'webshell' => 'Ciri webshell: bisa menjalankan perintah dari luar',
-    'unggahan' => 'Skrip di folder unggahan',
+    'pengunggah' => 'Pintu belakang: siapa pun bisa menaruh berkas di server ini',
     'gambar' => 'Kode PHP di dalam gambar',
-    'asing' => 'Skrip asing di folder website',
     'htaccess' => 'Pengaturan server web yang disusupi',
+    'unggahan' => 'Skrip di folder unggahan',
     'judi' => 'Sisipan judi online',
+    'asing' => 'Skrip asing di folder website',
   ];
+
+  /** Hampir pasti milik penyusup, jadi hanya bisa ditandai aman satu per satu. */
+  public const GAWAT = ['webshell', 'pengunggah'];
 
   /**
    * Huruf dalam [ ] supaya berkas ini sendiri tidak dianggap webshell atau sisipan judi. Polanya sengaja sempit: kode paket
@@ -41,6 +45,9 @@ final class PemeriksaBerkas
   private const TERSEMBUNYI = '~\beval\s*\(\s*[$\w]~i';
 
   private const ACAK = '~[\'"][A-Za-z0-9+/=]{2000}~';
+
+  /** Menaruh kiriman pengunjung menjadi berkas. Hanya dicari di skrip yang memang tidak semestinya ada: di kode aplikasi, ini wajar. */
+  private const PENGUNGGAH = '~\b(move_uploaded_file|copy)\s*\(\s*\$_FILES\b|\bfile_put_contents\s*\([^;]{0,160}\$_(GET|POST|REQUEST|COOKIE|FILES)\b~i';
 
   private const HTACCESS = [
     '~^\s*(AddType|AddHandler)\s+\S*php\S*\s[^\n]*\.?\b(jpe?g|png|gif|ico|webp|svg|txt|html?|css|js|pdf|log)\b~mi',
@@ -269,7 +276,9 @@ final class PemeriksaBerkas
     }
 
     if ($skrip && $jenis !== 'kode' && $jenis !== 'sementara' && ! self::kosong($isi) && ! $this->pintu($alamat)) {
-      return [$jenis === 'unggahan' ? 'unggahan' : 'asing', self::cuplikan($isi, 0)];
+      return preg_match(self::PENGUNGGAH, $isi, $m, PREG_OFFSET_CAPTURE)
+        ? ['pengunggah', self::cuplikan($isi, $m[0][1])]
+        : [$jenis === 'unggahan' ? 'unggahan' : 'asing', self::cuplikan($isi, 0)];
     }
 
     $judi = $jenis === 'sementara' ? [] : self::judi($isi);

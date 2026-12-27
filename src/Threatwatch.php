@@ -9,7 +9,7 @@ use Throwable;
 final class Threatwatch
 {
   /** Versi paket ini. Harus sama dengan tag rilisnya. */
-  public const VERSI = '1.5.3';
+  public const VERSI = '1.5.4';
 
   public static function aktif(): bool
   {

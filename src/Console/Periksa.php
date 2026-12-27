@@ -39,7 +39,7 @@ final class Periksa extends Command
     $h = Pemeriksa::hasil();
     $h['galat'] === null || $this->components->error($h['galat']);
     $this->components->twoColumnDetail('Berkas diperiksa', number_format($h['banyak'], 0, ',', '.'));
-    $this->components->twoColumnDetail('Berbahaya', (string) count($h['bahaya']));
+    $this->components->twoColumnDetail('Berbahaya', (string) Pemeriksa::jumlahBahaya($h));
     foreach (array_slice($h['bahaya'], 0, 20) as $b) {
       $this->components->twoColumnDetail("  {$b['berkas']}", PemeriksaBerkas::LABEL[$b['jenis']]);
     }

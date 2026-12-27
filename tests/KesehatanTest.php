@@ -225,7 +225,7 @@ class KesehatanTest extends TestCase
 
     $this->google .= '<a href="https://x.test">slot gacor</a>';
     $this->assertSame('Halaman depan (hanya terlihat oleh Google)', $this->bahaya()[0]['berkas']);
-    app(Pemeriksa::class)->aman('halaman');
+    app(Pemeriksa::class)->aman(['halaman']);
     $this->assertSame([], Pemeriksa::hasil()['bahaya']);
     $this->assertSame([], $this->bahaya(), 'sudah ditandai aman');
 
