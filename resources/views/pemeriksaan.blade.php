@@ -26,9 +26,10 @@
 @endsection
 
 @section('isi')
-  <div class="kartu kemajuan" data-kemajuan hidden>
+  <div class="kartu kemajuan" data-kemajuan data-tanya="{{ route('threatwatch.pembaruan.keadaan') }}" hidden>
     <div><span class="bekerja"><i class="putar" aria-hidden="true"></i><b data-kerja role="status">Mendata berkas</b></span><span class="redup mono" data-persen></span></div>
-    <progress max="100" aria-label="Kemajuan pemeriksaan"></progress>
+    <progress max="100" aria-label="Kemajuan"></progress>
+    <p class="redup kecil" data-tetap hidden>Prosesnya tetap berjalan di server walaupun halaman ini ditutup.</p>
   </div>
   @if ($hasil['galat'] ?? null)<p class="kabar">{{ $hasil['galat'] }}</p>@endif
 
@@ -111,7 +112,7 @@
       @if ($paket)
         <section class="kartu" id="paket">
           <div class="kartu-kepala"><div class="arti"><h2>Paket bercelah <span class="hitung">{{ count($paket) }}</span></h2><p class="redup kecil">Celahnya sudah diumumkan, jadi cara menembusnya bisa dicari siapa saja.</p></div>
-            @if ($bisaPerbarui)<form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-sekali>@csrf<input type="hidden" name="jenis" value="paket"><button class="utama">Perbarui paket</button></form>@endif</div>
+            @if ($bisaPerbarui)<form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-proses>@csrf<input type="hidden" name="jenis" value="paket"><button class="utama">Perbarui paket</button></form>@endif</div>
           <table class="paket">
             <thead><tr><th>Paket</th><th>Terpasang</th><th>Aman</th><th>Tingkat</th></tr></thead>
             <tbody>
@@ -144,7 +145,7 @@
           <li class="{{ $k['keadaan'] }}"><span class="bulat">@include('threatwatch::ikon', ['nama' => ['baik' => 'centang', 'tanya' => 'tanya-saja'][$k['keadaan']] ?? 'seru'])</span>
             <div><b>{{ $k['judul'] }}</b><p>{{ $k['isi'] }} @if ($k['kunci'] === 'paket' && $paket)<a href="#paket">Lihat paketnya</a>@elseif ($k['kunci'] === 'rilis' && $k['keadaan'] === 'ingat')<a href="https://github.com/icangg05/laravel-threatwatch#memperbarui" target="_blank" rel="noopener noreferrer">Cara memperbarui</a>@endif</p>
               @if ($k['kunci'] === 'rilis' && $k['keadaan'] === 'ingat' && $bisaPerbarui)
-                <form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-sekali>@csrf<input type="hidden" name="jenis" value="threatwatch"><button class="mini">Perbarui Threatwatch</button></form>
+                <form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-proses>@csrf<input type="hidden" name="jenis" value="threatwatch"><button class="mini">Perbarui Threatwatch</button></form>
               @endif
               @if ($k['kunci'] === 'unggahan' && $k['keadaan'] === 'ingat')
                 @if ($apache)<form method="post" action="{{ route('threatwatch.htaccess') }}">@csrf<button class="mini">Kunci sekarang</button></form>
@@ -161,7 +162,7 @@
   @if ($cadangan)
     <dialog id="dialog-kembalikan" aria-labelledby="tw-judul-kembalikan">
       <div class="dialog-kepala"><h2 id="tw-judul-kembalikan">Kembalikan paket yang lama?</h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
-      <form class="formulir" method="post" action="{{ route('threatwatch.pembaruan.kembalikan') }}" data-sekali>@csrf
+      <form class="formulir" method="post" action="{{ route('threatwatch.pembaruan.kembalikan') }}" data-proses>@csrf
         <p class="redup">{{ count($cadangan['ubah']) }} paket kembali ke versi sebelum {{ $jam($cadangan['waktu']) }}, termasuk celah yang sudah ditutup. Situsnya tertutup beberapa detik.</p>
         @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'otomatis' => 'current-password'])
         <div class="aksi"><button type="button" data-tutup>Batal</button><button class="bahaya">Kembalikan</button></div>

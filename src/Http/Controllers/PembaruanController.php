@@ -15,21 +15,21 @@ final class PembaruanController
 {
   public function __construct(private Pembaru $pembaru) {}
 
-  public function rencana(Request $request): RedirectResponse
+  public function rencana(Request $request): RedirectResponse|JsonResponse
   {
     $jenis = $request->validate(['jenis' => 'required|in:paket,threatwatch'])['jenis'];
 
     return $this->ke($this->pembaru->rencana($jenis, self::pelaku($request)));
   }
 
-  public function pasang(Request $request): RedirectResponse
+  public function pasang(Request $request): RedirectResponse|JsonResponse
   {
     $this->periksaSandi($request);
 
     return $this->ke($this->pembaru->pasang((string) $request->input('id'), self::pelaku($request)));
   }
 
-  public function kembalikan(Request $request): RedirectResponse
+  public function kembalikan(Request $request): RedirectResponse|JsonResponse
   {
     $this->periksaSandi($request);
 
@@ -60,8 +60,12 @@ final class PembaruanController
     return response()->download(base_path('composer.lock'), 'composer.lock', ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']);
   }
 
-  private function ke(?string $galat): RedirectResponse
+  /** Tombolnya dikirim dasbor.js tanpa pindah halaman; tanpa JavaScript, kembali ke halamannya. */
+  private function ke(?string $galat): RedirectResponse|JsonResponse
   {
+    if (request()->expectsJson()) {
+      return response()->json(['message' => $galat], $galat === null ? 200 : 409);
+    }
     $ke = redirect()->to(route('threatwatch.pemeriksaan') . '#pembaruan');
 
     return $galat === null ? $ke : $ke->withErrors(['pembaruan' => $galat]);

@@ -128,6 +128,39 @@ class PembaruanTest extends TestCase
     $this->get('/threatwatch/pemeriksaan')->assertDontSee('dialog-kembalikan')->assertDontSee('bisa dikembalikan sampai');
   }
 
+  public function test_link_darurat_mati_setelah_dasbornya_terbuka(): void
+  {
+    $this->sebagaiAdmin();
+    $berlaku = fn () => json_decode(File::get(Threatwatch::folder('pembaruan/cadangan/info.json')), true)['darurat_sampai'] > time();
+    $this->cadangan(['darurat' => 'token', 'darurat_sampai' => time() + 86400]);
+    $this->get('/')->assertOk();
+    $this->assertTrue($berlaku(), 'halaman umum yang terbuka belum membuktikan dasbornya jalan');
+
+    $kunci = fopen(Threatwatch::folder('pembaruan/kunci'), 'c');
+    flock($kunci, LOCK_EX);
+    $this->get('/threatwatch')->assertOk();
+    $this->assertTrue($berlaku(), 'prosesnya belum selesai');
+    fclose($kunci);
+
+    $this->get('/threatwatch')->assertOk();
+    $this->assertFalse($berlaku());
+    $this->assertSame(self::UBAH, Pembaru::cadangan()['ubah'], 'tombol Kembalikan tetap ada');
+  }
+
+  public function test_dikembalikan_setelah_hasilnya_ditutup(): void
+  {
+    $this->sebagaiAdmin();
+    $this->tulis('keadaan.json', ['kerja' => 'kembalikan', 'selesai' => 'kembali', 'galat' => null, 'waktu' => time(), 'oleh' => 'link darurat']); // ditulis link darurat versi sebelum ini
+    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertSee('Paket lama dikembalikan');
+  }
+
+  public function test_dikirim_tanpa_pindah_halaman(): void
+  {
+    $sandi = $this->sebagaiAdmin();
+    $this->postJson('/threatwatch/pemeriksaan/pembaruan/kembalikan', ['sandi' => 'salah'])->assertStatus(422)->assertJsonPath('errors.sandi.0', 'Sandi dasbor tidak cocok, jadi tidak ada yang diubah.');
+    $this->postJson('/threatwatch/pemeriksaan/pembaruan/kembalikan', ['sandi' => $sandi])->assertStatus(409)->assertExactJson(['message' => 'Cadangannya sudah tidak ada.']);
+  }
+
   public function test_hanya_untuk_yang_sudah_masuk(): void
   {
     $this->get('/threatwatch/pemeriksaan/pembaruan')->assertNotFound();

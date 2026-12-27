@@ -110,6 +110,18 @@ final class Pembaru
     return url(trim((string) config('threatwatch.alamat'), '/')) . "?threatwatch-kembalikan=$token";
   }
 
+  /**
+   * Dipanggil setelah sebuah halaman dasbor berhasil disusun dengan paket yang baru: sejak itu link daruratnya tidak
+   * diperlukan lagi, karena ada tombol Kembalikan yang meminta sandi. Pintunya melepas diri di permintaan berikutnya.
+   */
+  public static function matikanDarurat(): void
+  {
+    $info = self::baca('cadangan/info');
+    if (($info['darurat_sampai'] ?? 0) > time() && ! self::berjalan() && self::cadangan()) {
+      File::replace(self::folder('cadangan/info.json'), json_encode(['darurat' => '', 'darurat_sampai' => 0] + $info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 0600);
+    }
+  }
+
   /** Hilangkan hasil terakhir dari dasbor. Cadangannya tetap ada. */
   public static function tutup(): void
   {

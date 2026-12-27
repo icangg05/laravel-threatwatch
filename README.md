@@ -182,8 +182,8 @@ location ~* ^/(.+/)?(storage|uploads?)/.+(\.(php\d*|phtml|phar|pht)([./]|$)|\.(c
 Bila ada paket bercelah, menu **Pemeriksaan** menampilkan tombol **Perbarui paket**. Tombol yang sama untuk Threatwatch muncul di **Kesehatan** saat ada rilis baru. Tidak perlu composer di server, dan tidak ada yang diperbarui tanpa Anda tekan.
 
 1. Tekan tombolnya. Threatwatch menentukan versinya dulu, tanpa menyentuh situs.
-2. Baca daftar versinya, lalu salin **link darurat**.
-3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Halamannya boleh ditutup.
+2. Baca daftar versinya, lalu salin **link darurat**. Link ini hanya untuk berjaga-jaga bila situsnya galat setelah diperbarui.
+3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Selama prosesnya berjalan, tombol lain di halaman itu dimatikan dan peramban meminta konfirmasi sebelum halamannya dimuat ulang. Bila tetap ditutup, prosesnya jalan terus.
 4. Setelah selesai, coba panel admin dan unggah berkas. Bila yang diperbarui servernya, tekan **Unduh composer.lock**, taruh di proyek di komputer Anda, lalu jalankan `composer install`, supaya unggahan berikutnya tidak membawa kembali versi lama. Bila yang diperbarui proyek di komputer Anda, `composer.lock`-nya sudah ikut berubah dan tinggal di-commit.
 
 Dari terminal: `php artisan threatwatch:update`, atau `php artisan threatwatch:update --threatwatch`.
@@ -203,7 +203,7 @@ Composer milik server dipakai bila ada dan versinya 2.7 ke atas. Bila tidak, sat
 **Mengembalikan paket yang lama**
 
 - **Tombol Kembalikan** di Pemeriksaan, selama cadangannya ada. Satu cadangan terakhir disimpan 30 hari. Setelah hasilnya ditutup, tombolnya tinggal satu baris di bawah halaman.
-- **Link darurat**, berlaku 24 jam. Link ini tetap bekerja walaupun Laravel tidak bisa jalan sama sekali. Simpan seperti kata sandi.
+- **Link darurat**, untuk situs yang galat setelah diperbarui. Link ini tetap bekerja walaupun Laravel tidak bisa jalan sama sekali, dan meminta konfirmasi sebelum mengubah apa pun. Begitu dasbornya terbuka dengan paket yang baru, link ini tidak berlaku lagi; bila dasbornya tidak pernah dibuka, paling lama 24 jam. Simpan seperti kata sandi.
 - **Terminal**: `php artisan threatwatch:update --kembalikan`. Bila artisan pun tidak jalan:
 
 ```bash

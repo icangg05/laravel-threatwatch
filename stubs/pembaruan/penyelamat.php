@@ -7,7 +7,8 @@
  * Isi folder pembaruan:
  *   tukar.json              ada = vendor sedang ditukar, situs ditutup sebentar
  *   kunci                   dipegang (flock) selama prosesnya hidup; bila lepas padahal tukar.json masih ada, prosesnya mati
- *   cadangan/               vendor, composer.lock, dan cache sebelum pembaruan; info.json: letak aslinya dan kunci link darurat
+ *   cadangan/               vendor, composer.lock, dan cache sebelum pembaruan; info.json: letak aslinya dan kunci link darurat,
+ *                           yang dimatikan dasbor begitu terbuka dengan paket yang baru (Pembaru::matikanDarurat)
  *   kosongkan               ada = OPcache perlu dikosongkan oleh permintaan web berikutnya
  */
 
@@ -70,7 +71,7 @@ function sidik(string $vendor): string
 function pasangPintu(string $folder, string $pintu): void
 {
   $berkas = var_export("$folder/penyelamat.php", true);
-  tulis($pintu, "<?php\n\n// Threatwatch: menjaga pembaruan paket dan melayani link daruratnya. Hilang sendiri setelah 24 jam.\nif (is_file(\$penyelamat = $berkas)) {\n  require_once \$penyelamat;\n  \\Threatwatch\\Pembaruan\\jaga(" . var_export($folder, true) . ");\n}\n");
+  tulis($pintu, "<?php\n\n// Threatwatch: menjaga pembaruan paket dan melayani link daruratnya. Hilang sendiri setelah linknya tidak berlaku.\nif (is_file(\$penyelamat = $berkas)) {\n  require_once \$penyelamat;\n  \\Threatwatch\\Pembaruan\\jaga(" . var_export($folder, true) . ");\n}\n");
   @chmod($pintu, 0644);
 }
 
@@ -215,11 +216,14 @@ function pulihkanBilaMati(string $folder): bool
   }
 }
 
-/** Link darurat. Membukanya hanya menampilkan tombol, supaya pratinjau tautan di aplikasi pesan tidak ikut menjalankannya. */
+/** Link darurat. Membukanya belum mengubah apa pun, dan tombolnya masih meminta konfirmasi. */
 function darurat(string $folder, array $info): never
 {
-  if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-    jawab(200, 'darurat', halaman('Kembalikan paket ke versi sebelumnya?', 'Dipakai bila situsnya galat setelah pembaruan ' . (new \DateTime('@' . $info['waktu']))->setTimezone(new \DateTimeZone($info['zona']))->format('d/m/Y H.i') . '.', tombol: 'Kembalikan sekarang'));
+  if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || ($_POST['yakin'] ?? null) !== '1') {
+    $ubah = $info['ubah'];
+    $apa = count($ubah) === 1 && $ubah[0]['dari'] ? "{$ubah[0]['nama']} kembali dari {$ubah[0]['ke']} ke {$ubah[0]['dari']}" : count($ubah) . ' paket kembali ke versi sebelumnya';
+    jawab(200, 'darurat', halaman('Kembalikan paket ke versi sebelumnya?', 'Dipakai hanya bila situsnya galat setelah pembaruan ' . (new \DateTime('@' . $info['waktu']))->setTimezone(new \DateTimeZone($info['zona']))->format('d/m/Y H.i') . '.',
+      yakin: "$apa, termasuk celah yang sudah ditutup. Situsnya tertutup beberapa detik."));
   }
 
   $kunci = @fopen("$folder/kunci", 'c');
@@ -236,7 +240,8 @@ function darurat(string $folder, array $info): never
     tulis("$folder/tukar.json", ['kunci' => bin2hex(random_bytes(20)), 'mulai' => time()]);
     sleep(1); // permintaan yang sedang berjalan diselesaikan dulu
     kembalikan($folder);
-    catat($folder, ['kerja' => 'kembalikan', 'selesai' => 'kembali', 'galat' => null, 'waktu' => time(), 'oleh' => 'link darurat']);
+    // Hasil di dasbor bisa saja sudah ditutup, jadi semua yang ditampilkannya ditulis lagi.
+    catat($folder, ['id' => $info['id'], 'kerja' => 'kembalikan', 'jenis' => $info['jenis'], 'ubah' => $info['ubah'], 'selesai' => 'kembali', 'galat' => null, 'rinci' => '', 'waktu' => time(), 'oleh' => 'link darurat']);
   } catch (\Throwable $e) {
     jawab(500, 'darurat', halaman('Belum berhasil', $e->getMessage()));
   } finally {
@@ -257,7 +262,8 @@ function jawab(int $status, string $tanda, string $isi): never
   exit;
 }
 
-function halaman(string $judul, string $pesan, bool $segarkan = false, ?string $tombol = null): string
+/** @param  string|null  $yakin  ada = halamannya berisi tombol Kembalikan, dan ini penjelasan di konfirmasinya (popover, tanpa JavaScript) */
+function halaman(string $judul, string $pesan, bool $segarkan = false, ?string $yakin = null): string
 {
   $e = fn (string $teks) => htmlspecialchars($teks, ENT_QUOTES);
   $huruf = (string) @file_get_contents(__DIR__ . '/roboto.woff2'); // ditanam: Laravel belum tentu bisa mengirimnya
@@ -265,7 +271,9 @@ function halaman(string $judul, string $pesan, bool $segarkan = false, ?string $
   return '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
     . ($segarkan ? '<meta http-equiv="refresh" content="5">' : '') . "<title>{$e($judul)}</title>"
     . ($huruf === '' ? '' : '<style>@font-face{font-family:"TW Roboto";font-weight:400 700;src:url(data:font/woff2;base64,' . base64_encode($huruf) . ') format("woff2")}</style>')
-    . '<style>*{box-sizing:border-box;margin:0}body{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;color:#fff;background:radial-gradient(90% 60% at 50% 0,#24568c,transparent 70%),#11263e;font:16px/1.55 "TW Roboto",Roboto,system-ui,sans-serif}h1{font-size:clamp(21px,5vw,29px);line-height:1.2;text-wrap:balance}p{max-width:34rem;color:#c9d7e8;text-wrap:pretty;overflow-wrap:anywhere}button{margin-top:6px;min-height:44px;padding:0 20px;border:0;border-radius:5px;background:#d5342c;color:#fff;font:600 15px/1 inherit;font-family:inherit;cursor:pointer}button:focus-visible{outline:2px solid #fff;outline-offset:3px}i{width:30px;height:30px;border:3px solid rgb(255 255 255/.25);border-top-color:#fff;border-radius:50%;animation:p .9s linear infinite}@keyframes p{to{rotate:1turn}}@media(prefers-reduced-motion:reduce){i{animation-duration:4s}}</style></head><body>'
+    . '<style>*{box-sizing:border-box;margin:0}body{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;color:#fff;background:radial-gradient(90% 60% at 50% 0,#24568c,transparent 70%),#11263e;font:16px/1.55 "TW Roboto",Roboto,system-ui,sans-serif}h1{font-size:clamp(21px,5vw,29px);line-height:1.2;text-wrap:balance}p{max-width:34rem;color:#c9d7e8;text-wrap:pretty;overflow-wrap:anywhere}button{margin-top:6px;min-height:44px;padding:0 20px;border:0;border-radius:5px;background:#d5342c;color:#fff;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}button:focus-visible{outline:2px solid #fff;outline-offset:3px}[popover]{width:min(400px,calc(100vw - 32px));margin:auto;padding:20px;border:0;border-radius:8px;text-align:left;color:#151b26;background:#fff;box-shadow:0 18px 50px rgb(0 0 0/.35)}[popover]::backdrop{background:rgb(8 18 32/.6)}[popover] h2{font-size:18px;line-height:1.3;margin-bottom:6px}[popover] p{color:#5a6475;font-size:15px}[popover] form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}[popover] button:focus-visible{outline-color:#1d5fae}button.batal{background:#fff;color:#151b26;box-shadow:inset 0 0 0 1px #d5d9e1}i{width:30px;height:30px;border:3px solid rgb(255 255 255/.25);border-top-color:#fff;border-radius:50%;animation:p .9s linear infinite}@keyframes p{to{rotate:1turn}}@media(prefers-reduced-motion:reduce){i{animation-duration:4s}}</style></head><body>'
     . ($segarkan ? '<i aria-hidden="true"></i>' : '') . "<h1>{$e($judul)}</h1><p>{$e($pesan)}</p>"
-    . ($tombol ? "<form method=\"post\"><button>{$e($tombol)}</button></form>" : '') . '</body></html>';
+    . ($yakin === null ? '' : '<button type="button" popovertarget="yakin">Kembalikan</button><div id="yakin" popover role="alertdialog" aria-labelledby="yakin-judul" aria-describedby="yakin-isi"><h2 id="yakin-judul">Yakin dikembalikan sekarang?</h2>'
+      . "<p id=\"yakin-isi\">{$e($yakin)}</p>" . '<form method="post"><input type="hidden" name="yakin" value="1"><button type="button" class="batal" popovertarget="yakin" popovertargetaction="hide" autofocus>Batal</button><button>Ya, kembalikan</button></form></div>')
+    . '</body></html>';
 }

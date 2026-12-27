@@ -186,10 +186,14 @@ class PekerjaTest extends Dasar
     $this->assertSame(500, $this->buka('/threatwatch?threatwatch-kembalikan=salah', post: true)[0]);
     [$status, $isi] = $this->buka($link);
     $this->assertSame(200, $status);
-    $this->assertStringContainsString('Kembalikan sekarang', $isi);
+    $this->assertStringContainsString('contoh/paket kembali dari 1.1.0 ke 1.0.0', $isi);
+    $this->assertStringContainsString('Ya, kembalikan', $isi);
     $this->assertStringContainsString((new \DateTime('now', new \DateTimeZone('Asia/Makassar')))->format('d/m/Y'), $isi);
-    $this->assertSame(500, $this->buka('/')[0], 'membuka linknya saja belum mengembalikan apa pun');
+    $this->assertStringContainsString('Ya, kembalikan', $this->buka($link, post: true, yakin: false)[1]);
+    $this->assertSame(500, $this->buka('/')[0], 'tanpa konfirmasi belum ada yang dikembalikan');
+    unlink("{$this->folder}/keadaan.json"); // hasilnya sudah ditutup di dasbor
     $this->assertStringContainsString('Sudah dikembalikan', $this->buka($link, post: true)[1]);
+    $this->assertSame(['kembali', 'paket', '1.1.0'], [($k = json_decode(file_get_contents("{$this->folder}/keadaan.json"), true))['selesai'], $k['jenis'], $k['ubah'][0]['ke']]);
     $this->assertSame([200, '<html>versi 1.0.0</html>'], $this->buka('/'));
     $this->assertSame($awal, $this->sidik());
     $this->assertFileDoesNotExist("{$this->dasar}/simpanan/framework/maintenance.php");
@@ -377,10 +381,10 @@ class PekerjaTest extends Dasar
   }
 
   /** @return array{int, string} */
-  private function buka(string $alamat, array $kepala = [], bool $post = false): array
+  private function buka(string $alamat, array $kepala = [], bool $post = false, bool $yakin = true): array
   {
     $c = curl_init($this->situs . $alamat);
-    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $kepala, CURLOPT_TIMEOUT => 20] + ($post ? [CURLOPT_POSTFIELDS => 'a=1'] : []));
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $kepala, CURLOPT_TIMEOUT => 20] + ($post ? [CURLOPT_POSTFIELDS => $yakin ? 'yakin=1' : 'a=1'] : []));
     $isi = (string) curl_exec($c);
 
     return [curl_getinfo($c, CURLINFO_RESPONSE_CODE), $isi];

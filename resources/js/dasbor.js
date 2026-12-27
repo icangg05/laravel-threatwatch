@@ -358,14 +358,13 @@
     e.preventDefault()
     const formulir = e.currentTarget
     const kotak = document.querySelector('[data-kemajuan]')
-    const tombol = formulir.querySelector('button')
     // Selama berkasnya masih didata, jumlahnya belum diketahui: batangnya bergerak tanpa angka.
     const maju = (persen) => {
       kotak.querySelector('[data-persen]').textContent = persen === null ? '' : `${persen}%`
       persen === null ? kotak.querySelector('progress').removeAttribute('value') : (kotak.querySelector('progress').value = persen)
     }
     maju(null)
-    tombol.disabled = true
+    const lepas = kunci() // halaman ini yang menjalankannya, jadi meninggalkannya menghentikan pemeriksaan
     kotak.hidden = false
     const isi = new FormData(formulir)
     try {
@@ -376,39 +375,107 @@
         if (kini.galat) throw new Error(kini.galat)
         kotak.querySelector('[data-kerja]').textContent = kini.kerja
         maju(kini.persen)
-        if (kini.selesai) return location.reload()
+        if (kini.selesai) {
+          lepas()
+          return location.reload()
+        }
       }
     } catch (galat) {
-      tombol.disabled = false
+      lepas()
       kotak.hidden = true
       threatwatchToast.galat('Pemeriksaan terhenti', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
     }
   })
 
-  // Tombol yang memulai pekerjaan berat hanya bisa ditekan sekali.
-  document.querySelectorAll('[data-sekali]').forEach((f) => f.addEventListener('submit', () => {
-    setTimeout(() => f.querySelectorAll('button:not([type=button])').forEach((b) => { b.disabled = true }))
-  }))
+  // Selama paketnya diperbarui atau dikembalikan, dan selama pemeriksaan, tindakan lain di halaman ini dimatikan, dan
+  // peramban meminta konfirmasi sebelum halamannya dimuat ulang atau ditinggalkan. Mengembalikan fungsi yang membukanya lagi.
+  const tahan = (e) => {
+    e.preventDefault()
+    e.returnValue = '' // Chrome dan Safari yang lama
+  }
+  const kunci = () => {
+    const tombol = [...document.querySelectorAll('#isi :is(button:not([type=button]),button[data-dialog],input[type=checkbox]):not(:disabled)')]
+    const tautan = [...document.querySelectorAll('#isi a.tombol[href]')].map((a) => [a, a.getAttribute('href')])
+    tombol.forEach((t) => { t.disabled = true })
+    tautan.forEach(([a]) => {
+      a.removeAttribute('href')
+      a.setAttribute('aria-disabled', true)
+    })
+    addEventListener('beforeunload', tahan)
+    return () => {
+      tombol.forEach((t) => { t.disabled = false })
+      tautan.forEach(([a, alamat]) => {
+        a.setAttribute('href', alamat)
+        a.removeAttribute('aria-disabled')
+      })
+      removeEventListener('beforeunload', tahan)
+    }
+  }
 
-  // Pembaruan paket berjalan di server; halaman ini hanya menanyakannya. Saat paketnya ditukar, jawabannya 503.
-  const pembaruan = document.querySelector('[data-pembaruan]')
-  if (pembaruan) {
+  // Prosesnya berjalan di server; halaman ini hanya menanyakannya. Saat paketnya ditukar, jawabannya 503.
+  const ikuti = (kotak, lepas) => {
     const tanya = async () => {
       try {
-        const r = await fetch(pembaruan.dataset.pembaruan, { headers: { Accept: 'application/json' } })
-        if (r.status === 404) return threatwatchToast.galat('Sesi berakhir', 'Pembaruannya tetap berjalan. Masuk lagi lewat link login Anda.')
+        const r = await fetch(kotak.dataset.tanya, { headers: { Accept: 'application/json' } })
+        if (r.status === 404) {
+          lepas()
+          return threatwatchToast.galat('Sesi berakhir', 'Pembaruannya tetap berjalan. Masuk lagi lewat link login Anda.')
+        }
         if (r.ok) {
           const kini = await r.json()
-          if (kini.selesai) return location.reload()
-          pembaruan.querySelector('[data-kerja]').textContent = kini.kerja
-          pembaruan.querySelector('[data-persen]').textContent = `${kini.persen}%`
-          pembaruan.querySelector('progress').value = kini.persen
+          if (kini.selesai) {
+            lepas()
+            return location.reload()
+          }
+          kotak.querySelector('[data-kerja]').textContent = kini.kerja
+          kotak.querySelector('[data-persen]').textContent = `${kini.persen}%`
+          kotak.querySelector('progress').value = kini.persen
         }
       } catch { /* sambungan putus sebentar: ditanyakan lagi */ }
       setTimeout(tanya, 1000)
     }
     setTimeout(tanya, 700)
   }
+  const pembaruan = document.querySelector('[data-pembaruan]')
+  if (pembaruan) ikuti(pembaruan, kunci())
+
+  // Tombol Perbarui, Pasang, dan Kembalikan dikirim tanpa pindah halaman: peramban hanya mau meminta konfirmasi di halaman
+  // yang pernah diklik.
+  document.querySelectorAll('[data-proses]').forEach((f) => f.addEventListener('submit', async (e) => {
+    if (e.submitter?.hasAttribute('formaction')) return // Batal
+    e.preventDefault()
+    const isi = new FormData(f)
+    const tombol = e.submitter ?? f.querySelector('button:not([type=button])')
+    const lepas = kunci()
+    tombol.disabled = true
+    let jawab
+    try {
+      const r = await fetch(f.action, { method: 'POST', body: isi, headers: { Accept: 'application/json' } })
+      jawab = r.ok ? null : { 404: { message: 'Sesi berakhir. Masuk lagi lewat link login Anda.' }, 419: { message: 'Sesi berakhir. Muat ulang halaman ini.' } }[r.status] ?? await r.json()
+    } catch {
+      jawab = { message: 'Server tidak menjawab dengan benar. Muat ulang halaman ini untuk melihat keadaannya.' }
+    }
+    const dialog = f.closest('dialog')
+    if (jawab) {
+      lepas()
+      tombol.disabled = false
+      if (jawab.errors?.sandi) { // di sebelah isiannya, karena toast tertutup dialog
+        f.sandi.setCustomValidity(jawab.errors.sandi[0])
+        f.sandi.addEventListener('input', () => f.sandi.setCustomValidity(''), { once: true })
+        return f.sandi.reportValidity()
+      }
+      dialog?.close()
+      return threatwatchToast.galat('Belum dimulai', jawab.message)
+    }
+    dialog?.close()
+    document.getElementById('pembaruan')?.setAttribute('hidden', '')
+    const kotak = document.querySelector('[data-kemajuan]')
+    kotak.querySelector('[data-kerja]').textContent = 'Memulai'
+    kotak.querySelector('progress').removeAttribute('value')
+    kotak.querySelector('[data-tetap]').hidden = kotak.hidden = false
+    kotak.scrollIntoView({ block: 'center' })
+    ikuti(kotak, lepas)
+  }))
 
   // Lalu lintas menyegar sendiri selama halaman terlihat.
   const daftar = document.querySelector('[data-langsung]')

@@ -25,6 +25,7 @@ use Threatwatch\Notifikasi;
 use Threatwatch\PemilikIp;
 use Threatwatch\Penahan;
 use Threatwatch\PenahanAplikasi;
+use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Pengaturan;
 use Threatwatch\Telegram;
@@ -449,7 +450,7 @@ final class DasborController
   /** Halaman dasbor lengkap dengan isi sidebar-nya; juga dipakai PemeriksaanController. */
   public function tampil(string $halaman, array $data)
   {
-    return response()->view("threatwatch::$halaman", $data + [
+    $respons = response()->view("threatwatch::$halaman", $data + [
       'halaman' => $halaman,
       'mode' => $this->aturan->ambil('mode'),
       'jaringAnda' => $this->jaringAnda(),
@@ -462,6 +463,9 @@ final class DasborController
       'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Googlebot palsu',
         'Banyak 404, pemindai otomatis', 'Permintaan beruntun berlebihan', 'Menyerang lagi setelah diblokir'],
     ])->header('Cache-Control', 'no-store, private');
+    rescue(Pembaru::matikanDarurat(...), report: false);
+
+    return $respons;
   }
 
   /** Blokir terakhir tiap jaringan di daftar ini, mana yang masih berlaku, dan mana perayap resmi. Kuncinya jaringannya. */
