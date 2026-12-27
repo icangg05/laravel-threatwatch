@@ -50,6 +50,7 @@ return [
     'lama_blokir_login' => 3600,     // detik; blokir pertama karena salah sandi atau nama terlarang
     'nama_terlarang' => ['admin', 'administrator', 'root', 'test', 'user', 'webmaster', 'superadmin'],
     'daftar_putih' => [],            // IP atau rentang, mis. '203.0.113.7', '198.51.100.0/24'
+    'langsung' => true,              // angka di dasbor menyegar sendiri setiap 5 detik
   ],
 
   /*

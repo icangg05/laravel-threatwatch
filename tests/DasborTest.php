@@ -458,6 +458,51 @@ class DasborTest extends TestCase
     $this->get('/threatwatch')->assertSee(self::TAMU)->assertDontSee('data-cek-ip="', false);
   }
 
+  public function test_angka_langsung_hanya_mengirim_potongannya(): void
+  {
+    $this->get('/threatwatch/angka')->assertNotFound();
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch')->assertOk()->assertSee('data-angka-langsung="' . route('threatwatch.angka', ['halaman' => 'ringkasan']) . '"', false);
+
+    app(DaftarBlokir::class)->blokir('36.85.9.9', 3600, 'x');
+    $potongan = fn (string $halaman) => preg_match_all('/data-angka="([\w-]+)"/', $this->get("/threatwatch/angka?halaman=$halaman")->assertOk()->assertDontSee('<html', false)->getContent(), $m) ? $m[1] : [];
+    $menu = ['nadi', 'menu-blokir', 'menu-pemeriksaan'];
+    $this->assertSame($menu, $potongan('pengaturan'));
+    $this->assertSame([...$menu, 'strip', 'status', 'grafik', 'tabel', 'teratas'], $potongan('ringkasan'));
+    $this->assertSame([...$menu, 'blokir'], $potongan('blokir'));
+
+    // Potongannya harus persis sama dengan yang ada di halamannya, supaya yang diganti di layar hanya yang berubah.
+    $ambil = fn (string $isi, string $nama) => preg_match('~<(\w+)[^>]* data-angka="' . $nama . '".*?</\1>~s', $isi, $m) ? preg_replace('/^ +/m', '', $m[0]) : $this->fail($nama);
+    foreach (['ringkasan' => ['', ['nadi', 'menu-blokir', 'strip', 'status', 'grafik', 'tabel', 'teratas']], 'blokir' => ['/blokir', ['menu-blokir', 'blokir']]] as $halaman => [$alamat, $nama]) {
+      [$penuh, $angka] = [$this->get("/threatwatch$alamat")->getContent(), $this->get("/threatwatch/angka?halaman=$halaman")->getContent()];
+      foreach ($nama as $n) {
+        $this->assertSame($ambil($penuh, $n), $ambil($angka, $n));
+      }
+    }
+  }
+
+  public function test_angka_langsung_tidak_menelan_pesan_halaman_berikutnya(): void
+  {
+    $this->sebagaiAdmin();
+    $this->from('/threatwatch/blokir')->post('/threatwatch/blokir', ['ip' => '36.85.9.9', 'lama' => 3600, 'alasan' => 'x'])->assertSessionHasNoErrors();
+    $this->get('/threatwatch/angka?halaman=blokir')->assertOk()->assertDontSee('36.85.9.9 diblokir');
+    $this->getJson('/threatwatch/lalu-lintas?sejak=0')->assertOk();
+    $this->get('/threatwatch/blokir')->assertSee('36.85.9.9 diblokir selama 1 jam.');
+    $this->get('/threatwatch/angka')->assertOk();
+    $this->get('/threatwatch/blokir')->assertDontSee('36.85.9.9 diblokir selama 1 jam.');
+  }
+
+  public function test_angka_langsung_bisa_dimatikan(): void
+  {
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/pengaturan')->assertSee('name="langsung" value="1" checked', false);
+    app(Pengaturan::class)->simpan(['langsung' => false]);
+
+    $this->get('/threatwatch')->assertOk()->assertDontSee('data-angka-langsung="', false)->assertDontSee('class="denyut"', false);
+    $this->get('/threatwatch/angka?halaman=ringkasan')->assertNoContent();
+    $this->get('/threatwatch/pengaturan')->assertDontSee('name="langsung" value="1" checked', false);
+  }
+
   public function test_pengaturan_disimpan_dan_langsung_berlaku(): void
   {
     app(DaftarBlokir::class)->blokir('36.85.9.9', null, 'x');
@@ -470,9 +515,9 @@ class DasborTest extends TestCase
     $this->assertTrue($aturan->melindungi());
     $this->assertSame([5, ['admin', 'root'], ['36.85.9.0/24']], [$aturan->ambil('serangan'), $aturan->ambil('nama_terlarang'), $aturan->ambil('daftar_putih')]);
     $this->assertSame(0, Blokir::aktif()->count(), 'IP di daftar putih dibebaskan');
-    $this->assertFalse($aturan->ambil('bertingkat'), 'kotak yang tidak dicentang berarti mati');
-    $this->post('/threatwatch/pengaturan', ['bertingkat' => '1'] + $isi)->assertSessionHasNoErrors();
-    $this->assertTrue($this->app->make(Pengaturan::class)->ambil('bertingkat'));
+    $this->assertSame([false, false], [$aturan->ambil('bertingkat'), $aturan->ambil('langsung')], 'kotak yang tidak dicentang berarti mati');
+    $this->post('/threatwatch/pengaturan', ['bertingkat' => '1', 'langsung' => '1'] + $isi)->assertSessionHasNoErrors();
+    $this->assertTrue($this->app->make(Pengaturan::class)->ambil('bertingkat') && $this->app->make(Pengaturan::class)->ambil('langsung'));
     $this->get('/threatwatch/pengaturan')->assertSee('name="bertingkat" value="1" checked', false)->assertSee('data-buat-sandi', false);
 
     foreach (['bukan-ip', '1.2.3.4/99', '0.0.0.0/0'] as $salah) {

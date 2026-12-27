@@ -43,12 +43,18 @@ final class Pekerja
 
   private const SENDIRI = 'icangg05/laravel-threatwatch';
 
+  /** Situsnya dibuka paling banyak sekian kali sebelum dianggap tidak bisa dibuka dari sini. */
+  private const COBA = 3;
+
   /** Isi proyek yang tidak ikut ditautkan ke folder "baru". */
   private const TIDAK_DITAUTKAN = ['.', '..', 'vendor', 'storage', 'node_modules', '.git', 'composer.json', 'composer.lock', 'auth.json'];
 
   private string $baru;
 
   private string $catatan;
+
+  /** Kenapa luar() terakhir gagal: [kalimatnya, pesan asli cURL]. */
+  private array $sebab = ['', ''];
 
   /** @param  array  $k  isi kerja.json */
   public function __construct(private string $folder, private array $k)
@@ -409,7 +415,13 @@ final class Pekerja
 
       $this->kabari(56, 'Mencoba aplikasinya dengan paket baru');
       $halaman = $this->coba();
-      $sebelum = $this->luar($halaman) ?? throw new Berhenti('Situs ini tidak bisa dibuka dari servernya sendiri, jadi hasil pembaruannya tidak bisa dipastikan.');
+      for ($kali = 1; ($sebelum = $this->luar($halaman)) === null; $kali++) {
+        if ($kali === self::COBA) {
+          throw new Berhenti('Situs ini tidak bisa dibuka dari servernya sendiri setelah ' . self::COBA . " kali dicoba ({$this->sebab[0]}), jadi hasil pembaruannya tidak bisa dipastikan.", $this->sebab[1]);
+        }
+        $this->kabari(70, 'Membuka situs dari servernya, percobaan ' . ($kali + 1) . ' dari ' . self::COBA);
+        sleep(3);
+      }
       foreach ($sebelum as $alamat => $jawab) {
         $jawab['status'] < 500 || throw new Berhenti("$alamat sudah galat ({$jawab['status']}) sebelum diperbarui. Betulkan dulu situsnya.");
       }
@@ -499,29 +511,39 @@ final class Pekerja
    * dibuat Threatwatch\Htaccess::jawab().
    *
    * @param  list<string>  $halaman
-   * @return array<string, array{status: int, utuh: bool}>|null null = Laravel tidak menjawab
+   * @return array<string, array{status: int, utuh: bool}>|null null = Laravel tidak menjawab; kenapanya di $sebab
    */
   private function luar(array $halaman, string $kunci = ''): ?array
   {
     $rahasia = bin2hex(random_bytes(20));
-    $letak = dirname($this->folder) . '/letak';
+    $tanya = hash('sha256', $rahasia);
+    $letak = dirname($this->folder) . "/letak-$tanya"; // satu berkas per pertanyaan: Threatwatch\Htaccess bisa bertanya di saat yang sama
     tulis($letak, $rahasia);
-    $bukti = $this->buka('/' . trim($this->k['alamat'], '/') . '/letak-' . bin2hex(random_bytes(8)), $kunci, ['X-Threatwatch-Letak: ' . hash('sha256', $rahasia)]);
+    $bukti = $this->buka('/' . trim($this->k['alamat'], '/') . '/letak-' . bin2hex(random_bytes(8)), $kunci, ["X-Threatwatch-Letak: $tanya"]);
     @unlink($letak);
-    if (! $bukti || $bukti['status'] !== 200 || ! hash_equals(hash_hmac('sha256', $bukti['isi'], $rahasia), $bukti['kepala']['x-threatwatch-tanda'] ?? '')) {
+    if (! $bukti) {
+      return null;
+    }
+    if ($bukti['status'] !== 200 || ! hash_equals(hash_hmac('sha256', $bukti['isi'], $rahasia), $bukti['kepala']['x-threatwatch-tanda'] ?? '')) {
+      $this->sebab = [self::sebab(0, $bukti['status'], isset($bukti['kepala']['cf-mitigated'])), ''];
+
       return null;
     }
 
     $hasil = [];
     foreach ($halaman as $alamat) {
-      $jawab = $this->buka($alamat . '?threatwatch=' . bin2hex(random_bytes(6)), $kunci);
-      $hasil[$alamat] = ['status' => $jawab['status'] ?? 0, 'utuh' => str_contains($jawab['isi'] ?? '', '</html>')];
+      if (! $jawab = $this->buka($alamat . '?threatwatch=' . bin2hex(random_bytes(6)), $kunci)) {
+        $this->sebab[0] = "$alamat {$this->sebab[0]}";
+
+        return null;
+      }
+      $hasil[$alamat] = ['status' => $jawab['status'], 'utuh' => str_contains($jawab['isi'], '</html>')];
     }
 
     return $hasil;
   }
 
-  /** @return array{status: int, kepala: array<string, string>, isi: string}|null */
+  /** @return array{status: int, kepala: array<string, string>, isi: string}|null null = tidak ada jawaban; kenapanya di $sebab */
   private function buka(string $alamat, string $kunci = '', array $kepala = []): ?array
   {
     $c = curl_init(rtrim($this->k['situs'], '/') . $alamat);
@@ -538,8 +560,28 @@ final class Pekerja
       },
     ] + ($this->k['sambung'] ? [CURLOPT_CONNECT_TO => $this->k['sambung']] : []));
     $isi = curl_exec($c);
+    if ($isi === false) {
+      $this->sebab = [self::sebab(curl_errno($c)), curl_error($c)];
 
-    return $isi === false ? null : ['status' => curl_getinfo($c, CURLINFO_RESPONSE_CODE), 'kepala' => $jawab, 'isi' => $isi];
+      return null;
+    }
+
+    return ['status' => curl_getinfo($c, CURLINFO_RESPONSE_CODE), 'kepala' => $jawab, 'isi' => $isi];
+  }
+
+  /** Kenapa situsnya tidak bisa dibuka dari servernya sendiri. $galat = nomor galat cURL; 0 = ada jawaban, tetapi bukan yang diharapkan. */
+  private static function sebab(int $galat, int $status = 0, bool $cloudflare = false): string
+  {
+    return match (true) {
+      $galat === 6 => 'nama domainnya tidak ditemukan',
+      $galat === 7 => 'sambungannya ditolak',
+      $galat === 28 => 'tidak dijawab sampai batas waktunya habis',
+      $galat !== 0 => 'sambungannya terputus',
+      $cloudflare => "dijawab $status oleh pemeriksaan bot Cloudflare",
+      $status === 403 => 'dijawab 403, mungkin IP server ini sedang diblokir',
+      $status === 200 => 'dijawab, tetapi bukan oleh aplikasi ini',
+      default => "dijawab $status",
+    };
   }
 
   /** Tukar vendor selama situsnya ditutup sebentar. Apa pun yang gagal di sini mengembalikan semuanya. */
@@ -610,7 +652,7 @@ final class Pekerja
       if ($kini === $sebelum) {
         return;
       }
-      if ($kali === 3) {
+      if ($kali === self::COBA) {
         break;
       }
       sleep(2);
@@ -619,7 +661,7 @@ final class Pekerja
     $beda = array_filter(array_keys($sebelum), fn ($a) => ($kini[$a] ?? null) !== $sebelum[$a]);
     $alamat = reset($beda);
     throw new Berhenti($kini === null || $alamat === false
-      ? 'Laravel tidak menjawab setelah paketnya ditukar.'
+      ? "Laravel tidak menjawab setelah paketnya ditukar ({$this->sebab[0]})."
       : "$alamat menjawab {$kini[$alamat]['status']}" . ($kini[$alamat]['utuh'] ? '' : ' dan isinya tidak utuh') . ", sebelumnya {$sebelum[$alamat]['status']}.");
   }
 

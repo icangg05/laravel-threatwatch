@@ -42,6 +42,13 @@
           <div><label><input type="checkbox" name="bertingkat" value="1" @checked(old('mode') === null ? $a['bertingkat'] : old('bertingkat'))><b>Hukuman bertingkat</b><span>IP yang kembali setelah blokirnya habis diblokir lebih lama: karena serangan 7 hari lalu 30 hari, karena login 6 jam lalu 1 hari. Tidak pernah lebih pendek dari lama blokir yang Anda pilih. Hitungannya kembali ke awal bila IP itu Anda lepas, setelah 90 hari tanpa serangan, atau 7 hari tanpa blokir login.</span></label></div>
         </div>
       </section>
+
+      <section class="kartu">
+        <div class="kartu-kepala"><h2>Dasbor</h2></div>
+        <div class="daftar-pilihan">
+          <div><label><input type="checkbox" name="langsung" value="1" @checked(old('mode') === null ? $a['langsung'] : old('langsung'))><b>Angka langsung</b><span>Angka di menu samping, Ringkasan, dan Blokir diperbarui setiap 5 detik tanpa memuat ulang halaman. Berhenti sendiri selama tabnya tidak terlihat.</span></label></div>
+        </div>
+      </section>
     </form>
 
     <div>

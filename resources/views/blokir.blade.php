@@ -5,12 +5,6 @@
   // IPv6 diblokir satu jaringan; di rinciannya terlihat IP yang menyebabkannya.
   $rincianIp = fn ($b) => array_filter([$b->nama() === $b->ip ? null : "IP: {$b->ip}", Tampilan::negara($negara[$b->jaring] ?? null)]);
   $sumber = fn ($b) => ['otomatis' => 'Otomatis', 'login' => 'Otomatis, login', 'manual' => 'Oleh ' . ($b->oleh ?? 'admin')][$b->sumber] ?? $b->sumber;
-  $angka = [
-    ['blokir', 'merah', $aktif->count(), 'Sedang diblokir', 'Tidak bisa membuka situs'],
-    ['kunci', 'abu', $aktif->whereNull('sampai')->count(), 'Permanen', 'Tanpa batas waktu'],
-    ['perisai', 'hijau', $aktif->where('sumber', '!=', 'manual')->count(), 'Diblokir otomatis', 'Serangan atau gagal login'],
-    ['usulan', 'kuning', $usulan->count(), 'Usulan menunggu', 'Belum diblokir, menunggu Anda'],
-  ];
   $saring = [
     '' => ['daftar', 'Semua', $aktif->count()],
     'otomatis' => ['peringatan', 'Serangan', $aktif->where('sumber', 'otomatis')->count()],
@@ -21,16 +15,14 @@
 @endphp
 
 @section('aksi')
+  {{-- Muncul bila daftarnya berubah selama halaman ini terbuka (dasbor.js). Daftarnya sendiri tidak diganti, karena mungkin sedang dicentang. --}}
+  <a class="tombol" href="{{ route('threatwatch.blokir') }}" data-daftar-baru hidden>@include('threatwatch::ikon', ['nama' => 'segarkan'])Tampilkan daftar terbaru</a>
   {{-- Hanya di layar sempit: di sana formulirnya ada di bawah daftar, bukan menempel di sampingnya. --}}
   <a class="tombol ke-formulir" href="#tw-tambah">@include('threatwatch::ikon', ['nama' => 'blokir'])Blokir IP</a>
 @endsection
 
 @section('isi')
-  <div class="strip">
-    @foreach ($angka as [$ikon, $warna, $jumlah, $nama, $arti])
-      <div><span class="lambang {{ $warna }}">@include('threatwatch::ikon', ['nama' => $ikon])</span><b>{{ number_format($jumlah, 0, ',', '.') }}</b><span>{{ $nama }}</span><small class="redup">{{ $arti }}</small></div>
-    @endforeach
-  </div>
+  @include('threatwatch::angka-blokir')
 
   <div class="tata-blokir">
     <div class="daftar-blokir">

@@ -209,7 +209,9 @@ final class Pembaru
       return 'PHP untuk terminal tidak ditemukan di server ini, atau versinya berbeda dengan PHP situsnya.';
     }
     if (! $this->htaccess->tanya(kali: 1)) {
-      return 'Situs ini tidak bisa dibuka dari servernya sendiri, jadi hasil pembaruannya tidak bisa dipastikan. Periksa APP_URL di .env.';
+      $sebab = $this->htaccess->sebab();
+
+      return 'Situs ini tidak bisa dibuka dari servernya sendiri' . ($sebab ? " ($sebab)" : '') . ', jadi hasil pembaruannya tidak bisa dipastikan. Coba lagi sebentar lagi. Bila tetap begini, periksa APP_URL di .env.';
     }
 
     foreach (['pembaru.php', 'penyelamat.php', 'uji.php'] as $nama) {

@@ -46,7 +46,12 @@ class PekerjaTest extends Dasar
     if (is_file($m = '#SIMPANAN#/framework/maintenance.php')) { require $m; }
     $versi = require '#PROYEK#/vendor/contoh/paket/versi.php';
     if (isset($_SERVER['HTTP_X_THREATWATCH_LETAK'])) {
-      header('X-Threatwatch-Tanda: ' . hash_hmac('sha256', '{}', file_get_contents('#SIMPANAN#/framework/threatwatch/letak')));
+      if (is_file($tolak = '#SIMPANAN#/tolak') && ($sisa = (int) file_get_contents($tolak)) > 0) {
+        file_put_contents($tolak, $sisa - 1);
+        http_response_code(403);
+        exit;
+      }
+      header('X-Threatwatch-Tanda: ' . hash_hmac('sha256', '{}', file_get_contents("#SIMPANAN#/framework/threatwatch/letak-$_SERVER[HTTP_X_THREATWATCH_LETAK]")));
       exit('{}');
     }
     $versi === '1.6.6' && http_response_code(500);
@@ -210,6 +215,32 @@ class PekerjaTest extends Dasar
     $this->assertSame(['kembali', '/ menjawab 500, sebelumnya 200.'], [$s['selesai'], $s['galat']]);
     $this->assertSame($awal, $this->sidik());
     $this->assertSame([200, '<html>versi 1.0.0</html>'], $this->buka('/'));
+  }
+
+  public function test_situs_yang_belum_menjawab_dicoba_tiga_kali_lalu_sebabnya_ditulis(): void
+  {
+    $this->nyalakan();
+    $awal = $this->sidik();
+    $this->tulis("{$this->dasar}/simpanan/tolak", '3');
+    $s = $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']]);
+
+    $this->assertSame(['gagal', 'Situs ini tidak bisa dibuka dari servernya sendiri setelah 3 kali dicoba (dijawab 403, mungkin IP server ini sedang diblokir), jadi hasil pembaruannya tidak bisa dipastikan. Situsnya tidak berubah.'], [$s['selesai'], $s['galat']]);
+    $this->assertSame($awal, $this->sidik());
+    $this->assertFileDoesNotExist("{$this->dasar}/simpanan/framework/maintenance.php", 'situsnya tidak pernah ditutup');
+
+    $this->tulis("{$this->dasar}/simpanan/tolak", '2');
+    $s = $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']]);
+    $this->assertSame(['baik', null], [$s['selesai'], $s['galat']], 'terbuka pada percobaan ketiga');
+    $this->assertSame([], glob("{$this->dasar}/simpanan/framework/threatwatch/letak-*"));
+  }
+
+  public function test_situs_yang_mati_ditulis_sebabnya(): void
+  {
+    $s = $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']]); // server webnya tidak dinyalakan
+
+    $this->assertSame('gagal', $s['selesai']);
+    $this->assertStringContainsString('setelah 3 kali dicoba (sambungannya ditolak)', $s['galat']);
+    $this->assertStringContainsString('127.0.0.1', $s['rinci'], 'pesan asli cURL');
   }
 
   public function test_proses_yang_mati_di_antara_dua_penukaran(): void

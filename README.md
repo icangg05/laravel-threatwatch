@@ -5,6 +5,7 @@
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
 - **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
+- **Angka langsung**: angka di menu samping, Ringkasan, dan Blokir diperbarui setiap 5 detik tanpa memuat ulang halaman, dan berhenti selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
@@ -212,7 +213,7 @@ php storage/framework/threatwatch/pembaruan/pembaru.php --kembalikan
 
 **Syarat dan batasnya**
 
-- `proc_open` aktif untuk situs web dan terminal, PHP terminal punya ekstensi curl dan zip, `composer.json` dan `composer.lock` ada di server **dan seiring dengan `vendor`-nya** (unggah ketiganya bersama), folder proyek bisa ditulis, dan situsnya bisa dibuka dari servernya sendiri. Bila ada yang kurang, dasbor menuliskan sebabnya dan memberi perintah untuk dijalankan di komputer Anda.
+- `proc_open` aktif untuk situs web dan terminal, PHP terminal punya ekstensi curl dan zip, `composer.json` dan `composer.lock` ada di server **dan seiring dengan `vendor`-nya** (unggah ketiganya bersama), folder proyek bisa ditulis, dan situsnya bisa dibuka dari servernya sendiri (dicoba sampai tiga kali; bila tetap tidak bisa, pembaruannya dibatalkan sebelum apa pun diubah, dan sebabnya ditulis). Bila ada yang kurang, dasbor menuliskan sebabnya dan memberi perintah untuk dijalankan di komputer Anda.
 - `public/index.php` harus memuat `storage/framework/maintenance.php` seperti bawaan Laravel. Ini dipastikan sebelum apa pun ditukar.
 - Yang diuji otomatis hanya halaman depan dan rute bernama `login`.
 - Paket JavaScript, versi PHP, dan berkas yang diterbitkan paket ke folder `public` tidak ikut diperbarui.

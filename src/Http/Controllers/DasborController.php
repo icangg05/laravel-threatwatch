@@ -9,7 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Threatwatch\Akun;
@@ -23,8 +22,6 @@ use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
 use Threatwatch\PemilikIp;
-use Threatwatch\Penahan;
-use Threatwatch\PenahanAplikasi;
 use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Pengaturan;
@@ -56,6 +53,30 @@ final class DasborController
 
   public function ringkasan(Request $request)
   {
+    $this->daftar->selaraskan();
+
+    return $this->tampil('ringkasan', $this->isiRingkasan($request) + ['ipAnda' => AlamatIp::dari($request)]);
+  }
+
+  /** Angka yang menyegar sendiri di layar (dasbor.js): menu samping, ditambah angka di halaman yang sedang dibuka. */
+  public function angka(Request $request): Response
+  {
+    // Pesan "berhasil disimpan" milik halaman yang sedang dimuat tidak boleh ikut terpakai oleh permintaan ini.
+    $request->session()->reflash();
+    if (! $this->aturan->ambil('langsung')) {
+      return response()->noContent(); // dimatikan dari tab lain
+    }
+    $halaman = $request->query('halaman');
+
+    return response()->view('threatwatch::angka', $this->isian((string) $halaman, match ($halaman) {
+      'ringkasan' => $this->isiRingkasan($request),
+      'blokir' => ['aktif' => Blokir::aktif()->get(['id', 'sampai', 'sumber']), 'usulan' => $this->usulan()],
+      default => [],
+    }))->header('Cache-Control', 'no-store, private');
+  }
+
+  private function isiRingkasan(Request $request): array
+  {
     $zona = config('threatwatch.zona_waktu');
     $hari = collect(range(6, 0))->map(function (int $lalu) use ($zona) {
       $awal = now($zona)->startOfDay()->subDays($lalu);
@@ -64,9 +85,8 @@ final class DasborController
 
       return ['tanggal' => $awal, 'serangan' => (int) ($jumlah['serangan'] ?? 0), 'login_gagal' => (int) ($jumlah['login_gagal'] ?? 0), 'tidak_ada' => (int) ($jumlah['tidak_ada'] ?? 0)];
     });
-    $this->daftar->selaraskan();
 
-    return $this->tampil('ringkasan', [
+    return [
       'hari' => $hari,
       'jumlahBlokir' => Blokir::aktif()->count(),
       'usulan' => $this->usulan(),
@@ -74,15 +94,13 @@ final class DasborController
         ->selectRaw('jaring, max(ip) as ip, max(negara) as negara, max(waktu) as waktu, count(*) as n')
         ->groupBy('jaring')->orderByDesc('n')->limit(8)->get(),
       ...$this->riwayatBlokir($teratas),
-      'ipAnda' => AlamatIp::dari($request),
       'aturan' => $this->aturan->semua(),
-      'penahan' => $this->penahan(),
       'sandiAwal' => Akun::aktif()->sandi_awal,
       'htaccess' => Htaccess::keadaan($letak = Htaccess::letak($request)),
       'pemeriksaan' => Pemeriksa::hasil(),
       'berkasHtaccess' => basename($letak['folder']) . '/.htaccess',
       'bisaDitulis' => is_writable(is_dir(Threatwatch::folder('blokir')) ? Threatwatch::folder('blokir') : storage_path('framework')),
-    ]);
+    ];
   }
 
   /** Pasang atau betulkan blok .htaccess di folder website. Letaknya sudah pasti, karena dibaca dari permintaan ini sendiri. */
@@ -111,6 +129,7 @@ final class DasborController
       ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only(self::SARINGAN)));
 
     if (isset($saring['sejak'])) {
+      $request->session()->reflash(); // lihat angka()
       $kunjungan = (clone $kueri)->where('id', '>', $saring['sejak'])->limit(self::PER_HALAMAN)->get();
       $pertama = $kunjungan->isEmpty() ? null : $halaman(1);
 
@@ -273,6 +292,7 @@ final class DasborController
       'serangan' => 'required|integer|between:1,100',
       'lama_blokir' => ['required', $lama],
       'bertingkat' => 'boolean',
+      'langsung' => 'boolean',
       'banyak_404' => 'required|integer|between:10,1000',
       'permintaan_per_menit' => 'required|integer|between:60,10000',
       'gagal_login' => 'required|integer|between:3,100',
@@ -295,7 +315,9 @@ final class DasborController
     foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
-    $data['bertingkat'] = $request->boolean('bertingkat');
+    foreach (['bertingkat', 'langsung'] as $kotak) {
+      $data[$kotak] = $request->boolean($kotak); // yang tidak dicentang tidak ikut terkirim
+    }
     $modeLama = $this->aturan->ambil('mode');
     $this->aturan->simpan($data);
     if ($data['mode'] !== $modeLama) {
@@ -408,22 +430,6 @@ final class DasborController
     ]) : $q;
   }
 
-  /** Kalimat tentang penahan login untuk Status perlindungan. */
-  private function penahan(): string
-  {
-    $lama = Penahan::MAKS_SALAH . ' kali salah ditahan ' . Penahan::LAMA . ' detik';
-
-    return match (config('threatwatch.tahan_login')) {
-      true => "$lama.",
-      false => '',
-      default => Cache::remember('threatwatch:penahan', 3600, function () {
-        $login = PenahanAplikasi::telusuri();
-
-        return $login !== [] && ! in_array(false, $login, true);
-      }) ? 'Percobaan berulang ditahan oleh aplikasinya.' : "$lama.",
-    };
-  }
-
   /**
    * Kejadian per jam selama 24 jam terakhir, untuk grafik kecil di sidebar.
    *
@@ -450,8 +456,18 @@ final class DasborController
   /** Halaman dasbor lengkap dengan isi sidebar-nya; juga dipakai PemeriksaanController. */
   public function tampil(string $halaman, array $data)
   {
-    $respons = response()->view("threatwatch::$halaman", $data + [
+    $respons = response()->view("threatwatch::$halaman", $this->isian($halaman, $data))->header('Cache-Control', 'no-store, private');
+    rescue(Pembaru::matikanDarurat(...), report: false);
+
+    return $respons;
+  }
+
+  /** Data yang dipakai kerangka halaman dan angka langsung. */
+  private function isian(string $halaman, array $data): array
+  {
+    return $data + [
       'halaman' => $halaman,
+      'langsung' => (bool) $this->aturan->ambil('langsung'),
       'mode' => $this->aturan->ambil('mode'),
       'jaringAnda' => $this->jaringAnda(),
       'aktivitas' => $this->aktivitas(),
@@ -462,10 +478,7 @@ final class DasborController
       'lama' => self::LAMA,
       'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Googlebot palsu',
         'Banyak 404, pemindai otomatis', 'Permintaan beruntun berlebihan', 'Menyerang lagi setelah diblokir'],
-    ])->header('Cache-Control', 'no-store, private');
-    rescue(Pembaru::matikanDarurat(...), report: false);
-
-    return $respons;
+    ];
   }
 
   /** Blokir terakhir tiap jaringan di daftar ini, mana yang masih berlaku, dan mana perayap resmi. Kuncinya jaringannya. */

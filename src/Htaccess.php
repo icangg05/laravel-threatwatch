@@ -44,6 +44,9 @@ final class Htaccess
 
   private ?string $kunci = null;
 
+  /** Kenapa tanya() terakhir tidak mendapat jawaban; null = dijawab, atau tidak ada yang dicoba. */
+  private ?string $sebab = null;
+
   /** @var array<int, mixed>|null pilihan cURL yang terakhir berhasil membuka situsnya */
   private ?array $jalan = null;
 
@@ -77,8 +80,9 @@ final class Htaccess
       return null;
     }
 
-    $berkas = Threatwatch::folder('letak');
-    $kunci = is_file($berkas) && time() - filemtime($berkas) <= self::UMUR ? (string) @file_get_contents($berkas) : '';
+    // Tanpa sidik di namanya: ditulis pekerja pembaruan dari versi sebelum 1.5.8, yang menukar paket ini ke versi sekarang.
+    $berkas = preg_match('/^[0-9a-f]{64}$/', $tanya) && is_file($ini = Threatwatch::folder("letak-$tanya")) ? $ini : Threatwatch::folder('letak');
+    $kunci = is_file($berkas) && time() - (int) @filemtime($berkas) <= self::UMUR ? (string) @file_get_contents($berkas) : '';
     if ($kunci === '' || ! hash_equals(hash('sha256', $kunci), $tanya)) {
       return null;
     }
@@ -106,8 +110,8 @@ final class Htaccess
   /** Bertanya ke situsnya sendiri, paling banyak $kali; null bila tidak bisa dibuka dari sini. */
   public function tanya(int $kali = 3): ?array
   {
-    Threatwatch::siapkan();
-    File::put(Threatwatch::folder('letak'), $this->kunci = Str::random(40));
+    $this->sebab = null;
+    $berkas = $this->tandai();
     try {
       // Sesudah kodenya diganti, PHP di web bisa memakai yang lama beberapa detik lagi. Karena itu diulang selama ada jawaban.
       for ($i = 0, $dijawab = true; $i < $kali && $dijawab; $i++) {
@@ -116,18 +120,25 @@ final class Htaccess
         foreach ($this->jalan === null ? $this->jalanMungkin() : [$this->jalan] as $jalan) {
           $jawab = $this->buka($jalan);
           if ($letak = $this->sah($jawab)) {
-            $this->jalan = $jalan;
+            [$this->jalan, $this->sebab] = [$jalan, null];
 
             return $letak;
           }
+          $this->sebab ??= $jawab ? "dijawab {$jawab->status()}" : 'tidak dijawab'; // jalan pertama = alamat resminya
           $dijawab = $dijawab || $jawab !== null;
         }
       }
     } finally {
-      File::delete(Threatwatch::folder('letak'));
+      File::delete($berkas);
     }
 
     return null;
+  }
+
+  /** Kenapa tanya() tidak mendapat jawaban, untuk ditulis di pesan galat. */
+  public function sebab(): ?string
+  {
+    return $this->sebab;
   }
 
   /** Jalan yang dipakai tanya() untuk membuka situsnya, sebagai CURLOPT_CONNECT_TO; null = lewat alamat resminya. @return list<string>|null */
@@ -324,12 +335,25 @@ final class Htaccess
   /** Buka lagi situsnya setelah tanya() berhasil, dengan rahasia baru. */
   private function coba(?string $alamat = null): ?Jawaban
   {
-    File::put(Threatwatch::folder('letak'), $this->kunci = Str::random(40));
+    $berkas = $this->tandai();
     try {
       return $this->buka((array) $this->jalan, $alamat);
     } finally {
-      File::delete(Threatwatch::folder('letak'));
+      File::delete($berkas);
     }
+  }
+
+  /** Tulis rahasia baru. Satu berkas per pertanyaan, karena pemeriksaan dan pembaruan bisa bertanya di saat yang sama. */
+  private function tandai(): string
+  {
+    Threatwatch::siapkan();
+    foreach (File::glob(Threatwatch::folder('letak-*')) as $sisa) { // dari proses yang mati di tengah jalan
+      time() - (int) @filemtime($sisa) > self::UMUR && File::delete($sisa);
+    }
+    $this->kunci = Str::random(40);
+    File::put($berkas = Threatwatch::folder('letak-' . hash('sha256', $this->kunci)), $this->kunci);
+
+    return $berkas;
   }
 
   private function buka(array $jalan, ?string $alamat = null): ?Jawaban

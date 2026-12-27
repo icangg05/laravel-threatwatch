@@ -1,4 +1,8 @@
 (() => {
+  // Isi [data-angka] seperti yang dikirim server, sebelum diubah skrip di bawah; dipakai "Angka langsung".
+  const angkaServer = new Map([...document.querySelectorAll('[data-angka]')].map((e) => [e, e.cloneNode(true)]))
+  let tunda = 0 // angka langsung menunggu sampai waktu ini
+
   // Ponsel: sidebar dibuka dari tombol menu, ditutup dengan tombolnya, tirai, atau Esc.
   const bukaMenu = document.querySelector('[data-buka-menu]')
   const aturMenu = (buka) => {
@@ -402,7 +406,9 @@
       a.setAttribute('aria-disabled', true)
     })
     addEventListener('beforeunload', tahan)
+    tunda = Infinity
     return () => {
+      tunda = 0
       tombol.forEach((t) => { t.disabled = false })
       tautan.forEach(([a, alamat]) => {
         a.setAttribute('href', alamat)
@@ -477,6 +483,69 @@
     ikuti(kotak, lepas)
   }))
 
+  // Angka langsung (Pengaturan): server hanya mengirim potongan [data-angka] milik halaman ini. Yang diganti hanya yang
+  // berbeda dari kiriman sebelumnya, jadi balon grafik, tabel yang dibuka, dan pilihan di layar tidak terganggu.
+  const samakan = (kini, lama, baru) => {
+    if (lama.isEqualNode(baru)) return
+    if (lama.nodeName !== baru.nodeName) return kini.replaceWith(document.importNode(baru, true))
+    if (lama.nodeType === Node.TEXT_NODE) {
+      kini.data = baru.data
+      return
+    }
+    for (const { name } of [...lama.attributes, ...baru.attributes]) {
+      const nilai = baru.getAttribute(name)
+      if (lama.getAttribute(name) === nilai) continue
+      nilai === null ? kini.removeAttribute(name) : kini.setAttribute(name, nilai)
+    }
+    if (lama.childNodes.length !== baru.childNodes.length) return kini.replaceChildren(...document.importNode(baru, true).childNodes)
+    const isi = [...kini.childNodes]
+    lama.childNodes.forEach((anak, i) => samakan(isi[i], anak, baru.childNodes[i]))
+  }
+  const sisi = document.querySelector('[data-angka-langsung]')
+  if (sisi) {
+    const denyut = nadi.querySelector('.denyut')
+    const daftarBlokir = document.querySelector('[data-daftar]')
+    const daftarSemula = daftarBlokir?.dataset.daftar
+    let sibuk = false
+    const kabarkan = (putus) => {
+      denyut.classList.toggle('putus', Boolean(putus))
+      denyut.title = putus || 'Diperbarui setiap 5 detik'
+    }
+    const segarkan = async () => {
+      if (sibuk || document.hidden || Date.now() < tunda) return
+      sibuk = true
+      try {
+        const r = await fetch(sisi.dataset.angkaLangsung, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        if (r.status === 404 || r.status === 204) { // sesinya habis, atau dimatikan di Pengaturan
+          tunda = Infinity
+          kabarkan(r.status === 404 ? 'Sesi berakhir' : 'Dimatikan di Pengaturan')
+          if (r.status === 404 && !document.querySelector('[data-langsung]')) threatwatchToast.galat('Sesi berakhir', 'Masuk lagi lewat link login Anda.')
+          return
+        }
+        if (!r.ok) throw new Error(r.status)
+        const kiriman = document.createElement('template')
+        kiriman.innerHTML = await r.text()
+        for (const [kotak, lama] of angkaServer) {
+          const baru = kiriman.content.querySelector(`[data-angka="${kotak.dataset.angka}"]`)
+          // Yang punya tombol menunggu selama sedang ditunjuk, supaya barisnya tidak bergeser tepat saat ditekan.
+          if (!baru || (kotak.querySelector('button') && kotak.matches(':hover,:has(:focus-visible)'))) continue
+          samakan(kotak, lama, baru)
+          angkaServer.set(kotak, baru)
+        }
+        if (daftarBlokir) document.querySelector('[data-daftar-baru]').hidden = daftarBlokir.dataset.daftar === daftarSemula
+        kabarkan()
+      } catch {
+        kabarkan('Sambungan terputus, dicoba lagi setiap 5 detik')
+      } finally {
+        sibuk = false
+      }
+    }
+    setInterval(segarkan, 5000)
+    document.addEventListener('visibilitychange', segarkan) // kembali ke tab ini: langsung yang terbaru
+    addEventListener('beforeunload', () => { tunda = Math.max(tunda, Date.now() + 15000) }) // halamannya sedang berganti
+    kabarkan()
+  }
+
   // Lalu lintas menyegar sendiri selama halaman terlihat.
   const daftar = document.querySelector('[data-langsung]')
   if (!daftar) return
@@ -500,7 +569,7 @@
     try {
       const url = new URL(location.href)
       url.searchParams.set('sejak', terakhir)
-      const r = await fetch(url, { headers: { Accept: 'application/json' } })
+      const r = await fetch(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
       if (r.status === 404) { // session habis: dasbor menjawab 404, dan link loginnya rahasia
         clearInterval(penyegar)
         keadaan('Berhenti', 'putus')

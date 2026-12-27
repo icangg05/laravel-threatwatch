@@ -76,7 +76,7 @@ class HtaccessTest extends TestCase
     $this->pasang()->run();
     $this->assertSame(strstr($terpasang, "\n\n" . self::ISI, true) . "\n\nRewriteRule ^a$ /b [L]\n# bawah\n", File::get("$web/.htaccess"));
 
-    $this->assertFileDoesNotExist(storage_path('framework/threatwatch/letak'));
+    $this->assertSame([], File::glob(storage_path('framework/threatwatch/letak*')), 'rahasianya tidak ditinggal');
     $this->assertSame([], File::files(storage_path('framework/threatwatch/blokir')), 'IP yang dipakai menguji dilepas lagi');
   }
 
@@ -225,6 +225,40 @@ class HtaccessTest extends TestCase
 
     touch($berkas, time() - 121);
     $tanya(hash('sha256', 'rahasia-sekali-pakai'))->assertNotFound();
+
+    // Dua yang bertanya di saat yang sama, masing-masing dengan berkasnya sendiri.
+    foreach (['satu', 'dua'] as $rahasia) {
+      File::put("$berkas-" . hash('sha256', $rahasia), $rahasia);
+    }
+    foreach (['satu', 'dua'] as $rahasia) {
+      $jawab = $tanya(hash('sha256', $rahasia))->assertOk();
+      $this->assertSame(hash_hmac('sha256', $jawab->getContent(), $rahasia), $jawab->headers->get('X-Threatwatch-Tanda'));
+    }
+    $tanya(hash('sha256', 'tiga'))->assertNotFound();
+    $tanya('../letak')->assertNotFound();
+  }
+
+  public function test_sebab_situs_tidak_menjawab(): void
+  {
+    [, $web] = $this->terpisah();
+    $sisa = storage_path('framework/threatwatch/letak-sisa');
+    File::ensureDirectoryExists(dirname($sisa));
+    File::put($sisa, 'x');
+    touch($sisa, time() - 121);
+    $htaccess = app(Htaccess::class);
+
+    $this->basi = 99;
+    $this->assertNull($htaccess->tanya(kali: 1));
+    $this->assertSame('dijawab 404', $htaccess->sebab());
+    $this->assertFileDoesNotExist($sisa, 'ditinggal proses yang mati di tengah jalan');
+
+    $this->mati = true;
+    $this->assertNull($htaccess->tanya(kali: 1));
+    $this->assertSame('tidak dijawab', $htaccess->sebab());
+
+    [$this->mati, $this->basi] = [false, 0];
+    $this->assertSame($web, $htaccess->tanya(kali: 1)['folder']);
+    $this->assertNull($htaccess->sebab());
   }
 
   public function test_dasbor_memperingatkan_dan_memasang(): void
