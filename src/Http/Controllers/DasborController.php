@@ -51,7 +51,7 @@ final class DasborController
 
   private const SARINGAN = ['jenis', 'status', 'keadaan', 'cari', 'tanggal'];
 
-  private const PER_HALAMAN = 25;
+  private const PER_HALAMAN = 50;
 
   /** Saringan "Sedang diblokir": sumber blokirnya, atau yang permanen. */
   private const ASAL = ['otomatis', 'login', 'manual', 'permanen'];
@@ -100,7 +100,9 @@ final class DasborController
       'hari' => $hari,
       'jumlahBlokir' => Blokir::aktif()->count(),
       'usulan' => $this->usulan(),
-      'teratas' => $teratas = Kunjungan::whereIn('jenis', ['serangan', 'login_gagal', 'diblokir'])->where('waktu', '>=', now()->subDays(7))
+      'asalNegara' => Kunjungan::whereIn('jenis', Kunjungan::MENCURIGAKAN)->where('waktu', '>=', now()->subDays(7))
+        ->selectRaw('negara, count(*) as n, count(distinct jaring) as ip')->groupBy('negara')->orderByDesc('n')->orderBy('negara')->get(),
+      'teratas' => $teratas = Kunjungan::whereIn('jenis', Kunjungan::MENCURIGAKAN)->where('waktu', '>=', now()->subDays(7))
         ->selectRaw("jaring, max(ip) as ip, max(negara) as negara, max(waktu) as waktu, count(*) as n, max(case when jenis = 'serangan' then aturan end) as aturan, max(case when jenis = 'login_gagal' then 1 else 0 end) as login")
         ->groupBy('jaring')->orderByDesc('n')->limit(8)->get(),
       ...$this->riwayatBlokir($teratas),
@@ -131,33 +133,33 @@ final class DasborController
 
   public function laluLintas(Request $request)
   {
-    $saring = $request->validate($this->saringan() + ['halaman' => 'nullable|integer|min:1', 'sejak' => 'nullable|integer']);
+    $saring = $request->validate($this->saringan() + ['halaman' => 'nullable|integer|min:1', 'sejak' => 'nullable|string|max:40']);
 
     $rentang = $this->rentang($saring['tanggal'] ?? null);
-    $kueri = $this->disaring($saring, $rentang);
-    $halaman = fn (int $ke) => (clone $kueri)->paginate(self::PER_HALAMAN, ['*'], 'halaman', $ke)
+    $kunjungan = $this->disaring($saring, $rentang)->paginate(self::PER_HALAMAN, ['*'], 'halaman')
       ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only(self::SARINGAN)));
-
-    if (isset($saring['sejak'])) {
-      $request->session()->reflash(); // lihat angka()
-      $kunjungan = (clone $kueri)->where('id', '>', $saring['sejak'])->limit(self::PER_HALAMAN)->get();
-      $pertama = $kunjungan->isEmpty() ? null : $halaman(1);
-
-      return response()->json([
-        'terakhir' => $kunjungan->first()?->id ?? (int) $saring['sejak'],
-        'html' => view('threatwatch::baris-kunjungan', compact('kunjungan') + $this->riwayatBlokir($kunjungan) + ['jaringAnda' => $this->jaringAnda()])->render(),
-        'nomor' => $pertama ? view('threatwatch::nomor-halaman', ['daftar' => $pertama])->render() : '',
-        'jumlah' => $pertama?->total(),
-      ]);
-    }
-
-    $kunjungan = $halaman((int) ($saring['halaman'] ?? 1));
     if ($kunjungan->currentPage() > $kunjungan->lastPage()) {
       return redirect($kunjungan->url($kunjungan->lastPage())); // catatan lama sudah dibuang
     }
 
-    return $this->tampil('lalu-lintas', compact('kunjungan') + $this->riwayatBlokir($kunjungan->getCollection()) + [
-      'saring' => array_filter(array_intersect_key($saring, array_flip(self::SARINGAN))),
+    $terpakai = array_filter(array_intersect_key($saring, array_flip(self::SARINGAN)));
+    $potongan = [
+      'html' => view('threatwatch::baris-kunjungan', compact('kunjungan') + $this->riwayatBlokir($kunjungan->getCollection()) + ['jaringAnda' => $this->jaringAnda()])->render(),
+      'nomor' => view('threatwatch::nomor-halaman', ['daftar' => $kunjungan])->render(),
+      'jenis' => view('threatwatch::saring-jenis', ['saring' => $terpakai, 'jumlah' => $this->disaring(['jenis' => null] + $saring, $rentang)->reorder()
+        ->groupBy('jenis')->selectRaw('jenis, count(*) as n')->pluck('n', 'jenis')])->render(),
+    ];
+    // Berubah bila ada catatan baru, dan juga bila IP di baris yang sudah tampil diblokir atau dilepas.
+    $terakhir = md5(implode($potongan));
+
+    if (isset($saring['sejak'])) {
+      $request->session()->reflash(); // lihat angka()
+
+      return response()->json(compact('terakhir') + ($saring['sejak'] === $terakhir ? [] : $potongan + ['jumlah' => $kunjungan->total()]));
+    }
+
+    return $this->tampil('lalu-lintas', compact('kunjungan', 'potongan', 'terakhir') + [
+      'saring' => $terpakai,
       'daftarStatus' => $this->disaring(['status' => null] + $saring, $rentang)->reorder()->distinct()->pluck('status')->push((int) ($saring['status'] ?? 0))->filter()->unique()->sort(),
       'daftarKeadaan' => self::KEADAAN,
       'rentang' => $rentang,
@@ -496,7 +498,7 @@ final class DasborController
     $awal = now()->startOfHour()->subHours(23);
     $jam = 'substr(cast(waktu as char(19)), 1, 13)';
     $isi = Kunjungan::where('waktu', '>=', $awal)->groupByRaw($jam)
-      ->selectRaw("$jam as jam, count(*) as semua, sum(case when jenis in ('serangan', 'login_gagal', 'diblokir') then 1 else 0 end) as buruk")
+      ->selectRaw("$jam as jam, count(*) as semua, sum(case when jenis in ('" . implode("', '", Kunjungan::MENCURIGAKAN) . "') then 1 else 0 end) as buruk")
       ->get()->keyBy('jam');
 
     return array_map(function (int $i) use ($awal, $isi) {

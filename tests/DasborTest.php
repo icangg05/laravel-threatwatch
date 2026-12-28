@@ -46,7 +46,7 @@ class DasborTest extends TestCase
     app(DaftarBlokir::class)->usulkan('36.85.9.11', 'Banyak 404, pemindai otomatis');
 
     $this->sebagaiAdmin();
-    $this->get('/threatwatch')->assertOk()->assertSee('Serangan hari ini')->assertSee('404 hari ini')->assertSee('Mode pantau')->assertSee(self::TAMU)->assertHeader('Cache-Control', 'no-store, private');
+    $this->get('/threatwatch')->assertOk()->assertSee('Serangan hari ini')->assertSee('Alamat tidak ditemukan hari ini')->assertDontSee('404 hari ini')->assertSee('Mode pantau')->assertSee(self::TAMU)->assertHeader('Cache-Control', 'no-store, private');
     $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('Chrome 143 · Windows')->assertSee('SQL injection')->assertDontSee('<script>alert(1)', false);
     $this->get('/threatwatch/blokir')->assertOk()->assertSee('2404:c0:1:2::/64')->assertSee('Permanen')->assertSee('1 hari 1 jam lagi')->assertSee('36.85.9.11')->assertDontSee('36.85.9.10')
       ->assertSee('?asal=otomatis"', false)->assertSee('?asal=permanen"', false)
@@ -149,22 +149,20 @@ class DasborTest extends TestCase
 
   public function test_nomor_halaman_lalu_lintas(): void
   {
-    foreach (range(1, 60) as $i) {
+    foreach (range(1, 110) as $i) {
       Kunjungan::create(['waktu' => now(), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => "/hilang-$i.", 'status' => 404, 'jenis' => 'tidak_ada']);
     }
     $this->sebagaiAdmin();
     $alamat = '/threatwatch/lalu-lintas?jenis=tidak_ada';
-    $this->get($alamat)->assertSee('<b>1–25</b> dari <b>60</b>', false)->assertSee('/hilang-60.')->assertDontSee('/hilang-35.')->assertSee('data-terakhir="', false)
+    $this->get($alamat)->assertSee('<b>1–50</b> dari <b>110</b>', false)->assertSee('/hilang-110.')->assertSee('/hilang-61.')->assertDontSee('/hilang-60.')->assertSee('data-langsung="', false)
       ->assertSee('jenis=tidak_ada&amp;halaman=2" rel="next"', false);
-    $this->get("$alamat&halaman=3")->assertSee('<b>51–60</b> dari <b>60</b>', false)->assertSee('/hilang-1.')->assertDontSee('/hilang-11.')->assertDontSee('data-terakhir="', false)->assertSee('Ke yang terbaru');
+    $this->get("$alamat&halaman=3")->assertSee('<b>101–110</b> dari <b>110</b>', false)->assertSee('/hilang-1.')->assertDontSee('/hilang-11.')->assertDontSee('data-langsung="', false)->assertSee('Ke yang terbaru');
     $this->get("$alamat&halaman=99")->assertRedirect("$alamat&halaman=3");
 
-    $akhir = Kunjungan::max('id');
-    $this->assertSame('', $this->getJson("$alamat&sejak=$akhir")->json('nomor'));
     $this->get('/hilang-lagi');
-    $baru = $this->getJson("$alamat&sejak=$akhir")->json();
-    $this->assertStringContainsString('dari <b>61</b>', $baru['nomor']);
-    $this->assertStringNotContainsString('sejak', $baru['nomor']);
+    $baru = $this->getJson("$alamat&sejak=0")->json();
+    $this->assertStringContainsString('dari <b>111</b>', $baru['nomor']);
+    $this->assertStringNotContainsString('sejak', $baru['nomor'] . $baru['jenis']);
   }
 
   public function test_grafik_sidebar_menyebut_isi_setiap_jam(): void
@@ -212,11 +210,83 @@ class DasborTest extends TestCase
     $this->get('/threatwatch/lalu-lintas?jenis=tidak_ada')->assertSee('/tidak-ada')->assertDontSee('q=ktp');
     $this->get('/threatwatch/lalu-lintas?cari=ktp')->assertSee('q=ktp')->assertDontSee('/tidak-ada');
 
-    $sejak = Kunjungan::min('id');
-    $json = $this->getJson("/threatwatch/lalu-lintas?sejak=$sejak")->assertOk()->json();
-    $this->assertSame(Kunjungan::max('id'), $json['terakhir']);
-    $this->assertStringContainsString('/tidak-ada', $json['html']);
+    $tanda = fn (string $isi) => preg_match('/data-langsung="(\w+)"/', $this->get("/threatwatch/lalu-lintas$isi")->assertOk()->getContent(), $m) ? $m[1] : $this->fail('tidak langsung');
+    $terakhir = $tanda('?jenis=tidak_ada');
+    $this->assertSame(compact('terakhir'), $this->getJson("/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=$terakhir")->assertOk()->json(), 'tidak ada yang berubah');
+    $this->get('/tidak-ada-juga');
+    $json = $this->getJson("/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=$terakhir")->assertOk()->json();
+    $this->assertSame($tanda('?jenis=tidak_ada'), $json['terakhir'], 'sama dengan yang dihitung halamannya');
+    $this->assertStringContainsString('/tidak-ada-juga', $json['html']);
     $this->assertStringNotContainsString('q=ktp', $json['html']);
+    $this->assertSame(2, $json['jumlah']);
+  }
+
+  public function test_keadaan_ip_di_baris_lama_ikut_diperbarui(): void
+  {
+    $this->sebagaiAdmin();
+    foreach (['/.env', '/.git/config'] as $alamat) {
+      Kunjungan::create(['waktu' => now(), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => $alamat, 'status' => 404, 'jenis' => 'serangan']);
+    }
+    $langsung = fn (string $sejak) => $this->getJson("/threatwatch/lalu-lintas?jenis=serangan&sejak=$sejak")->assertOk()->json();
+    $satu = $langsung('0');
+    $this->assertSame([2, 0], [substr_count($satu['html'], '>Blokir<'), substr_count($satu['html'], 'cap diblokir')]);
+
+    app(DaftarBlokir::class)->blokir('36.85.1.9', 3600, 'Cari berkas rahasia');
+    $dua = $langsung($satu['terakhir']);
+    $this->assertSame([0, 2], [substr_count($dua['html'], '>Blokir<'), substr_count($dua['html'], 'cap diblokir')], 'tanpa catatan baru pun barisnya berubah');
+    $this->assertArrayNotHasKey('html', $langsung($dua['terakhir']));
+
+    app(DaftarBlokir::class)->lepas('36.85.1.9', 'Budi');
+    $this->assertSame(2, substr_count($langsung($dua['terakhir'])['html'], '>Blokir lagi<'));
+  }
+
+  public function test_jumlah_di_tombol_jenis_lalu_lintas(): void
+  {
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    foreach (['serangan' => 3, 'login_gagal' => 2, 'tidak_ada' => 1200] as $jenis => $banyak) {
+      Kunjungan::insert(array_fill(0, $banyak, ['waktu' => now(), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => "/$jenis", 'status' => $jenis === 'login_gagal' ? 422 : 404, 'jenis' => $jenis]));
+    }
+    Kunjungan::insert(['waktu' => now()->subDays(2), 'ip' => '36.85.1.9', 'jaring' => '36.85.1.9', 'metode' => 'GET', 'alamat' => '/lama', 'status' => 404, 'jenis' => 'serangan']);
+    $jumlah = function (string $isi) {
+      preg_match('~<nav class="saring".*?</nav>~s', $this->get("/threatwatch/lalu-lintas$isi")->assertOk()->getContent(), $m);
+
+      return preg_match_all('~</svg>([^<]+) <small>([\d.]+)</small>~', $m[0], $m) ? array_combine(array_map(trim(...), $m[1]), $m[2]) : [];
+    };
+
+    $semua = ['Semua' => '1.205', 'Serangan' => '3', 'Login gagal' => '2', 'Login berhasil' => '0', 'Tidak ditemukan' => '1.200', 'Diblokir' => '0', 'Beruntun' => '0'];
+    $this->assertSame($semua, $jumlah(''));
+    $this->assertSame($semua, $jumlah('?jenis=serangan'), 'memilih satu jenis tidak mengubah angka yang lain');
+    $this->assertSame(array_replace($semua, ['Semua' => '1.206', 'Serangan' => '4']), $jumlah('?tanggal=semua'));
+    $this->assertSame(array_replace($semua, ['Semua' => '2', 'Serangan' => '0', 'Tidak ditemukan' => '0']), $jumlah('?status=422'), 'mengikuti saringan yang lain');
+  }
+
+  public function test_urutan_negara_di_ringkasan(): void
+  {
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    $isi = fn (?string $negara, string $jenis, string $ip, int $hari = 0) => ['waktu' => now()->subDays($hari), 'ip' => $ip, 'jaring' => $ip, 'negara' => $negara, 'metode' => 'GET', 'alamat' => '/', 'status' => 404, 'jenis' => $jenis];
+    $lihat = function () {
+      preg_match('~<section class="kartu" data-angka="negara">.*?</section>~s', $this->get('/threatwatch')->assertOk()->getContent(), $m);
+
+      return $m[0];
+    };
+    $this->assertStringContainsString('Belum ada serangan', $lihat());
+    Kunjungan::insert([$isi(null, 'serangan', '36.85.1.1')]);
+    $this->assertStringContainsString('Negaranya tidak diketahui', $lihat());
+
+    Kunjungan::insert([
+      $isi('NL', 'serangan', '45.1.1.1'), $isi('NL', 'login_gagal', '45.1.1.1'), $isi('NL', 'diblokir', '45.1.1.2'),
+      $isi('ID', 'serangan', '36.85.1.2'), $isi('ID', 'serangan', '36.85.1.3'),
+      ...array_fill(0, 9, $isi('US', 'tidak_ada', '8.1.1.1')), ...array_fill(0, 9, $isi('SG', 'serangan', '8.1.1.2', 8)),
+    ]);
+    preg_match_all('~<span class="satu">([^<]+)</span><b>(\d+)</b><small class="redup">(\d+) IP</small><i style="--isi:([\d.]+)%~', $lihat(), $m, PREG_SET_ORDER);
+    $this->assertSame([['Belanda', '3', '2', '100'], ['Indonesia', '2', '2', '66.7'], ['Tidak diketahui', '1', '1', '33.3']], array_map(fn ($b) => array_slice($b, 1), $m), '404 dan yang lebih lama dari 7 hari tidak dihitung');
+
+    Kunjungan::insert(array_map(fn ($kode) => $isi($kode, 'serangan', '9.1.1.1'), ['BR', 'CN', 'DE', 'FR', 'GB', 'IN', 'JP', 'RU', 'VN']));
+    $penuh = $lihat();
+    $this->assertSame(10, substr_count($penuh, '<li>'));
+    $this->assertStringContainsString('2 negara lain: 2 kali.', $penuh);
   }
 
   public function test_lalu_lintas_disaring_menurut_status_dan_keadaan_ip(): void
@@ -284,7 +354,7 @@ class DasborTest extends TestCase
       $isi = $this->get("/threatwatch/lalu-lintas?$tanggal")->assertOk()->getContent();
       preg_match_all('~</span> (/(?:hari-ini|kemarin|minggu-lalu))</div>~', $isi, $ada);
       $this->assertEqualsCanonicalizing($tampak, $ada[1], $tanggal);
-      $this->assertSame(in_array('/hari-ini', $tampak, true), preg_match('~<tbody\s+data-langsung~', $isi) === 1, 'hanya menyegar bila hari ini ikut dipilih');
+      $this->assertSame(in_array('/hari-ini', $tampak, true), str_contains($isi, ' data-langsung="'), 'hanya menyegar bila hari ini ikut dipilih');
     }
 
     $this->get('/threatwatch/lalu-lintas')->assertSee('00.00.05 WITA')->assertSee('Hari ini');
@@ -342,7 +412,7 @@ class DasborTest extends TestCase
       $this->getJson("/threatwatch/lalu-lintas/unduh?banyak=$salah")->assertUnprocessable();
     }
     $this->from('/threatwatch/lalu-lintas')->get('/threatwatch/lalu-lintas/unduh?jenis=tidak_ada&banyak=121')->assertRedirect('/threatwatch/lalu-lintas')->assertSessionHasErrors(['banyak' => 'Yang cocok hanya 120 catatan, jadi tidak bisa mengunduh lebih dari itu.']);
-    $this->assertSame([120, null], [$this->getJson('/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=0')->json('jumlah'), $this->getJson('/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=999999')->json('jumlah')]);
+    $this->assertSame(120, $this->getJson('/threatwatch/lalu-lintas?jenis=tidak_ada&sejak=0')->json('jumlah'));
     $this->get('/threatwatch/lalu-lintas?jenis=tidak_ada')->assertSee('max="120"', false)->assertSee('data-banyak="100">', false)->assertSee('data-banyak="200" hidden', false)->assertSee('<input type="hidden" name="jenis" value="tidak_ada">', false);
   }
 
@@ -463,16 +533,16 @@ class DasborTest extends TestCase
     $lihat = fn (string $isi = '') => $this->get("/threatwatch/blokir$isi")->assertOk();
     $ip = fn ($jawab) => preg_match_all('/form="tw-massal-aktif" data-pilih="([^"]+)"/', $jawab->getContent(), $m) ? $m[1] : [];
 
-    $satu = $lihat()->assertSee('Menampilkan <b>1–25</b> dari <b>120</b> IP', false)->assertSee('Pilih semua 120 IP')->assertSee('data-permanen="20"', false)->assertSee('rel="next"', false);
-    $this->assertCount(25, $ip($satu));
+    $satu = $lihat()->assertSee('Menampilkan <b>1–50</b> dari <b>120</b> IP', false)->assertSee('Pilih semua 120 IP')->assertSee('data-permanen="20"', false)->assertSee('rel="next"', false);
+    $this->assertCount(50, $ip($satu));
     $this->assertSame('45.0.7.119', $ip($satu)[0], 'yang terbaru di atas');
-    $lima = $lihat('?halaman=5')->assertSee('Menampilkan <b>101–120</b>', false);
-    $this->assertCount(20, $ip($lima));
-    $this->assertSame([], array_intersect($ip($satu), $ip($lima)));
+    $tiga = $lihat('?halaman=3')->assertSee('Menampilkan <b>101–120</b>', false);
+    $this->assertCount(20, $ip($tiga));
+    $this->assertSame([], array_intersect($ip($satu), $ip($tiga)));
 
     foreach (['otomatis' => 60, 'login' => 40, 'manual' => 20, 'permanen' => 20] as $asal => $jumlah) {
       $isi = $lihat("?asal=$asal");
-      $jumlah > 25 ? $isi->assertSee("dari <b>$jumlah</b> IP", false)->assertSee("Pilih semua $jumlah IP") : $isi->assertDontSee('data-cocok=', false);
+      $jumlah > 50 ? $isi->assertSee("dari <b>$jumlah</b> IP", false)->assertSee("Pilih semua $jumlah IP") : $isi->assertDontSee('data-cocok=', false);
       $isi->assertSee('Semua <small>120</small>', false); // angka di tombolnya tetap jumlah semuanya
     }
     $this->assertCount(20, $ip($lihat('?cari=CATATAN')));
@@ -487,16 +557,16 @@ class DasborTest extends TestCase
     $this->assertSame(['45.0.7.3'], $ip($lihat('?cari=belanda')));
 
     $this->get('/threatwatch/blokir?asal=lain')->assertSessionHasErrors('asal');
-    $this->get('/threatwatch/blokir?halaman=99&asal=login')->assertRedirect(route('threatwatch.blokir', ['asal' => 'login', 'halaman' => 2]));
+    $this->get('/threatwatch/blokir?halaman=99&asal=otomatis')->assertRedirect(route('threatwatch.blokir', ['asal' => 'otomatis', 'halaman' => 2]));
   }
 
   public function test_halaman_blokir_yang_habis_dilepas_kembali_ke_halaman_terakhir(): void
   {
     $this->sebagaiAdmin();
-    $this->blokirBanyak(26);
+    $this->blokirBanyak(51);
     $akhir = Blokir::orderBy('id')->first();
     $this->from('/threatwatch/blokir?halaman=2')->followingRedirects()->post("/threatwatch/blokir/{$akhir->id}/lepas")
-      ->assertOk()->assertSee("Blokir {$akhir->ip} dilepas.")->assertSee('Menampilkan <b>1–25</b> dari <b>25</b> IP', false);
+      ->assertOk()->assertSee("Blokir {$akhir->ip} dilepas.")->assertSee('Menampilkan <b>1–50</b> dari <b>50</b> IP', false);
     $this->get('/threatwatch/blokir')->assertDontSee('data-cocok=', false)->assertDontSee('rel="next"', false);
   }
 
@@ -600,12 +670,12 @@ class DasborTest extends TestCase
     $menu = ['nadi', 'menu-blokir', 'menu-pemeriksaan'];
     $this->assertSame($menu, $potongan('pengaturan'));
     $this->get('/threatwatch/angka')->assertSee('data-tanda="' . session()->token() . '"', false);
-    $this->assertSame([...$menu, 'strip', 'status', 'grafik', 'tabel', 'teratas'], $potongan('ringkasan'));
+    $this->assertSame([...$menu, 'strip', 'status', 'grafik', 'tabel', 'teratas', 'negara'], $potongan('ringkasan'));
     $this->assertSame([...$menu, 'blokir'], $potongan('blokir'));
 
     // Potongannya harus persis sama dengan yang ada di halamannya, supaya yang diganti di layar hanya yang berubah.
     $ambil = fn (string $isi, string $nama) => preg_match('~<(\w+)[^>]* data-angka="' . $nama . '".*?</\1>~s', $isi, $m) ? preg_replace('/^ +/m', '', $m[0]) : $this->fail($nama);
-    foreach (['ringkasan' => ['', ['nadi', 'menu-blokir', 'strip', 'status', 'grafik', 'tabel', 'teratas']], 'blokir' => ['/blokir', ['menu-blokir', 'blokir']]] as $halaman => [$alamat, $nama]) {
+    foreach (['ringkasan' => ['', ['nadi', 'menu-blokir', 'strip', 'status', 'grafik', 'tabel', 'teratas', 'negara']], 'blokir' => ['/blokir', ['menu-blokir', 'blokir']]] as $halaman => [$alamat, $nama]) {
       [$penuh, $angka] = [$this->get("/threatwatch$alamat")->getContent(), $this->get("/threatwatch/angka?halaman=$halaman")->getContent()];
       foreach ($nama as $n) {
         $this->assertSame($ambil($penuh, $n), $ambil($angka, $n));

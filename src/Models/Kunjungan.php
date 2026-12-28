@@ -11,10 +11,13 @@ class Kunjungan extends Model
     'serangan' => 'Serangan',
     'login_gagal' => 'Login gagal',
     'login_berhasil' => 'Login berhasil',
-    'tidak_ada' => '404',
+    'tidak_ada' => 'Tidak ditemukan',
     'diblokir' => 'Diblokir',
     'dibatasi' => 'Beruntun',
   ];
+
+  /** Yang disebut "mencurigakan" di grafik menu samping, dan yang dihitung di urutan IP dan negara. */
+  public const MENCURIGAKAN = ['serangan', 'login_gagal', 'diblokir'];
 
   /** Isi kolom aturan untuk login ke dasbor Threatwatch sendiri. */
   public const LOGIN_DASBOR = 'Login dasbor Threatwatch';

@@ -47,7 +47,7 @@
           <span class="sandi"><input id="tw-darurat" value="{{ Pembaru::linkDarurat($p['darurat']) }}" readonly spellcheck="false"><button type="button" class="polos" data-salin="tw-darurat" aria-label="Salin link darurat" title="Salin">@include('threatwatch::ikon', ['nama' => 'salin'])@include('threatwatch::ikon', ['nama' => 'centang'])</button></span>
           <small>Salin dulu. Bila situsnya galat setelah diperbarui, link ini mengembalikan paket yang lama. Setelah pembaruannya berhasil dan dasbor ini terbuka lagi, link ini tidak berlaku.</small>
         </div>
-        @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'otomatis' => 'current-password', 'catatan' => 'Pengunjung melihat "Situs sedang diperbarui" selama beberapa detik saat paketnya ditukar.'])
+        @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'konfirmasi' => true, 'catatan' => 'Pengunjung melihat "Situs sedang diperbarui" selama beberapa detik saat paketnya ditukar.'])
         <div class="aksi"><button class="polos" type="submit" formaction="{{ route('threatwatch.pembaruan.tutup') }}" formnovalidate data-lunak>Batal</button><button class="utama">Pasang sekarang</button></div>
       </form>
     @elseif ($selesai === 'baik' && $cadangan)

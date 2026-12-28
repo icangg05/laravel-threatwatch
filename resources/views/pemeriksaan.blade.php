@@ -201,7 +201,7 @@
       <div class="dialog-kepala"><h2 id="tw-judul-kembalikan">Kembalikan paket yang lama?</h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
       <form class="formulir" method="post" action="{{ route('threatwatch.pembaruan.kembalikan') }}" data-proses>@csrf
         <p class="redup">{{ count($cadangan['ubah']) }} paket kembali ke versi sebelum {{ $jam($cadangan['waktu']) }}, termasuk celah yang sudah ditutup. Situsnya tertutup beberapa detik.</p>
-        @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'otomatis' => 'current-password'])
+        @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'konfirmasi' => true])
         <div class="aksi"><button type="button" data-tutup>Batal</button><button class="bahaya">Kembalikan</button></div>
       </form>
     </dialog>

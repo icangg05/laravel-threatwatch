@@ -2,7 +2,6 @@
 @section('judul', 'Lalu lintas')
 @php
   use Illuminate\Support\Arr;
-  use Threatwatch\Models\Kunjungan;
   use Threatwatch\Tampilan;
 
   $alamat = fn (array $ganti = []) => route('threatwatch.lalu-lintas', array_filter($ganti + $saring));
@@ -25,11 +24,8 @@
 @endsection
 
 @section('isi')
-  <nav class="saring" aria-label="Saring kejadian">
-    @foreach (['' => 'Semua'] + Kunjungan::JENIS as $kunci => $nama)
-      <a class="{{ $kunci ?: 'semua' }}" href="{{ $alamat(['jenis' => $kunci]) }}" @if (($saring['jenis'] ?? '') === $kunci) aria-current="true" @endif>@include('threatwatch::ikon', ['nama' => $kunci ? Kunjungan::IKON[$kunci] : 'daftar']){{ $nama }}</a>
-    @endforeach
-  </nav>
+  {{-- Isi [data-bagian] diperbarui tanpa memuat ulang halaman selama yang dibuka catatan terbaru (dasbor.js). --}}
+  {!! $potongan['jenis'] !!}
 
   <div class="alat">
     <form class="cari" role="search">
@@ -60,18 +56,14 @@
   </div>
 
   <section class="kartu">
-    <table class="ramping kunjungan">
+    <table class="ramping kunjungan" @if ($awal) data-langsung="{{ $terakhir }}" @endif>
       <colgroup><col class="l-waktu"><col class="l-jenis"><col class="l-ip"><col><col class="l-status"><col class="l-agen"><col class="l-aksi"></colgroup>
       <thead><tr><th>Waktu</th><th>Kejadian</th><th>IP</th><th>Halaman</th><th class="s-saring">@include('threatwatch::saring-kolom', ['nama' => 'status', 'judul' => 'Status', 'pilihan' => $daftarStatus->mapWithKeys(fn ($kode) => [$kode => [$kode, Tampilan::status()[$kode][0] ?? '']])])</th><th>Peramban</th><th class="s-saring kanan">@include('threatwatch::saring-kolom', ['nama' => 'keadaan', 'judul' => 'Keadaan IP', 'pilihan' => $daftarKeadaan])</th></tr></thead>
-      <tbody @if ($awal) data-langsung data-terakhir="{{ $kunjungan->first()?->id ?? 0 }}" data-batas="{{ $kunjungan->perPage() }}" @endif>
-        @include('threatwatch::baris-kunjungan')
-      </tbody>
+      <tbody data-bagian="kunjungan" data-baris>{!! $potongan['html'] !!}</tbody>
     </table>
-    @if ($kunjungan->isEmpty())
-      <p class="kosong" data-kosong>@include('threatwatch::ikon', ['nama' => 'lalu-lintas'])<b>Tidak ada catatan</b>
-        @if ($rentang)<span>Tidak ada yang cocok untuk {{ mb_strtolower($namaTanggal) }}. <a href="{{ $alamat(['tanggal' => 'semua']) }}">Lihat semua tanggal</a></span>@else Ganti saringan atau kata pencariannya.@endif</p>
-    @endif
-    @include('threatwatch::nomor-halaman', ['daftar' => $kunjungan])
+    <p class="kosong" data-kosong @if ($kunjungan->isNotEmpty()) hidden @endif>@include('threatwatch::ikon', ['nama' => 'lalu-lintas'])<b>Tidak ada catatan</b>
+      @if ($rentang)<span>Tidak ada yang cocok untuk {{ mb_strtolower($namaTanggal) }}. <a href="{{ $alamat(['tanggal' => 'semua']) }}">Lihat semua tanggal</a></span>@else Ganti saringan atau kata pencariannya.@endif</p>
+    <div class="selubung" data-bagian="nomor">{!! $potongan['nomor'] !!}</div>
   </section>
 
   <p class="redup kecil">Kunjungan biasa tidak dicatat.</p>

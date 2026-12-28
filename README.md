@@ -5,7 +5,8 @@
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
 - **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
-- **Data diperbarui otomatis**: isi Ringkasan, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan. Tombol di Pemeriksaan dan daftar di Blokir juga bekerja tanpa memuat ulang halaman.
+- **Data diperbarui otomatis**: isi Ringkasan, daftar di Lalu lintas dan Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan, kecuali Lalu lintas yang punya tombol **Jeda** sendiri. Yang sedang dicentang atau dibuka tetap di tempatnya. Tombol di Pemeriksaan juga bekerja tanpa memuat ulang halaman.
+- **Asal serangan**: IP yang paling sering menyerang dan urutan negaranya selama 7 hari terakhir. Negara sebuah IP dibaca dari Cloudflare.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
@@ -194,7 +195,7 @@ Bila ada paket bercelah, menu **Pemeriksaan** menampilkan tombol **Perbarui pake
 
 1. Tekan tombolnya. Threatwatch menentukan versinya dulu, tanpa menyentuh situs.
 2. Baca daftar versinya, lalu salin **link darurat**. Link ini hanya untuk berjaga-jaga bila situsnya galat setelah diperbarui.
-3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Selama prosesnya berjalan, tombol lain di halaman itu dimatikan dan peramban meminta konfirmasi sebelum halamannya dimuat ulang. Bila tetap ditutup, prosesnya jalan terus.
+3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Selama prosesnya berjalan, tombol lain di halaman itu dimatikan dan peramban meminta konfirmasi sebelum halamannya dimuat ulang. Bila tetap ditutup, prosesnya jalan terus. Peramban tidak menawarkan menyimpan sandi yang diisi di sini, dan juga tidak mengisinya sendiri.
 4. Setelah selesai, coba panel admin dan unggah berkas. Bila yang diperbarui servernya, tekan **Unduh composer.lock**, taruh di proyek di komputer Anda, lalu jalankan `composer install`, supaya unggahan berikutnya tidak membawa kembali versi lama. Bila yang diperbarui proyek di komputer Anda, `composer.lock`-nya sudah ikut berubah dan tinggal di-commit.
 
 Dari terminal: `php artisan threatwatch:update`, atau `php artisan threatwatch:update --threatwatch`.

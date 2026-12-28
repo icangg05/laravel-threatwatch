@@ -341,7 +341,7 @@ final class Notifikasi
       '📊 <b>Ringkasan ' . $hari->copy()->locale('id')->translatedFormat('j F Y') . '</b> · ' . self::situs() . "\n",
       $angka('Serangan', (int) ($jumlah['serangan'] ?? 0)),
       $angka('Login gagal', (int) ($jumlah['login_gagal'] ?? 0)),
-      $angka('Halaman 404', (int) ($jumlah['tidak_ada'] ?? 0)),
+      $angka('Alamat tidak ditemukan', (int) ($jumlah['tidak_ada'] ?? 0)),
       $angka('IP diblokir otomatis', $diblokir),
       $angka('Usulan menunggu', $usulan),
       $temuan ? $angka('Temuan pemeriksaan', $temuan) : null,

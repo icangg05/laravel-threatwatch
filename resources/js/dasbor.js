@@ -1,6 +1,7 @@
 (() => {
   // Potongan halaman yang bisa diganti tanpa memuat ulang, seperti yang terakhir dikirim server (sebelum diubah skrip di bawah):
-  // [data-angka] setiap 5 detik ("Perbarui data otomatis"), [data-bagian] setelah sebuah tindakan atau saat daftarnya berpindah halaman.
+  // [data-angka] setiap 5 detik ("Perbarui data otomatis"), [data-bagian] setelah sebuah tindakan, saat daftarnya berpindah halaman, atau
+  // begitu isinya berubah.
   const dariServer = (atribut) => new Map([...document.querySelectorAll(`[${atribut}]`)].map((e) => [e, e.cloneNode(true)]))
   const angkaServer = dariServer('data-angka')
   const bagianServer = dariServer('data-bagian')
@@ -346,7 +347,7 @@
     isian.value = ke
     if (ke === Number(isian.defaultValue)) return
     const alamat = isian.dataset.lompat.replace('987654321', ke)
-    isian.closest('[data-bagian]') ? bukaDaftar(alamat) : (location.href = alamat)
+    isian.closest('[data-bagian=aktif]') ? bukaDaftar(alamat) : (location.href = alamat)
   })
 
   // Unduhan: tidak bisa lebih dari catatan yang ada, juga setelah daftarnya bertambah.
@@ -358,11 +359,27 @@
     menu.querySelector('[data-maks]').textContent = jumlah.toLocaleString('id')
   }
 
+  // Isi [data-baris] dicocokkan menurut nomor barisnya: yang masih ada tetap di layar, jadi centang, rincian yang dibuka, dan posisi
+  // gulirnya tidak hilang walaupun ada yang masuk di atasnya. sorot: baris yang baru masuk berkedip sebentar.
+  const samakanBaris = (kini, lama, baru, sorot) => {
+    const menurutNomor = (kotak) => new Map([...kotak.children].map((b) => [b.dataset.id, b]))
+    const [ada, dulu, nanti] = [kini, lama, baru].map(menurutNomor)
+    ada.forEach((baris, id) => nanti.has(id) || baris.remove())
+    let letak = kini.firstElementChild
+    nanti.forEach((isi, id) => {
+      const baris = ada.get(id) ?? document.importNode(isi, true)
+      if (ada.has(id)) samakan(baris, dulu.get(id), isi)
+      else if (sorot) baris.classList.add('baru')
+      if (baris === letak) letak = letak.nextElementSibling
+      else kini.insertBefore(baris, letak)
+    })
+  }
   // Bandingkan kiriman server yang baru dengan yang lama, lalu ubah di layar hanya yang berbeda. Jadi balon grafik, tabel yang
-  // dibuka, dan pilihan di layar tidak terganggu. Baris daftar (utuh) diganti seluruhnya, supaya centangnya tidak pindah ke baris lain.
-  const samakan = (kini, lama, baru, utuh) => {
+  // dibuka, dan pilihan di layar tidak terganggu. Baris tanpa nomor (utuh) diganti seluruhnya, supaya centangnya tidak pindah ke baris lain.
+  const samakan = (kini, lama, baru, { utuh, sorot } = {}) => {
     if (lama.isEqualNode(baru)) return
     if (lama.nodeName !== baru.nodeName || kini.nodeName !== lama.nodeName || (utuh && lama.matches?.('tr,li,details'))) return kini.replaceWith(document.importNode(baru, true))
+    if (lama.matches?.('[data-baris]')) return samakanBaris(kini, lama, baru, sorot)
     if (lama.nodeType === Node.TEXT_NODE) {
       kini.data = baru.data
       return
@@ -374,15 +391,27 @@
     }
     if (lama.childNodes.length !== baru.childNodes.length || kini.childNodes.length !== lama.childNodes.length) return kini.replaceChildren(...document.importNode(baru, true).childNodes)
     const isi = [...kini.childNodes]
-    lama.childNodes.forEach((anak, i) => samakan(isi[i], anak, baru.childNodes[i], utuh))
+    lama.childNodes.forEach((anak, i) => samakan(isi[i], anak, baru.childNodes[i], { utuh, sorot }))
   }
-  const samakanSemua = (server, atribut, sumber, lewati) => {
+  const samakanSemua = (server, atribut, sumber, { lewati, sorot } = {}) => {
     for (const [kotak, lama] of server) {
       const baru = sumber.querySelector(`[${atribut}="${kotak.getAttribute(atribut)}"]`)
       if (!baru || lewati?.(kotak)) continue
-      samakan(kotak, lama, baru, atribut === 'data-bagian')
+      samakan(kotak, lama, baru, { utuh: atribut === 'data-bagian', sorot })
       server.set(kotak, baru)
     }
+  }
+  // Yang sedang dibaca tidak ikut bergeser saat ada baris masuk di atasnya, kecuali bila awal daftarnya memang sedang terlihat.
+  // Peramban tidak melakukannya sendiri untuk baris tabel (overflow-anchor dimatikan di dasbor.css, supaya tidak dikerjakan dua kali).
+  const tanpaBergeser = (kerja) => {
+    const kepala = 100 // kira-kira tinggi judul halaman dan judul kolomnya, yang menutupi isinya
+    const letak = [...document.querySelectorAll('[data-baris]>*')].map((b) => [b, b.getBoundingClientRect().top])
+    kerja()
+    const acuan = letak[0]?.[1] < kepala && letak.find(([b, atas]) => atas >= kepala && b.isConnected)
+    if (!acuan) return
+    const geser = () => acuan[0].getBoundingClientRect().top - acuan[1]
+    document.getElementById('isi').scrollBy(0, geser()) // di layar lebar yang bergulir isinya, di ponsel seluruh halamannya
+    scrollBy(0, geser())
   }
   // Session-nya mungkin baru dibuat lagi oleh "Ingat saya": formulir yang sudah terbuka ikut memakai token yang baru.
   const pakaiTanda = (tanda) => tanda && document.querySelectorAll('[name=_token]').forEach((i) => { i.value = tanda })
@@ -391,8 +420,18 @@
   // alamat akhirnya, atau null bila sudah didahului permintaan yang lebih baru.
   const daftarBlokir = document.querySelector('[data-daftar]')
   let daftarSemula = daftarBlokir?.dataset.daftar
+  let diperbarui = Date.now()
   let urutan = 0
-  const muat = async (alamat, kiriman) => {
+  let dimuat = 0 // yang belum terjawab
+  const muat = async (alamat, kiriman, sorot) => {
+    dimuat++
+    try {
+      return await muatIsi(alamat, kiriman, sorot)
+    } finally {
+      dimuat--
+    }
+  }
+  const muatIsi = async (alamat, kiriman, sorot) => {
     const ini = ++urutan
     const r = await fetch(alamat, { ...kiriman, headers: { Accept: 'text/html' } })
     if (r.status === 404 || r.status === 419) throw new Error('Sesi berakhir. Masuk lagi lewat link login Anda.')
@@ -405,8 +444,11 @@
       return null
     }
 
-    samakanSemua(angkaServer, 'data-angka', baru)
-    samakanSemua(bagianServer, 'data-bagian', baru)
+    const ganti = () => {
+      samakanSemua(angkaServer, 'data-angka', baru)
+      samakanSemua(bagianServer, 'data-bagian', baru, { sorot })
+    }
+    sorot ? tanpaBergeser(ganti) : ganti()
     pakaiTanda(baru.querySelector('[name=_token]')?.value)
     baru.querySelectorAll('[data-toasts]>li').forEach((t) => threatwatchToast.tambah(document.importNode(t, true)))
     threatwatchPilihan()
@@ -416,10 +458,8 @@
       aturMassal(bilah)
     })
     tombolSemua().forEach((t) => t.getAttribute('aria-pressed') === 'true' && aturRincian(t, true))
-    if (daftarBlokir) {
-      daftarSemula = daftarBlokir.dataset.daftar
-      document.querySelector('[data-daftar-baru]').hidden = true
-    }
+    daftarSemula = daftarBlokir?.dataset.daftar
+    diperbarui = Date.now()
     lanjutkan()
     return r.url
   }
@@ -463,22 +503,29 @@
       cari()
     })
     document.addEventListener('click', (e) => {
-      const tautan = e.target.closest('[data-bagian] :is(.nomor,.saring) a[href],[data-daftar-baru]')
+      const tautan = e.target.closest('[data-bagian] :is(.nomor,.saring) a[href]')
       if (!tautan || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return // tab baru tetap bisa
       e.preventDefault()
-      const u = new URL(tautan.matches('[data-daftar-baru]') ? location.href : tautan.href)
-      if (tautan.matches('[data-daftar-baru]')) u.searchParams.delete('halaman')
-      bukaDaftar(u)
+      bukaDaftar(tautan.href)
     })
   }
+  // Begitu ada yang diblokir, dilepas, atau habis masanya, daftarnya ikut diperbarui; sisa waktunya sekali semenit. Ditunda dulu
+  // selama sebuah dialog terbuka, "Pilih semua N IP" dipakai, atau tombol di daftarnya sedang ditunjuk, supaya yang ditekan tidak
+  // bergeser. Di layar sentuh yang terakhir diketuk terus dianggap ditunjuk, jadi di sana tidak ikut menunda.
+  const segarkanDaftar = async () => {
+    if (!daftarBlokir || dimuat || (daftarBlokir.dataset.daftar === daftarSemula && Date.now() - diperbarui < 60000)) return
+    if (document.querySelector('dialog[open],[data-semua-halaman]') || (matchMedia('(hover:hover)').matches && document.querySelector('[data-baris] :is(button,a,label):hover'))) return
+    const jadi = await muat(location.href, {}, true)
+    if (jadi) history.replaceState(null, '', jadi) // halaman terakhirnya mungkin sudah kosong
+  }
 
-  // Selama paketnya diperbarui atau dikembalikan, dan selama pemeriksaan, tindakan lain di halaman ini dimatikan. Yang lama juga
-  // membuat peramban meminta konfirmasi sebelum halamannya dimuat ulang atau ditinggalkan. Mengembalikan fungsi yang membukanya lagi.
+  // Selama paketnya diperbarui atau dikembalikan, dan selama pemeriksaan apa pun, tindakan lain di halaman ini dimatikan, dan peramban
+  // meminta konfirmasi sebelum halamannya dimuat ulang atau ditinggalkan. Mengembalikan fungsi yang membukanya lagi.
   const tahan = (e) => {
     e.preventDefault()
     e.returnValue = '' // Chrome dan Safari yang lama
   }
-  const kunci = (lama = true) => {
+  const kunci = () => {
     const tombol = [...document.querySelectorAll('#isi :is(button:not([type=button]),button[data-dialog],input[type=checkbox]):not(:disabled)')]
     const tautan = [...document.querySelectorAll('#isi a.tombol[href]')].map((a) => [a, a.getAttribute('href')])
     tombol.forEach((t) => { t.disabled = true })
@@ -486,7 +533,7 @@
       a.removeAttribute('href')
       a.setAttribute('aria-disabled', true)
     })
-    if (lama) addEventListener('beforeunload', tahan)
+    addEventListener('beforeunload', tahan)
     tunda = Infinity
     return () => {
       tunda = 0
@@ -545,7 +592,7 @@
   const kirimLunak = async (f, tombol) => {
     const isi = new FormData(f)
     const alamat = tombol.hasAttribute('formaction') ? tombol.formAction : f.action
-    const lepas = kunci(false)
+    const lepas = kunci()
     tombol.classList.add('sibuk')
     try {
       await muat(alamat, { method: 'POST', body: isi })
@@ -671,9 +718,9 @@
         const kiriman = document.createElement('template')
         kiriman.innerHTML = await r.text()
         // Yang punya tombol menunggu selama sedang ditunjuk, supaya barisnya tidak bergeser tepat saat ditekan.
-        samakanSemua(angkaServer, 'data-angka', kiriman.content, (kotak) => kotak.querySelector('button') && kotak.matches(':hover,:has(:focus-visible)'))
+        samakanSemua(angkaServer, 'data-angka', kiriman.content, { lewati: (kotak) => kotak.querySelector('button') && kotak.matches(':hover,:has(:focus-visible)') })
         pakaiTanda(kiriman.content.querySelector('[data-tanda]')?.dataset.tanda)
-        if (daftarBlokir) document.querySelector('[data-daftar-baru]').hidden = daftarBlokir.dataset.daftar === daftarSemula
+        await segarkanDaftar()
         kabarkan()
       } catch {
         kabarkan('Sambungan terputus, dicoba lagi setiap 5 detik')
@@ -687,12 +734,13 @@
     kabarkan()
   }
 
-  // Lalu lintas menyegar sendiri selama halaman terlihat.
+  // Lalu lintas menyegar sendiri selama halaman terlihat: catatan yang baru masuk, jumlah di tiap tombol jenisnya, dan keadaan IP di
+  // baris yang sudah tampil. Yang dikirim server hanya bila ada yang berubah.
   const daftar = document.querySelector('[data-langsung]')
   if (!daftar) return
   const jeda = document.querySelector('[data-jeda]')
   const kabar = document.querySelector('[data-kabar]')
-  let terakhir = Number(daftar.dataset.terakhir)
+  let terakhir = daftar.dataset.langsung
   let jalan = true
   let putus = null
   const keadaan = (tulisan, kelas) => {
@@ -726,13 +774,11 @@
       if (data.terakhir === terakhir) return
       terakhir = data.terakhir
       aturUnduhan(data.jumlah)
-      document.querySelector('[data-kosong]')?.remove()
-      daftar.insertAdjacentHTML('afterbegin', data.html)
-      if (tombolSemua()[0].getAttribute('aria-pressed') === 'true') daftar.querySelectorAll('tr:not(.buka)').forEach((b) => rincian(b, true))
-      while (daftar.rows.length > Number(daftar.dataset.batas)) daftar.lastElementChild.remove()
-      const nomor = document.querySelector('[data-nomor]')
-      if (!nomor) daftar.closest('.kartu').insertAdjacentHTML('beforeend', data.nomor)
-      else if (!nomor.contains(document.activeElement)) nomor.outerHTML = data.nomor
+      const kiriman = document.createElement('template')
+      kiriman.innerHTML = `${data.jenis}<table><tbody data-bagian="kunjungan" data-baris>${data.html}</tbody></table><div class="selubung" data-bagian="nomor">${data.nomor}</div>`
+      tanpaBergeser(() => samakanSemua(bagianServer, 'data-bagian', kiriman.content, { sorot: true }))
+      document.querySelector('[data-kosong]').hidden = data.jumlah > 0
+      tombolSemua().forEach((t) => t.getAttribute('aria-pressed') === 'true' && aturRincian(t, true))
     } catch {
       keadaan('Terputus', 'putus')
       putus ??= threatwatchToast.galat('Sambungan terputus', 'Daftar ini mencoba menyegar lagi setiap 5 detik.')

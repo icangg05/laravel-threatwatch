@@ -1,6 +1,6 @@
 @php($Kunjungan = \Threatwatch\Models\Kunjungan::class)
 @foreach ($kunjungan as $k)
-  <tr class="k-{{ $k->jenis }} {{ request()->has('sejak') ? 'baru' : '' }}">
+  <tr class="k-{{ $k->jenis }}" data-id="{{ $k->id }}">
     <td class="s-waktu mono redup">{{ \Threatwatch\Tampilan::waktu($k->waktu) }}</td>
     <td class="s-jenis"><div class="satu"><span class="jenis {{ $k->jenis }}">@include('threatwatch::ikon', ['nama' => $Kunjungan::IKON[$k->jenis] ?? 'lalu-lintas']){{ $Kunjungan::JENIS[$k->jenis] ?? 'Kunjungan' }}</span>
       @if ($k->pengguna !== null)<b class="tebakan">{{ $k->pengguna }}</b>@endif

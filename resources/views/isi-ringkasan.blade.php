@@ -35,8 +35,10 @@
     ['peringatan', 'merah', $ini['serangan'], 'Serangan hari ini', "kemarin {$n($kemarin['serangan'])}", route('threatwatch.lalu-lintas', ['jenis' => 'serangan'])],
     ['kunci', 'kuning', $ini['login_gagal'], 'Login gagal hari ini', "kemarin {$n($kemarin['login_gagal'])}", route('threatwatch.lalu-lintas', ['jenis' => 'login_gagal'])],
     ['blokir', 'abu', $jumlahBlokir, 'IP sedang diblokir', null, route('threatwatch.blokir')],
-    ['tanya', 'biru', $ini['tidak_ada'], '404 hari ini', "kemarin {$n($kemarin['tidak_ada'])}", route('threatwatch.lalu-lintas', ['jenis' => 'tidak_ada'])],
+    ['tanya', 'biru', $ini['tidak_ada'], 'Alamat tidak ditemukan hari ini', "kemarin {$n($kemarin['tidak_ada'])}", route('threatwatch.lalu-lintas', ['jenis' => 'tidak_ada'])],
   ];
+  $sepuluh = $asalNegara->take(10);
+  $negaraLain = $asalNegara->slice(10);
 @endphp
 <div class="strip" data-angka="strip">
   @foreach ($angka as [$ikon, $warna, $jumlah, $nama, $banding, $alamat])
@@ -106,3 +108,20 @@
     @endif
   </section>
 </div>
+
+{{-- Yang dihitung sama dengan "mencurigakan" di menu samping. --}}
+<section class="kartu" data-angka="negara">
+  <div class="kartu-kepala"><h2>Negara asal serangan</h2><span class="redup kecil">7 hari</span></div>
+  @if ($asalNegara->isEmpty())
+    <p class="kosong">@include('threatwatch::ikon', ['nama' => 'perisai'])<b>Belum ada serangan</b>Negara asal IP yang menyerang atau menebak sandi akan muncul di sini.</p>
+  @elseif ($asalNegara->every(fn ($k) => ! Tampilan::negara($k->negara)))
+    <p class="kosong">@include('threatwatch::ikon', ['nama' => 'bumi'])<b>Negaranya tidak diketahui</b>Negara sebuah IP dibaca dari Cloudflare, dan pengunjung situs ini tidak datang lewat sana.</p>
+  @else
+    <ol class="negara" style="--baris:{{ (int) ceil($sepuluh->count() / 2) }}">
+      @foreach ($sepuluh as $k)
+        <li>{{ Tampilan::bendera($k->negara) }}<span class="satu">{{ Tampilan::negara($k->negara) ?? 'Tidak diketahui' }}</span><b>{{ $n($k->n) }}</b><small class="redup">{{ $n($k->ip) }} IP</small><i style="--isi:{{ round($k->n / $sepuluh->first()->n * 100, 1) }}%"></i></li>
+      @endforeach
+    </ol>
+    @if ($negaraLain->isNotEmpty())<p class="redup kecil catatan">{{ $negaraLain->count() }} negara lain: {{ $n($negaraLain->sum('n')) }} kali.</p>@endif
+  @endif
+</section>

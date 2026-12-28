@@ -292,7 +292,7 @@ class TelegramTest extends TestCase
     $this->get('/');
     $this->get('/');
     $this->assertCount(1, $this->terkirim());
-    $this->assertStringContainsString("Serangan: <b>2</b>\nLogin gagal: <b>1</b>\nHalaman 404: <b>1</b>\nIP diblokir otomatis: <b>0</b>", $this->terkirim()[0]);
+    $this->assertStringContainsString("Serangan: <b>2</b>\nLogin gagal: <b>1</b>\nAlamat tidak ditemukan: <b>1</b>\nIP diblokir otomatis: <b>0</b>", $this->terkirim()[0]);
     $this->assertStringContainsString("<code>45.4.0.1</code> 🇬🇧 Inggris Raya, <b>3 kali</b>", $this->terkirim()[0]);
   }
 

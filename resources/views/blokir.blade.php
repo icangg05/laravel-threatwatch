@@ -16,8 +16,6 @@
 @endphp
 
 @section('aksi')
-  {{-- Muncul bila daftarnya berubah selama halaman ini terbuka (dasbor.js). Daftarnya sendiri tidak ikut diganti, karena mungkin sedang dicentang. --}}
-  <a class="tombol" href="{{ route('threatwatch.blokir') }}" data-daftar-baru hidden>@include('threatwatch::ikon', ['nama' => 'segarkan'])Tampilkan daftar terbaru</a>
   {{-- Hanya di layar sempit: di sana formulirnya ada di bawah daftar, bukan menempel di sampingnya. --}}
   <a class="tombol ke-formulir" href="#tw-tambah">@include('threatwatch::ikon', ['nama' => 'blokir'])Blokir IP</a>
 @endsection
@@ -27,7 +25,7 @@
 
   <div class="tata-blokir">
     <div class="daftar-blokir">
-      {{-- Isi [data-bagian] diganti tanpa memuat ulang halaman saat berpindah halaman, menyaring, atau mencari (dasbor.js). --}}
+      {{-- Isi [data-bagian] diganti tanpa memuat ulang halaman saat daftarnya berubah, berpindah halaman, menyaring, atau mencari (dasbor.js). --}}
       <div class="selubung" data-bagian="usulan">
       @if ($usulan->isNotEmpty())
         <section class="kartu usulan">
@@ -38,9 +36,9 @@
             <table class="ramping">
               <colgroup><col class="l-pilih"><col class="l-ip"><col><col class="l-tanggal"><col class="l-dua"></colgroup>
               <thead><tr><th class="s-pilih"><label><input type="checkbox" data-pilih-semua autocomplete="off"><span>Pilih semua</span></label></th><th>IP</th><th>Alasan</th><th>Waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
-              <tbody>
+              <tbody data-baris>
                 @foreach ($usulan as $b)
-                  <tr>
+                  <tr data-id="{{ $b->id }}">
                     <td class="s-pilih"><label><input type="checkbox" name="id[]" value="{{ $b->id }}" form="tw-massal-usulan" data-pilih="{{ $b->nama() }}" autocomplete="off" aria-label="Pilih {{ $b->nama() }}"></label></td>
                     <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => false, 'tulis' => $b->nama(), 'cek' => true])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
                     <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}">{{ $b->alasan }}</div></td>
@@ -72,8 +70,8 @@
 
       <section class="kartu aktif">
         <div class="kartu-kepala"><div class="arti"><h2>Sedang diblokir <span class="hitung" data-bagian="jumlah">{{ $aktif->count() }}</span></h2><p class="redup kecil">Tidak bisa membuka situs sampai waktunya habis atau Anda lepas.</p></div>
-          @if ($aktif->isNotEmpty())<form class="berikon cari-blokir" role="search" data-cari-blokir>@if ($saring['asal'] ?? '')<input type="hidden" name="asal" value="{{ $saring['asal'] }}">@endif
-            @include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" name="cari" value="{{ $saring['cari'] ?? '' }}" maxlength="100" placeholder="Cari IP, alasan, negara" aria-label="Cari di daftar blokir"></form>@endif
+          <form class="berikon cari-blokir" role="search" data-cari-blokir>@if ($saring['asal'] ?? '')<input type="hidden" name="asal" value="{{ $saring['asal'] }}">@endif
+            @include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" name="cari" value="{{ $saring['cari'] ?? '' }}" maxlength="100" placeholder="Cari IP, alasan, negara" aria-label="Cari di daftar blokir"></form>
         </div>
         <div data-bagian="aktif">
         @if ($aktif->isEmpty())
@@ -94,9 +92,9 @@
             <table class="ramping" id="tw-aktif">
               <colgroup><col class="l-pilih"><col class="l-ip"><col><col class="l-asal"><col class="l-tanggal"><col class="l-dua"></colgroup>
               <thead><tr><th class="s-pilih"><label><input type="checkbox" data-pilih-semua autocomplete="off"><span>Pilih semua</span></label></th><th>IP</th><th>Alasan</th><th>Diblokir</th><th>Sisa waktu</th><th><span class="sembunyi">Tindakan</span></th></tr></thead>
-              <tbody>
+              <tbody data-baris>
                 @foreach ($daftar as $b)
-                  <tr>
+                  <tr data-id="{{ $b->id }}">
                     <td class="s-pilih"><label><input type="checkbox" name="id[]" value="{{ $b->id }}" form="tw-massal-aktif" data-pilih="{{ $b->nama() }}" @if (! $b->sampai) data-permanen @endif autocomplete="off" aria-label="Pilih {{ $b->nama() }}"></label></td>
                     <td class="s-ip">@include('threatwatch::alamat-ip', ['k' => $b, 'negara' => $negara[$b->jaring] ?? null, 'merah' => true, 'tulis' => $b->nama(), 'cek' => true])@foreach ($rincianIp($b) as $isi)<div class="lipat redup">{{ $isi }}</div>@endforeach</td>
                     <td class="s-halaman"><div class="satu" title="{{ $b->alasan }}. {{ $sumber($b) }}, {{ Tampilan::waktu($b->dibuat_pada) }}">{{ $b->alasan }}</div>
