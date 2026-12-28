@@ -12,6 +12,7 @@ use Threatwatch\Catatan;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
 use Threatwatch\Htaccess;
+use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Pencatat;
@@ -75,6 +76,7 @@ final class Penjaga
       if (! $kunjungan) {
         $kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
         app(Penilai::class)->nilai($request, $catatan, self::sudahLogin());
+        $this->tandaiPemicu($catatan, $kunjungan);
       }
       $kunjungan?->jenis === 'login_berhasil' && app(Notifikasi::class)->login($kunjungan);
       app(DaftarBlokir::class)->rapikan();
@@ -85,7 +87,7 @@ final class Penjaga
     try {
       Pemeriksa::menumpang($request);
     } catch (Throwable) {
-      // Foldernya tidak bisa ditulis: Ringkasan sudah memperingatkannya.
+      // Foldernya tidak bisa ditulis: Beranda sudah memperingatkannya.
     }
 
     try {
@@ -172,9 +174,26 @@ final class Penjaga
       $catatan->kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
       app(Penilai::class)->nilai($request, $catatan, false);
 
-      return $daftar->periksa($catatan->ip) ? self::tolakBlokir($request) : null;
+      if (! $daftar->periksa($catatan->ip)) {
+        return null;
+      }
+
+      $tolak = self::tolakBlokir($request);
+      $catatan->kunjungan?->update(['status' => $tolak->getStatusCode()]); // barisnya ditulis sebelum jawabannya diganti
+      $this->tandaiPemicu($catatan, $catatan->kunjungan);
+
+      return $tolak;
     } catch (Throwable) {
       return null; // Tabel belum ada atau database mati.
+    }
+  }
+
+  /** Terpisah dari penulisan barisnya: kolomnya baru ada setelah threatwatch:install, dan pencatatan tidak boleh ikut gagal. */
+  private function tandaiPemicu(Catatan $catatan, ?Kunjungan $kunjungan): void
+  {
+    try {
+      $catatan->memblokir && $kunjungan?->update(['memblokir' => true]);
+    } catch (Throwable) {
     }
   }
 

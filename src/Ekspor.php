@@ -10,8 +10,8 @@ use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 
 /**
- * Isi Lalu lintas dan berkas berbahaya sebagai JSON untuk dievaluasi di luar dasbor. Selain isinya, disertakan keterangan dan
- * ringkasannya (untuk Lalu lintas juga aturan yang berlaku dan daftar blokir), supaya satu berkas itu cukup untuk menilai
+ * Isi Log Keamanan dan berkas berbahaya sebagai JSON untuk dievaluasi di luar dasbor. Selain isinya, disertakan keterangan dan
+ * ringkasannya (untuk Log Keamanan juga aturan yang berlaku dan daftar blokir), supaya satu berkas itu cukup untuk menilai
  * apakah deteksinya tepat.
  */
 final class Ekspor

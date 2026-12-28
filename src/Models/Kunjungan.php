@@ -28,7 +28,7 @@ class Kunjungan extends Model
 
   public $timestamps = false;
 
-  protected $casts = ['waktu' => 'datetime', 'status' => 'integer'];
+  protected $casts = ['waktu' => 'datetime', 'status' => 'integer', 'memblokir' => 'boolean'];
 
   /** Nama ikon untuk jenis kejadian (resources/views/ikon.blade.php). */
   public const IKON = [
@@ -49,6 +49,12 @@ class Kunjungan extends Model
       'diblokir' => 'IP sedang diblokir',
       default => null,
     };
+  }
+
+  /** Tulisan di sebelah jenisnya. Alasan blokir bukan penilaian atas permintaan yang ditolak, jadi tempatnya di rincian. */
+  public function keterangan(): ?string
+  {
+    return $this->jenis === 'diblokir' ? 'Ditolak, IP sudah diblokir' : $this->alasan();
   }
 
   /** Alasan yang diisikan ke formulir Blokir bila IP-nya diblokir dari baris ini. */

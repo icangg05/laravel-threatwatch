@@ -24,7 +24,10 @@ final class Catatan
 
   public ?Temuan $temuan = null;
 
-  /** Barisnya di Lalu lintas, bila sudah ditulis dan dinilai sebelum respons terkirim. */
+  /** Permintaan inilah yang membuat IP-nya diblokir. */
+  public bool $memblokir = false;
+
+  /** Barisnya di Log Keamanan, bila sudah ditulis dan dinilai sebelum respons terkirim. */
   public ?Kunjungan $kunjungan = null;
 
   /** Kunci Penahan untuk login yang sedang dicoba; null bila aplikasinya sudah menahan sendiri. */

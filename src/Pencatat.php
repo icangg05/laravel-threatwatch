@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Threatwatch\Models\Kunjungan;
 
-/** Menulis satu baris Lalu lintas untuk sebuah kejadian, dan membuang catatan yang sudah tua. Kunjungan biasa tidak dicatat. */
+/** Menulis satu baris Log Keamanan untuk sebuah kejadian, dan membuang catatan yang sudah tua. Kunjungan biasa tidak dicatat. */
 final class Pencatat
 {
   /** Nilai isian yang disamarkan di alamat (tautan atur ulang sandi, token, dsb.). */

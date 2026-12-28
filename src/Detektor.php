@@ -235,7 +235,7 @@ final class Detektor
     return ! in_array($kunci, (array) config('threatwatch.matikan_aturan'), true);
   }
 
-  /** Dasbor sendiri ikut dikecualikan: admin perlu bisa mencari pola serangan di Lalu lintas. */
+  /** Dasbor sendiri ikut dikecualikan: admin perlu bisa mencari pola serangan di Log Keamanan. */
   private function dikecualikan(Request $request): bool
   {
     return Threatwatch::dasbor($request) || $request->is(...(array) config('threatwatch.kecualikan'));

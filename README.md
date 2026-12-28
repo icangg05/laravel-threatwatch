@@ -4,8 +4,8 @@
 
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
-- **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
-- **Data diperbarui otomatis**: isi Ringkasan, daftar di Lalu lintas dan Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan, kecuali Lalu lintas yang punya tombol **Jeda** sendiri. Yang sedang dicentang atau dibuka tetap di tempatnya. Tombol di Pemeriksaan juga bekerja tanpa memuat ulang halaman.
+- **Log Keamanan langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
+- **Data diperbarui otomatis**: isi Beranda, daftar di Log Keamanan dan Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan, kecuali Log Keamanan yang punya tombol **Jeda** sendiri. Yang sedang dicentang atau dibuka tetap di tempatnya. Tombol di Pemeriksaan juga bekerja tanpa memuat ulang halaman.
 - **Asal serangan**: IP yang paling sering menyerang dan urutan negaranya selama 7 hari terakhir. Negara sebuah IP dibaca dari Cloudflare.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
@@ -15,7 +15,7 @@ Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). 
 - **Pemeriksaan berkas**: webshell, skrip asing, `.htaccess` yang disusupi, sisipan judi online, dan kode yang berubah tanpa sepengetahuan Anda.
 - **Kunci folder unggahan**: skrip yang lolos terunggah ke `storage` atau `uploads` tidak bisa dijalankan.
 - **Cek kesehatan**: paket PHP yang celahnya sudah diumumkan, `.env` atau `.git` yang bisa dibuka dari luar, `APP_DEBUG` yang masih menyala, dan versi PHP yang sudah tidak didukung.
-- **Pemilik IP**: ikon di sebelah IP di Lalu lintas dan Blokir menanyakan perusahaan pemilik jaringannya ke rdap.org, misalnya operator seluler atau penyedia server.
+- **Pemilik IP**: ikon di sebelah IP di Log Keamanan dan Blokir menanyakan perusahaan pemilik jaringannya ke rdap.org, misalnya operator seluler atau penyedia server.
 - Dasbor sendiri di `/threatwatch`, dengan akun terpisah dari aplikasi dan link login rahasia yang tidak bisa ditebak. Tidak perlu Livewire, Filament, Vite, Redis, atau cron.
 
 ## Memasang
@@ -56,7 +56,7 @@ Langkah 3 juga memasang blok `.htaccess`. Folder website dicari sendiri, jadi ti
 
 Caranya: perintah itu membuka situs Anda sendiri (`APP_URL`) dan menanyakan letaknya ke server web. Setelah memasang, perintah itu memblokir IP server ini sekejap untuk memastikan Apache memang menolaknya; hasilnya ditulis sebagai "Sudah diuji". Bila situsnya menjadi galat, `.htaccess` yang lama langsung dikembalikan. Isi lainnya tidak disentuh, dan setiap versi lama disimpan di `storage/framework/threatwatch/htaccess-lama-…`.
 
-Bila situsnya tidak bisa dibuka dari terminal, buka dasbor. **Ringkasan → Halaman cache** memperingatkan bila bloknya belum ada atau alamatnya keliru, dengan tombol untuk memasangnya.
+Bila situsnya tidak bisa dibuka dari terminal, buka dasbor. **Beranda → Halaman cache** memperingatkan bila bloknya belum ada atau alamatnya keliru, dengan tombol untuk memasangnya.
 
 ### Periksa sebelum mengaktifkan
 
@@ -86,7 +86,7 @@ Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `
 - Lupa link: `php artisan threatwatch:link`.
 - Menautkannya dari menu admin aplikasi: `Threatwatch\Threatwatch::tautanMasuk()`. Tampilkan hanya kepada admin yang mengurus keamanan.
 
-Tokennya disamarkan menjadi `***` di Lalu lintas.
+Tokennya disamarkan menjadi `***` di Log Keamanan.
 
 ## Penahan login
 
@@ -115,7 +115,7 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 
 Setiap serangan dihitung, juga yang sama dan berulang. Yang dihitung sekali hanya gambar, CSS, skrip, dan `/config.json` di alamat yang sama, karena peramban memintanya sendiri setiap kali halamannya dibuka.
 
-Di mode Lindungi serangan dinilai sebelum dijawab, jadi permintaan sesudah serangan ketiga langsung ditolak. Yang dikirim pemindai tepat bersamaan masih bisa tercatat lebih dari tiga, karena semuanya sudah masuk sebelum hitungannya sampai.
+Di mode Lindungi serangan dinilai sebelum dijawab, jadi permintaan sesudah serangan ketiga langsung ditolak. Di Log Keamanan, serangan ketiga itu bertanda ikon blokir, dan permintaan sesudahnya tercatat sebagai Diblokir, paling banyak sebaris per menit. Yang dikirim pemindai tepat bersamaan masih bisa tercatat lebih dari tiga, karena semuanya sudah masuk sebelum hitungannya sampai.
 
 Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yang diminta berulang dihitung sekali. Orang yang membuka halaman dengan banyak gambar rusak tidak ikut diblokir.
 
@@ -135,7 +135,7 @@ Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yan
 
 Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail.com` dinilai sebagai `admin`. Bila ada akun dengan nama depan itu, misalnya `admin@situs-anda.id`, percobaannya hanya dihitung sebagai salah sandi, karena pemiliknya bisa saja salah menulis domain.
 
-Mulailah dengan Pantau selama sekitar seminggu. Buka **Lalu lintas → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
+Mulailah dengan Pantau selama sekitar seminggu. Buka **Log Keamanan → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing asli** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
 
@@ -233,9 +233,9 @@ php storage/framework/threatwatch/pembaruan/pembaru.php --kembalikan
 
 **Pemeriksaan → Unduh JSON** mengunduh semua berkas berbahaya dari pemeriksaan terakhir, juga yang tidak muat di halamannya: letak, jenis temuan, potongan kode, kapan berubah, dan ukurannya, dengan jumlah per jenis dan per folder. Yang sudah ditandai aman tidak ikut. Tombolnya muncul bila ada temuan.
 
-**Lalu lintas → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, status, keadaan IP, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
+**Log Keamanan → Unduh JSON** mengunduh catatan yang cocok dengan saringan yang sedang dibuka (jenis, status, keadaan IP, tanggal, dan pencarian): semuanya, 50, 100, atau 200 yang terbaru, atau jumlah yang Anda ketik sendiri (paling banyak sebanyak catatan yang cocok). Berkasnya juga memuat aturan yang berlaku, jumlah per jenis dan per IP, serta daftar blokir, sehingga cukup untuk menilai apakah ada pengunjung biasa yang dianggap penyerang.
 
-Isi berkas Lalu lintas adalah data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Berkas Pemeriksaan menyebut letak berkas yang bisa disalahgunakan orang lain. Bagikan keduanya seperlunya.
+Isi berkas Log Keamanan adalah data pengunjung: alamat IP, serta nama atau email yang dipakai saat login. Berkas Pemeriksaan menyebut letak berkas yang bisa disalahgunakan orang lain. Bagikan keduanya seperlunya.
 
 ## Notifikasi Telegram
 
@@ -309,9 +309,9 @@ composer update icangg05/laravel-threatwatch
 php artisan threatwatch:install --force
 ```
 
-Perintah kedua menambah tabel yang baru, memperbarui blok `.htaccess` di folder website, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah. Nilai awal yang baru hanya berlaku untuk pemasangan baru, jadi angka yang sudah ada di Pengaturan atau `config/threatwatch.php` proyek tetap dipakai.
+Perintah kedua menambah tabel dan kolom yang baru, memperbarui blok `.htaccess` di folder website, dan menampilkan link login. Akun, sandi, dan pengaturannya tidak berubah. Nilai awal yang baru hanya berlaku untuk pemasangan baru, jadi angka yang sudah ada di Pengaturan atau `config/threatwatch.php` proyek tetap dipakai.
 
-Tanpa perintah kedua, blok `.htaccess` yang lama tetap bekerja, tetapi aturan barunya belum berlaku. **Ringkasan** memberi tahu, dengan tombol **Perbarui**.
+Tanpa perintah kedua, blok `.htaccess` yang lama tetap bekerja, tetapi aturan barunya belum berlaku. **Beranda** memberi tahu, dengan tombol **Perbarui**.
 
 Bila servernya memakai `php artisan optimize`, jalankan `php artisan optimize:clear` lalu `php artisan optimize` sesudahnya.
 

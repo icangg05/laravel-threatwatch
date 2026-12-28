@@ -70,7 +70,7 @@ final class Pasang extends Command
       $this->laporkan(public_path(), $htaccess->pasang(public_path(), null));
     }
     if ($letak === null) {
-      $this->components->warn('Folder website belum bisa dipastikan, karena ' . config('app.url') . ' tidak bisa dibuka dari sini. Buka dasbor Threatwatch: bila bloknya belum tepat, ada tombol Pasang di Ringkasan.');
+      $this->components->warn('Folder website belum bisa dipastikan, karena ' . config('app.url') . ' tidak bisa dibuka dari sini. Buka dasbor Threatwatch: bila bloknya belum tepat, ada tombol Pasang di Beranda.');
     }
     if ($web === null) {
       return;

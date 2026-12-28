@@ -1,4 +1,4 @@
-{{-- Tombol jenis kejadian di Lalu lintas. $jumlah: jenis => banyaknya menurut saringan yang lain (tanggal, status, keadaan IP, pencarian). --}}
+{{-- Tombol jenis kejadian di Log Keamanan. $jumlah: jenis => banyaknya menurut saringan yang lain (tanggal, status, keadaan IP, pencarian). --}}
 @php
   use Threatwatch\Models\Kunjungan;
 

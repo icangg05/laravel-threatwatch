@@ -49,7 +49,7 @@
           <div class="isian"><label class="nama" for="tw-lama-ingat">Lama "Ingat saya"</label><select id="tw-lama-ingat" name="lama_ingat" required>@foreach (Threatwatch\Ingatan::LAMA as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_ingat') === $d)>{{ $n }}</option>@endforeach</select><small>Bila dicentang saat masuk, perangkat itu tidak perlu login lagi selama ini. Mengganti sandi membatalkannya di semua perangkat lain.</small></div>
         </div>
         <div class="daftar-pilihan">
-          <div><label><input type="checkbox" name="langsung" value="1" @checked(old('mode') === null ? $a['langsung'] : old('langsung'))><b>Perbarui data otomatis</b><span>Isi Ringkasan, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman. Selama tab dasbor tidak dibuka, pembaruannya dijeda. Daftar di Lalu lintas diatur dengan tombol Jeda di halaman itu.</span></label></div>
+          <div><label><input type="checkbox" name="langsung" value="1" @checked(old('mode') === null ? $a['langsung'] : old('langsung'))><b>Perbarui data otomatis</b><span>Isi Beranda, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman. Selama tab dasbor tidak dibuka, pembaruannya dijeda. Daftar di Log Keamanan diatur dengan tombol Jeda di halaman itu.</span></label></div>
         </div>
       </section>
     </form>

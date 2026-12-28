@@ -221,7 +221,7 @@ class HtaccessTest extends TestCase
     $jawab = $tanya(hash('sha256', 'rahasia-sekali-pakai'))->assertOk()->assertJson(['folder' => $web, 'akar' => $web, 'ip' => self::TAMU, 'apache' => true]);
     $this->assertSame(hash_hmac('sha256', $jawab->getContent(), 'rahasia-sekali-pakai'), $jawab->headers->get('X-Threatwatch-Tanda'));
     $this->assertStringNotContainsString('rahasia-sekali-pakai', $jawab->getContent() . $jawab->headers);
-    $this->assertSame(2, Kunjungan::count(), 'pertanyaan yang sah tidak dicatat di Lalu lintas');
+    $this->assertSame(2, Kunjungan::count(), 'pertanyaan yang sah tidak dicatat di Log Keamanan');
 
     touch($berkas, time() - 121);
     $tanya(hash('sha256', 'rahasia-sekali-pakai'))->assertNotFound();

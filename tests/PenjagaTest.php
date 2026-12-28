@@ -288,6 +288,45 @@ class PenjagaTest extends TestCase
     array_map(fn ($j) => $j[1](), $jawaban);
     $this->assertEquals(['serangan' => 3, 'diblokir' => 1], Kunjungan::pluck('jenis')->countBy()->all(), 'tidak dicatat dua kali');
     $this->assertSame('Cari file rahasia (.env, .git)', Blokir::sole()->alasan);
+    $this->assertSame([[404, false], [404, false], [403, true], [403, false]], $this->pemicu(), 'yang tercatat sama dengan yang dikirim');
+  }
+
+  /** @return array<array{int, bool}> status dan tanda pemicu tiap baris, dari yang pertama */
+  private function pemicu(): array
+  {
+    return Kunjungan::orderBy('id')->get()->map(fn (Kunjungan $k) => [$k->status, $k->memblokir])->all();
+  }
+
+  public function test_hanya_kejadian_yang_memblokir_yang_ditandai(): void
+  {
+    $daftar = app(DaftarBlokir::class);
+    $this->assertSame([null, true], [$daftar->blokir('36.85.1.9', 60, 'x'), $daftar->baru]);
+    $this->assertSame([null, false], [$daftar->blokir('36.85.1.9', 60, 'x'), $daftar->baru], 'permintaan lain sudah duluan');
+    $this->assertSame([true, false], [$daftar->blokir('bukan-ip', 60, 'x') !== null, $daftar->baru]);
+
+    app(Pengaturan::class)->simpan(['banyak_404' => 3]);
+    foreach (['/a', '/b', '/c'] as $alamat) {
+      $this->get($alamat)->assertNotFound();
+    }
+    $this->assertSame([[404, false], [404, false], [404, false]], $this->pemicu(), 'mode pantau hanya mengusulkan');
+
+    Kunjungan::query()->delete();
+    Blokir::query()->delete();
+    $this->lindungi(['banyak_404' => 3]);
+    foreach (['/a', '/b', '/c'] as $alamat) {
+      $this->get($alamat)->assertNotFound();
+    }
+    $this->get('/')->assertForbidden();
+    $this->assertSame([[404, false], [404, false], [404, true], [403, false]], $this->pemicu(), 'dinilai setelah halamannya terkirim');
+  }
+
+  /** composer update tanpa threatwatch:install: kolom tandanya belum ada. */
+  public function test_kolom_pemicu_belum_ada_tidak_mengganggu_pemblokiran(): void
+  {
+    $this->lindungi();
+    Schema::table('threatwatch_kunjungan', fn ($t) => $t->dropColumn('memblokir'));
+    $this->assertSame([404, 404, 403, 403], array_map(fn ($a) => $this->get($a)->status(), ['/docker-compose.yml', '/phpinfo.php', '/composer.json', '/info.php']));
+    $this->assertSame([404, 404, 403, 403], Kunjungan::orderBy('id')->pluck('status')->all());
   }
 
   public function test_mode_pantau_menilai_serangan_sesudah_dijawab(): void
@@ -447,7 +486,7 @@ class PenjagaTest extends TestCase
     }
     $this->get('/')->assertOk();
     $this->assertSame(0, Blokir::count());
-    $this->assertSame(120, Kunjungan::where('jenis', 'tidak_ada')->count(), 'tetap terlihat di Lalu lintas');
+    $this->assertSame(120, Kunjungan::where('jenis', 'tidak_ada')->count(), 'tetap terlihat di Log Keamanan');
 
     foreach (range(1, 9) as $i) { // yang di atas sudah terhitung satu alamat
       $this->get("/tebakan-$i")->assertNotFound();
@@ -495,6 +534,7 @@ class PenjagaTest extends TestCase
     $this->post('/login', ['email' => 'budi@contoh.go.id', 'password' => 'salah-sekali'])->assertForbidden()->assertSee('Akses dibatasi');
     $this->get('/')->assertForbidden();
     $this->assertSame([422, 403], Kunjungan::where('jenis', 'login_gagal')->distinct()->orderByDesc('status')->pluck('status')->all());
+    $this->assertSame([5 => [403, true]], array_filter($this->pemicu(), fn ($b) => $b[1]), 'hanya kegagalan keenam yang ditandai');
 
     $this->assertSame('Salah sandi 6 kali dalam 1 jam', Blokir::sole()->alasan);
     $k = Kunjungan::where('jenis', 'login_gagal')->first();

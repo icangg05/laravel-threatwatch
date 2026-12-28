@@ -1,5 +1,5 @@
 @extends('threatwatch::rangka')
-@section('judul', 'Lalu lintas')
+@section('judul', 'Log Keamanan')
 @php
   use Illuminate\Support\Arr;
   use Threatwatch\Tampilan;

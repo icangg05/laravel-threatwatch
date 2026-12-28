@@ -20,6 +20,9 @@ final class DaftarBlokir
   /** dilepas_oleh untuk baris yang digantikan blokir berikutnya; selain ini berarti sengaja dilepas. */
   public const DIGANTI = 'diganti blokir baru';
 
+  /** blokir() yang terakhir memang memblokirnya; false = ditolak, atau permintaan lain yang datang bersamaan sudah duluan. */
+  public bool $baru = false;
+
   /** @return array{ip:string, sampai:?int, alasan:string}|null */
   public function periksa(string $ip): ?array
   {
@@ -47,6 +50,7 @@ final class DaftarBlokir
    */
   public function blokir(string $ip, ?int $detik, string $alasan, string $sumber = 'otomatis', ?string $oleh = null, bool $terperiksa = false): ?string
   {
+    $this->baru = false;
     $ip = AlamatIp::baku($ip) ?? '';
     if ($tolak = $this->alasanTidakBoleh($ip)) {
       return $tolak;
@@ -60,7 +64,7 @@ final class DaftarBlokir
     $jaring = AlamatIp::jaring($ip);
     Threatwatch::siapkan('blokir');
     // Permintaan lain yang datang bersamaan sudah memblokirnya: satu kejadian cukup satu hukuman, satu riwayat, dan satu kabar.
-    $duluan = $this->bergiliran(function () use ($ip, $jaring, $sampai, $alasan, $sumber) {
+    $this->baru = $this->bergiliran(function () use ($ip, $jaring, $sampai, $alasan, $sumber) {
       if ($sumber !== 'manual' && $this->periksa($ip)) {
         return false;
       }
@@ -68,7 +72,7 @@ final class DaftarBlokir
 
       return true;
     });
-    if (! $duluan) {
+    if (! $this->baru) {
       return null;
     }
 

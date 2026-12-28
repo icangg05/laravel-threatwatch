@@ -1,6 +1,6 @@
 {
     "name": "icangg05/laravel-threatwatch",
-    "description": "Pantauan serangan dan pemblokiran IP untuk Laravel: lalu lintas langsung, login gagal, deteksi serangan, dan blokir yang juga berlaku di halaman cache Apache.",
+    "description": "Pantauan serangan dan pemblokiran IP untuk Laravel: log keamanan langsung, login gagal, deteksi serangan, dan blokir yang juga berlaku di halaman cache Apache.",
     "type": "library",
     "license": "proprietary",
     "require": {

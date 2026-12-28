@@ -40,7 +40,7 @@ final class DasborController
     864000 => '10 hari', 2592000 => '30 hari', 0 => 'Permanen',
   ];
 
-  /** Isi kolom terakhir di Lalu lintas (tombol-blokir.blade.php) sebagai saringan: kunci => [nama, keterangan]. */
+  /** Isi kolom terakhir di Log Keamanan (tombol-blokir.blade.php) sebagai saringan: kunci => [nama, keterangan]. */
   private const KEADAAN = [
     'diblokir' => ['Diblokir', 'ditolak sekarang'],
     'belum' => ['Belum diblokir', 'tombol Blokir'],
@@ -392,7 +392,7 @@ final class DasborController
     return back()->with('threatwatch', 'Pengaturan disimpan dan langsung berlaku.');
   }
 
-  /** Untuk ikon dan tautan "Cek pemilik IP": ringkasannya di panel Blokir, rinciannya di dialog Lalu lintas. */
+  /** Untuk ikon dan tautan "Cek pemilik IP": ringkasannya di panel Blokir, rinciannya di dialog Log Keamanan. */
   public function pemilikIp(Request $request, PemilikIp $pemilik): JsonResponse
   {
     $ip = AlamatIp::baku($request->validate(['ip' => 'required|ip'])['ip']);
@@ -410,7 +410,7 @@ final class DasborController
   }
 
   /**
-   * Tanggal yang dipilih di Lalu lintas, dalam zona waktu dasbor: [hari pertama, hari terakhir]. Kosong = hari ini,
+   * Tanggal yang dipilih di Log Keamanan, dalam zona waktu dasbor: [hari pertama, hari terakhir]. Kosong = hari ini,
    * "semua" = null.
    *
    * @return array{CarbonImmutable, CarbonImmutable}|null
@@ -430,7 +430,7 @@ final class DasborController
     return [$hari[0], end($hari)];
   }
 
-  /** Isian saringan Lalu lintas, juga untuk berkas unduhannya. */
+  /** Isian saringan Log Keamanan, juga untuk berkas unduhannya. */
   private function saringan(): array
   {
     return [

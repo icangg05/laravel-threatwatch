@@ -1,5 +1,5 @@
 @extends('threatwatch::rangka')
-@section('judul', 'Ringkasan')
+@section('judul', 'Beranda')
 
 @section('aksi')
   <span class="redup kecil">IP Anda <span class="mono">{{ $ipAnda }}</span></span>

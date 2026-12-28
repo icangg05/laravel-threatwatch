@@ -126,7 +126,7 @@
     kotak.addEventListener('submit', () => kotak.hidePopover())
   })
 
-  // Saringan Lalu lintas langsung berlaku begitu dipilih, dan yang lain tetap terpasang.
+  // Saringan Log Keamanan langsung berlaku begitu dipilih, dan yang lain tetap terpasang.
   const saring = (nama, nilai) => {
     const u = new URL(location.href)
     u.searchParams.delete('halaman')
@@ -135,7 +135,7 @@
   }
   document.querySelectorAll('[data-saring]').forEach((s) => s.addEventListener('change', () => saring(s.name, s.value)))
 
-  // Tanggal di Lalu lintas: pilihan cepat dan kalender. Klik pertama memilih satu hari, klik kedua menjadikannya rentang.
+  // Tanggal di Log Keamanan: pilihan cepat dan kalender. Klik pertama memilih satu hari, klik kedua menjadikannya rentang.
   const tombol = document.querySelector('[data-tanggal]')
   if (!tombol) return
   const { hariIni, terlama } = tombol.dataset

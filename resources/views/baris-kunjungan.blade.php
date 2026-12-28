@@ -3,9 +3,12 @@
   <tr class="k-{{ $k->jenis }}" data-id="{{ $k->id }}">
     <td class="s-waktu mono redup">{{ \Threatwatch\Tampilan::waktu($k->waktu) }}</td>
     <td class="s-jenis"><div class="satu"><span class="jenis {{ $k->jenis }}">@include('threatwatch::ikon', ['nama' => $Kunjungan::IKON[$k->jenis] ?? 'lalu-lintas']){{ $Kunjungan::JENIS[$k->jenis] ?? 'Kunjungan' }}</span>
+      @if ($k->memblokir)<span class="pemicu" role="img" title="IP diblokir karena kejadian ini" aria-label="IP diblokir karena kejadian ini">@include('threatwatch::ikon', ['nama' => 'blokir'])</span>@endif
       @if ($k->pengguna !== null)<b class="tebakan">{{ $k->pengguna }}</b>@endif
-      @if ($alasan = $k->alasan())<span class="redup">{{ $alasan }}</span>@endif</div>
+      @if ($keterangan = $k->keterangan())<span class="redup">{{ $keterangan }}</span>@endif</div>
       @isset($riwayat[$k->jaring])<div class="lipat batas {{ isset($terblokir[$k->jaring]) ? 'berlaku' : 'redup' }}">{{ \Threatwatch\Tampilan::keadaan($riwayat[$k->jaring]) }}</div>@endisset
+      @if ($k->memblokir)<div class="lipat redup">IP diblokir karena kejadian ini</div>@endif
+      @if ($k->jenis === 'diblokir' && $k->aturan)<div class="lipat redup">Alasan blokir: {{ $k->aturan }}</div>@endif
       @if ($cuplikan = $k->cuplikan())<div class="lipat mono redup">{{ $cuplikan }}</div>@endif</td>
     <td class="s-ip">@include('threatwatch::alamat-ip', ['negara' => $k->negara, 'merah' => isset($terblokir[$k->jaring]), 'cek' => true])</td>
     <td class="s-halaman"><div class="satu mono" title="{{ $k->asal === null ? $k->alamat : "Form di $k->asal, dikirim ke $k->alamat" }}"><span class="metode">{{ $k->metode }}</span> @if ($k->asal !== null)<span class="redup">dari</span> {{ $k->asal }}</div><div class="lipat mono redup">ke {{ $k->alamat }}@else{{ $k->alamat }}@endif</div><div class="lipat redup">{{ $k->agen ?: 'Tanpa identitas peramban' }}</div></td>

@@ -66,7 +66,7 @@ return [
   /* Guard yang dianggap "sudah login": kiriman form mereka tidak diperiksa, karena editor memang mengirim HTML. */
   'guard' => [null],
 
-  /* Lama dan jumlah catatan Lalu lintas yang disimpan. */
+  /* Lama dan jumlah catatan Log Keamanan yang disimpan. */
   'simpan_hari' => 14,
   'simpan_baris' => 20000,
 

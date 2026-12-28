@@ -1,4 +1,4 @@
-{{-- Dipakai dialog (Ringkasan, Lalu lintas) dan panel di halaman Blokir; tombol [data-blokir] mengisinya (dasbor.js). --}}
+{{-- Dipakai dialog (Beranda, Log Keamanan) dan panel di halaman Blokir; tombol [data-blokir] mengisinya (dasbor.js). --}}
 <form class="formulir" method="post" action="{{ route('threatwatch.blokir.simpan') }}" data-formulir-blokir @if ($yakin ?? false) data-yakin="Blokir IP ini?" data-tombol="Blokir" @endif data-pemilik-ip="{{ route('threatwatch.pemilik-ip') }}">
   @csrf
   <div class="isian">

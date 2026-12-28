@@ -39,7 +39,7 @@ final class TautanMasuk
     return $token;
   }
 
-  /** Alamat untuk dicatat di Lalu lintas, tanpa tokennya. */
+  /** Alamat untuk dicatat di Log Keamanan, tanpa tokennya. */
   public static function samarkan(string $alamat): string
   {
     $token = self::token();

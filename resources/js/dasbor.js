@@ -277,7 +277,7 @@
   })
   document.querySelectorAll('[data-massal]').forEach(aturMassal)
 
-  // Lalu lintas: satu baris per kejadian, isi lengkapnya dibuka dengan tombol panah.
+  // Log Keamanan: satu baris per kejadian, isi lengkapnya dibuka dengan tombol panah.
   const rincian = (baris, buka) => {
     baris.classList.toggle('buka', buka)
     baris.querySelector('[data-rincian]').setAttribute('aria-expanded', buka)
@@ -734,7 +734,7 @@
     kabarkan()
   }
 
-  // Lalu lintas menyegar sendiri selama halaman terlihat: catatan yang baru masuk, jumlah di tiap tombol jenisnya, dan keadaan IP di
+  // Log Keamanan menyegar sendiri selama halaman terlihat: catatan yang baru masuk, jumlah di tiap tombol jenisnya, dan keadaan IP di
   // baris yang sudah tampil. Yang dikirim server hanya bila ada yang berubah.
   const daftar = document.querySelector('[data-langsung]')
   if (!daftar) return

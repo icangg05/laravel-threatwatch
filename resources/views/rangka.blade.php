@@ -11,7 +11,7 @@
 
   <header class="bilah">
     <button type="button" class="polos" data-buka-menu aria-expanded="false" aria-controls="sisi" aria-label="Buka menu">@include('threatwatch::ikon', ['nama' => 'menu'])</button>
-    <a href="{{ route('threatwatch.ringkasan') }}" title="Ke Ringkasan"><img src="{{ $t['logo'] ?: \Threatwatch\Tampilan::logo() }}" alt=""><b>Threatwatch</b></a>
+    <a href="{{ route('threatwatch.ringkasan') }}" title="Ke Beranda"><img src="{{ $t['logo'] ?: \Threatwatch\Tampilan::logo() }}" alt=""><b>Threatwatch</b></a>
   </header>
 
   <aside class="sisi" id="sisi" @if ($langsung) data-angka-langsung="{{ route('threatwatch.angka', ['halaman' => $halaman]) }}" @endif>
@@ -26,7 +26,7 @@
     @include('threatwatch::nadi')
 
     <nav aria-label="Menu">
-      @foreach (['ringkasan' => 'Ringkasan', 'lalu-lintas' => 'Lalu lintas', 'blokir' => 'Blokir', 'pemeriksaan' => 'Pemeriksaan', 'notifikasi' => 'Notifikasi', 'pengaturan' => 'Pengaturan'] as $rute => $nama)
+      @foreach (['ringkasan' => 'Beranda', 'lalu-lintas' => 'Log Keamanan', 'blokir' => 'Blokir', 'pemeriksaan' => 'Pemeriksaan', 'notifikasi' => 'Notifikasi', 'pengaturan' => 'Pengaturan'] as $rute => $nama)
         <a class="m-{{ $rute }}" href="{{ route("threatwatch.$rute") }}" @if ($halaman === $rute) aria-current="page" @endif><span class="petak">@include('threatwatch::ikon', ['nama' => $rute])</span>{{ $nama }}
           @include('threatwatch::jumlah-menu')</a>
       @endforeach

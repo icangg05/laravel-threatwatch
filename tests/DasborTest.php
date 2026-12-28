@@ -617,6 +617,32 @@ class DasborTest extends TestCase
     $this->get('/threatwatch')->assertSee('data-alasan="Cari celah WordPress"', false);
   }
 
+  public function test_baris_diblokir_tidak_tampak_seperti_serangan_baru(): void
+  {
+    $this->lindungi();
+    foreach (['/docker-compose.yml', '/phpinfo.php', '/composer.json', '/info.php'] as $alamat) {
+      $this->get($alamat);
+    }
+    $this->dari('36.85.9.8')->sebagaiAdmin();
+    preg_match_all('~<tr.*?</tr>~s', $this->get('/threatwatch/lalu-lintas?cari=' . self::TAMU)->assertOk()->getContent(), $m);
+    $baris = array_values(array_filter($m[0], fn ($b) => str_contains($b, 'data-id=')));
+    $ada = fn (string $isi) => array_map(fn ($b) => str_contains($b, $isi), $baris); // yang terbaru paling atas
+    $this->assertSame([true, false, false, false], $ada('Ditolak, IP sudah diblokir'));
+    $this->assertSame([true, false, false, false], $ada('<div class="lipat redup">Alasan blokir: Cari file rahasia (.env, .git)</div>'));
+    $this->assertSame([false, true, true, true], $ada('<span class="redup">Cari file rahasia (.env, .git)</span>'));
+    $this->assertSame([false, true, false, false], $ada('<span class="pemicu" role="img" title="IP diblokir karena kejadian ini"'));
+    $this->assertSame([true, true, false, false], $ada('data-status="403"'));
+  }
+
+  public function test_nama_menu(): void
+  {
+    $this->sebagaiAdmin();
+    foreach (['' => 'Beranda', '/lalu-lintas' => 'Log Keamanan'] as $alamat => $nama) {
+      $isi = $this->get("/threatwatch$alamat")->assertOk()->assertSee("<h1>$nama</h1>", false)->assertDontSee('Lalu lintas')->assertDontSee('Ringkasan')->getContent();
+      $this->assertMatchesRegularExpression('~aria-current="page" ?><span class="petak">.*?</span>' . $nama . '\s~s', $isi);
+    }
+  }
+
   public function test_dasbor_tidak_boleh_diindeks(): void
   {
     $ada = fn ($jawab) => $jawab->assertHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -637,7 +663,7 @@ class DasborTest extends TestCase
   public function test_logo_di_header_ponsel_menuju_ringkasan(): void
   {
     $this->sebagaiAdmin();
-    $this->get('/threatwatch/blokir')->assertSee('<a href="' . route('threatwatch.ringkasan') . '" title="Ke Ringkasan"><img', false);
+    $this->get('/threatwatch/blokir')->assertSee('<a href="' . route('threatwatch.ringkasan') . '" title="Ke Beranda"><img', false);
   }
 
   public function test_kotak_centang_dan_ikon_pemilik_ip(): void

@@ -129,7 +129,10 @@ final class Penilai
   {
     [$lama, $ke] = $this->hukuman($c, $golongan);
 
-    return $this->daftar->blokir($c->ip, $lama, $ke > 1 ? "Blokir ke-$ke: $alasan" : $alasan, $golongan === 'login' ? 'login' : 'otomatis') === null;
+    $berhasil = $this->daftar->blokir($c->ip, $lama, $ke > 1 ? "Blokir ke-$ke: $alasan" : $alasan, $golongan === 'login' ? 'login' : 'otomatis') === null;
+    $c->memblokir = $this->daftar->baru;
+
+    return $berhasil;
   }
 
   /**
