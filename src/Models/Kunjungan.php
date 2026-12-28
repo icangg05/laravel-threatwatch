@@ -3,6 +3,7 @@
 namespace Threatwatch\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Kunjungan extends Model
 {
@@ -35,6 +36,28 @@ class Kunjungan extends Model
     'diblokir' => 'blokir',
     'dibatasi' => 'cepat',
   ];
+
+  /** Yang tidak menyimpan alasan, juga catatan lama, diberi keterangan menurut kejadiannya. */
+  public function alasan(): ?string
+  {
+    return $this->aturan ?: match ($this->jenis) {
+      'tidak_ada' => preg_match('~\.(?!html?$)[a-z][a-z0-9]{1,4}$~i', Str::before($this->alamat, '?')) ? 'Gambar atau berkas tidak ada' : 'Halaman tidak ada',
+      'login_berhasil' => 'Login aplikasi',
+      'diblokir' => 'IP sedang diblokir',
+      default => null,
+    };
+  }
+
+  /** Alasan yang diisikan ke formulir Blokir bila IP-nya diblokir dari baris ini. */
+  public function alasanBlokir(): string
+  {
+    return match ($this->jenis) {
+      'login_gagal' => 'Tebak password login',
+      'tidak_ada' => 'Banyak 404, pemindai otomatis',
+      'login_berhasil' => '',
+      default => (string) $this->alasan(),
+    };
+  }
 
   /** Cuplikan serangannya, kecuali sudah terbaca di alamatnya. */
   public function cuplikan(): ?string

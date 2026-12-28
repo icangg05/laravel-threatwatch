@@ -43,10 +43,21 @@ final class Tampilan
   /** Nama negara dari kode dua hurufnya, atau null bila tidak dikenal. */
   public static function negara(?string $kode): ?string
   {
-    static $negara = null;
-    $negara ??= require dirname(__DIR__) . '/resources/negara.php';
+    return self::semuaNegara()[$kode ?? ''] ?? null;
+  }
 
-    return $negara[$kode ?? ''] ?? null;
+  /** Kode semua negara yang namanya memuat tulisan ini. @return list<string> */
+  public static function kodeNegara(string $cari): array
+  {
+    return array_keys(array_filter(self::semuaNegara(), fn (string $nama) => mb_stripos($nama, trim($cari)) !== false));
+  }
+
+  /** @return array<string, string> kode => nama */
+  private static function semuaNegara(): array
+  {
+    static $negara = null;
+
+    return $negara ??= require dirname(__DIR__) . '/resources/negara.php';
   }
 
   /** @return array<int, array{string, string}> kode => [nama resmi, arti] */

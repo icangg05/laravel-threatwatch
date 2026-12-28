@@ -53,8 +53,16 @@ final class PemeriksaanController
   /** Berkas, halaman depan, dan setelannya. Paket dan rilis Threatwatch punya tombol sendiri: versi(). */
   public function langkah(Request $request): JsonResponse
   {
-    return response()->json($this->pemeriksa->langkah(self::LANGKAH, Htaccess::letak($request)['folder'], versi: false)
-      ?? ['galat' => 'Folder storage/framework/threatwatch tidak bisa ditulis.']);
+    $kini = $this->pemeriksa->langkah(self::LANGKAH, Htaccess::letak($request)['folder'], versi: false)
+      ?? ['galat' => 'Folder storage/framework/threatwatch tidak bisa ditulis.'];
+    $h = ($kini['selesai'] ?? false) ? Pemeriksa::hasil() : null;
+    if ($h && ! ($h['galat'] ?? null)) { // galatnya tampil di halamannya sendiri
+      $n = fn (int $angka) => number_format($angka, 0, ',', '.');
+      $bahaya = Pemeriksa::jumlahBahaya($h);
+      $request->session()->flash('threatwatch', "{$n($h['banyak'] ?? 0)} berkas selesai diperiksa. " . ($bahaya ? "{$n($bahaya)} berbahaya, lihat daftarnya." : 'Tidak ada yang berbahaya.'));
+    }
+
+    return response()->json($kini);
   }
 
   /** Periksa celah paket atau rilis Threatwatch saja, tanpa memeriksa berkas. */

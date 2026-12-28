@@ -51,6 +51,14 @@ final class Ingatan
     return hash_equals(Akun::sidik($admin), $catatan['sandi']) ? $admin : null;
   }
 
+  /** Lupakan semua perangkat selain ini. Yang ini tetap dihitung dari login terakhirnya; null = perangkat ini juga dilupakan. */
+  public static function sisakan(?Admin $admin): void
+  {
+    $kunci = self::sidik((string) request()->cookie(self::COOKIE));
+    $ini = $admin ? self::semua()[$kunci] ?? null : null;
+    self::simpan($ini ? [$kunci => ['sandi' => Akun::sidik($admin)] + $ini] : []);
+  }
+
   /** Lupakan perangkat ini. */
   public static function hapus(): void
   {

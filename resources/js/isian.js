@@ -38,7 +38,7 @@
   }
 
   let nomor = 0
-  document.querySelectorAll('select').forEach((asli) => {
+  const pasangPilihan = () => document.querySelectorAll('select:not(.asli)').forEach((asli) => {
     const id = `tw-pilih-${++nomor}`
     const label = document.querySelector(`label[for="${asli.id}"]`)
     label.id ||= `${id}-label`
@@ -115,6 +115,8 @@
     bungkus.append(asli, tombol, kotak)
     segarkan()
   })
+  pasangPilihan()
+  window.threatwatchPilihan = pasangPilihan // untuk isi yang diganti tanpa memuat ulang (dasbor.js)
 
   // Menu kecil di sebuah tombol [data-menu="id"], isinya tautan dan boleh satu formulir.
   document.querySelectorAll('[data-menu]').forEach((tombol) => {

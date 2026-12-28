@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Threatwatch\Akun;
 use Threatwatch\AlamatIp;
 use Threatwatch\Pembaru;
+use Threatwatch\Threatwatch;
 
 /** Pembaruan paket di menu Pemeriksaan. Yang mengubah situs selalu meminta sandi dasbor lagi. */
 final class PembaruanController
@@ -48,7 +49,8 @@ final class PembaruanController
   {
     $s = Pembaru::keadaan();
 
-    return response()->json(['selesai' => $s === null || $s['selesai'] !== null, 'persen' => $s['persen'] ?? 100, 'kerja' => $s['tulisan'] ?? ''])
+    // versi: kode dasbornya sendiri ikut berganti setelah Threatwatch diperbarui, jadi halamannya perlu dimuat ulang.
+    return response()->json(['selesai' => $s === null || $s['selesai'] !== null, 'persen' => $s['persen'] ?? 100, 'kerja' => $s['tulisan'] ?? '', 'versi' => Threatwatch::VERSI])
       ->header('Cache-Control', 'no-store');
   }
 

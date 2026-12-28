@@ -34,13 +34,14 @@ final class Detektor
 
   /**
    * Serangan hanya bila halamannya tidak ada: aplikasi yang memang punya alamat ini tidak terganggu. Gambar dan dokumen di
-   * wp-content/uploads dikecualikan: tautannya masih beredar bila situs ini dulu memakai WordPress. Alamat yang diminta
+   * wp-content/uploads dikecualikan: tautannya masih beredar bila situs ini dulu memakai WordPress. Begitu juga folder com_ dan
+   * mod_ milik Joomla: hanya berkas yang dicek pemindai untuk mengenali versinya yang dihitung. Alamat yang diminta
    * berulang oleh dasbor atau aplikasi email biasa (horizon/api, autodiscover.xml) sengaja tidak masuk.
    */
   private const ALAMAT_BILA_TIDAK_ADA = [
     'wordpress' => '~(^|/)(wp-(login|admin|content(?!/uploads/.+\.(jpe?g|png|gif|webp|avif|svg|bmp|ico|heic|mp[34]|webm|pdf|docx?|xlsx?|pptx?|zip|rar)$)|includes|config|json|cron|signup)|xmlrpc\.php|wlwmanifest\.xml)|^/+(wp\d?|wordpress|wp-old)/*$~',
-    'rahasia' => '~(^|/)(composer\.(json|lock)$|id_rsa|credentials(\.|$)|server-status|phpmyadmin|pma/|adminer|cgi-bin/|_ignition/|_debugbar/open|telescope/requests|actuator|vendor/(phpunit|ignition|composer)|storage/logs|docker-compose|dockerfile$)|phpinfo|eval-stdin|\.(log|ya?ml)$~',
-    'aplikasi' => '~(^|/)(administrator/(components|manifests|templates|language|index\.php)|changelog\.(txt|md)$|app/kibana|solr/|manager/html|boaform|hnap1|geoserver/web|owa/auth|ecp/current|autodiscover/autodiscover\.json|remote/(login|fgt_lang))|\.(action|axd|ashx|asmx|cfm|do|jsf)$~',
+    'rahasia' => '~(^|/)(composer\.(json|lock)$|id_rsa|credentials(\.|$)|server-status|phpmyadmin|pma/|adminer|cgi-bin/|_ignition/|_debugbar/open|telescope/requests|actuator|vendor/(phpunit|ignition|composer)|storage/logs|docker-compose|dockerfile$)|phpinfo|eval-stdin|\.(log|ya?ml)$|^/+config\.js(on)?$~',
+    'aplikasi' => '~(^|/)(administrator/(components|manifests|templates|language|index\.php)|changelog\.(txt|md)$|app/kibana|solr/|manager/html|boaform|hnap1|geoserver/web|_fragment$|plugins/\w+/\w+/\w+\.xml$|(components/com_|modules/mod_|media/(com_|mod_|jce/|editors/)).+\.(xml|js|css|ini|txt)$|owa/auth|ecp/current|autodiscover/autodiscover\.json|remote/(login|fgt_lang))|\.(action|axd|ashx|asmx|cfm|do|jsf)$~',
     'cadangan' => '~\.(sql|bak|swp|dump|mdb|sqlite3?)(\.(gz|zip|tar|bz2))?$|(^|/)(backup|back|bak|dump|database|db|www|web|site|website|public_html|htdocs|html|public|admin|sql|data|files|old|new|test)[\w.-]{0,12}\.(zip|rar|7z|tar|tgz|gz|bz2)$|^/+(old(-?site)?|backups?|bak|new(-?site)?|test(ing)?|staging|dev|demo)/*$~',
     'webshell' => '~\.(php\d?|phtml|phar|aspx?|jsp|cgi)(/|$)~',
   ];
@@ -124,11 +125,27 @@ final class Detektor
 
     foreach (self::ALAMAT_BILA_TIDAK_ADA as $kunci => $pola) {
       if ($this->nyala($kunci) && preg_match($pola, $jalur) && ! preg_match('~^/index\.php(/|$)~', $jalur)) {
-        return new Temuan($kunci, self::LABEL[$kunci], mb_strimwidth($jalur, 0, 160, '…'), bilaTidakAda: true);
+        return $this->bilaTidakAda($kunci, $jalur);
       }
     }
 
-    return null;
+    return $this->nyala('cadangan') && $this->arsipSitus($request, $jalur) ? $this->bilaTidakAda('cadangan', $jalur) : null;
+  }
+
+  /** Arsip di folder utama yang namanya menebak isi server atau nama situs ini sendiri: /contoh.go.id.zip, /contoh.tar.gz, /cgi-bin.rar. */
+  private function arsipSitus(Request $request, string $jalur): bool
+  {
+    if (! preg_match('~^/+(\.?[\w-][\w.-]*?)(\.tar)?\.(zip|rar|7z|tar|tgz|gz|bz2)$~', $jalur, $m)) {
+      return false;
+    }
+    $situs = preg_replace('~^www\.~', '', strtolower($request->getHost()));
+
+    return in_array($m[1], ['.well-known', 'well-known', 'cgi-bin', 'app', 'application', 'laravel', $situs, strtok($situs, '.')], true);
+  }
+
+  private function bilaTidakAda(string $kunci, string $jalur): Temuan
+  {
+    return new Temuan($kunci, self::LABEL[$kunci], mb_strimwidth($jalur, 0, 160, '…'), bilaTidakAda: true);
   }
 
   /** Isi form, JSON, kiriman Livewire, dan nama berkas yang diunggah. */
@@ -221,8 +238,6 @@ final class Detektor
   /** Dasbor sendiri ikut dikecualikan: admin perlu bisa mencari pola serangan di Lalu lintas. */
   private function dikecualikan(Request $request): bool
   {
-    $dasbor = trim((string) config('threatwatch.alamat'), '/');
-
-    return $request->is($dasbor, "$dasbor/*", ...(array) config('threatwatch.kecualikan'));
+    return Threatwatch::dasbor($request) || $request->is(...(array) config('threatwatch.kecualikan'));
   }
 }

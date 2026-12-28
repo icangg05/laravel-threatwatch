@@ -16,7 +16,7 @@
 @endphp
 <section class="kartu pembaruan" id="pembaruan">
   <div class="kartu-kepala"><div class="arti"><h2>{{ $judul }}</h2><p class="redup kecil">{{ $isi }}</p></div>
-    @if (in_array($selesai, ['baik', 'gagal', 'kembali'], true))<form method="post" action="{{ route('threatwatch.pembaruan.tutup') }}">@csrf<button class="polos" aria-label="Tutup" title="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></form>@endif
+    @if (in_array($selesai, ['baik', 'gagal', 'kembali'], true))<form method="post" action="{{ route('threatwatch.pembaruan.tutup') }}" data-lunak>@csrf<button class="polos" aria-label="Tutup" title="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></form>@endif
   </div>
 
   @if ($selesai === null)
@@ -48,7 +48,7 @@
           <small>Salin dulu. Bila situsnya galat setelah diperbarui, link ini mengembalikan paket yang lama. Setelah pembaruannya berhasil dan dasbor ini terbuka lagi, link ini tidak berlaku.</small>
         </div>
         @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'otomatis' => 'current-password', 'catatan' => 'Pengunjung melihat "Situs sedang diperbarui" selama beberapa detik saat paketnya ditukar.'])
-        <div class="aksi"><button class="polos" type="submit" formaction="{{ route('threatwatch.pembaruan.tutup') }}" formnovalidate>Batal</button><button class="utama">Pasang sekarang</button></div>
+        <div class="aksi"><button class="polos" type="submit" formaction="{{ route('threatwatch.pembaruan.tutup') }}" formnovalidate data-lunak>Batal</button><button class="utama">Pasang sekarang</button></div>
       </form>
     @elseif ($selesai === 'baik' && $cadangan)
       <div class="kartu-isi terakhir">

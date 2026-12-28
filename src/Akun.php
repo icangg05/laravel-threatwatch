@@ -2,6 +2,7 @@
 
 namespace Threatwatch;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Threatwatch\Models\Admin;
 
@@ -16,7 +17,10 @@ final class Akun
 
   private const SESI = 'threatwatch_admin';
 
-  /** Admin yang sedang masuk. Session-nya gugur bila sandinya diganti di tempat lain. */
+  /** Kunci nilai acak yang ikut menentukan sidik(). Belum ada sampai keluarkanLain() pertama kali dipakai. */
+  private const ANGKATAN = 'angkatan_login';
+
+  /** Admin yang sedang masuk. Session-nya gugur bila sandinya diganti, atau semua perangkat dikeluarkan, di tempat lain. */
   public static function aktif(): ?Admin
   {
     $sesi = request()->hasSession() ? request()->session()->get(self::SESI) : null;
@@ -62,6 +66,15 @@ final class Akun
   {
     request()->session()->forget(self::SESI);
     Ingatan::hapus();
+  }
+
+  /** Semua perangkat lain keluar, juga yang memakai "Ingat saya". Perangkat ini tetap masuk, dan tetap diingat bila tadinya begitu. */
+  public static function keluarkanLain(Admin $admin): void
+  {
+    $diingat = Ingatan::akun() !== null; // diperiksa dulu: nilai yang baru melupakan semua perangkat
+    DB::table('threatwatch_pengaturan')->updateOrInsert(['kunci' => self::ANGKATAN], ['nilai' => json_encode(Str::random(24))]);
+    self::ingat($admin);
+    Ingatan::sisakan($diingat ? $admin : null);
   }
 
   /** Aplikasi akan mengeluarkan penggunanya (event Logout), biasanya disusul session()->invalidate(). */
@@ -116,9 +129,9 @@ final class Akun
     request()->session()->put(self::SESI, ['id' => $admin->id, 'sidik' => self::sidik($admin)]);
   }
 
-  /** Berubah bila sandinya diganti. */
+  /** Berubah bila sandinya diganti atau semua perangkat dikeluarkan. */
   public static function sidik(Admin $admin): string
   {
-    return hash('sha256', $admin->password);
+    return hash('sha256', $admin->password . DB::table('threatwatch_pengaturan')->where('kunci', self::ANGKATAN)->value('nilai'));
   }
 }

@@ -34,6 +34,16 @@ final class Penjaga
 
   public function handle(Request $request, Closure $next): Response
   {
+    $respons = $this->jawab($request, $next);
+    if (Threatwatch::dasbor($request)) {
+      $respons->headers->set('X-Robots-Tag', 'noindex, nofollow'); // juga untuk yang bukan HTML, dan untuk 404-nya
+    }
+
+    return $respons;
+  }
+
+  private function jawab(Request $request, Closure $next): Response
+  {
     // Di sini, bukan di rute: cache rute lama di server belum mengenal rute baru.
     if ($jawaban = Htaccess::jawab($request)) {
       return $jawaban;

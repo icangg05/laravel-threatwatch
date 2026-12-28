@@ -1,6 +1,9 @@
 (() => {
-  // Isi [data-angka] seperti yang dikirim server, sebelum diubah skrip di bawah; dipakai "Perbarui data otomatis".
-  const angkaServer = new Map([...document.querySelectorAll('[data-angka]')].map((e) => [e, e.cloneNode(true)]))
+  // Potongan halaman yang bisa diganti tanpa memuat ulang, seperti yang terakhir dikirim server (sebelum diubah skrip di bawah):
+  // [data-angka] setiap 5 detik ("Perbarui data otomatis"), [data-bagian] setelah sebuah tindakan atau saat daftarnya berpindah halaman.
+  const dariServer = (atribut) => new Map([...document.querySelectorAll(`[${atribut}]`)].map((e) => [e, e.cloneNode(true)]))
+  const angkaServer = dariServer('data-angka')
+  const bagianServer = dariServer('data-bagian')
   let tunda = 0 // pembaruan otomatis menunggu sampai waktu ini
 
   // Ponsel: sidebar dibuka dari tombol menu, ditutup dengan tombolnya, tirai, atau Esc.
@@ -85,11 +88,10 @@
       const buka = e.target.closest('[data-blokir]')
       if (buka) {
         const alasan = buka.dataset.alasan || ''
-        const ada = [...pilih.options].some((o) => o.value === alasan)
+        const ada = alasan !== '' && [...pilih.options].some((o) => o.value === alasan)
         f.ip.value = buka.dataset.blokir
         tulis.value = ada ? '' : alasan
-        if (!alasan) pilih.selectedIndex = 0
-        else pilih.value = ada ? alasan : ''
+        pilih.value = ada ? alasan : '' // tidak ada yang cocok: tulis sendiri
         pilih.dispatchEvent(new Event('change'))
         kosongkan()
         if (!dialog) return f.requestSubmit()
@@ -97,20 +99,16 @@
         f.querySelector('.bahaya').focus()
         return
       }
-      if (e.target.closest('[data-periksa]')) return periksa()
-
-      // Ikon di sebelah IP: di halaman Blokir mengisi panelnya lalu langsung memeriksa, di Lalu lintas membuka dialog.
+      // Ikon di sebelah IP membuka dialog pemiliknya, juga tautan di panel Blokir. Di dalam dialog Blokir, jawabannya di sebelah isiannya.
       const cek = e.target.closest('[data-cek-ip]')
-      if (!cek) return
-      if (dialog) return bukaPemilik(cek.dataset.cekIp)
-      f.ip.value = cek.dataset.cekIp
-      periksa()
-      if (matchMedia('(pointer: fine)').matches) f.ip.focus({ preventScroll: true }) // di ponsel jangan memunculkan papan ketik
-      f.scrollIntoView({ block: 'nearest' })
+      if (cek) return bukaPemilik(cek.dataset.cekIp)
+      if (!e.target.closest('[data-periksa]')) return
+      if (dialog) return periksa()
+      f.ip.value.trim() ? bukaPemilik(f.ip.value.trim()) : f.ip.focus()
     })
 
+    const kotak = document.getElementById('dialog-pemilik')
     const bukaPemilik = async (ip) => {
-      const kotak = document.getElementById('dialog-pemilik')
       const isikan = (isi) => kotak.querySelectorAll('[data-isi]').forEach((d) => {
         d.textContent = isi[d.dataset.isi] ?? ''
         d.parentElement.hidden = !d.textContent
@@ -194,42 +192,18 @@
   })
 
   // Semua dialog: tombol pembuka [data-dialog], tombol tutup, atau klik di luarnya.
-  document.querySelectorAll('[data-dialog]').forEach((t) => t.addEventListener('click', () => document.getElementById(t.dataset.dialog).showModal()))
-  document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => {
-    if (e.target === d || e.target.closest('[data-tutup]')) d.close()
-  }))
-
-  // Halaman Blokir: saring dan cari di daftar yang sudah tampil.
-  const saringan = document.querySelector('[data-saring-blokir]')
-  if (saringan) {
-    const cari = document.querySelector('[data-cari-blokir]')
-    const kosong = document.querySelector('[data-blokir-kosong]')
-    let jenis = ''
-    const saring = () => {
-      const kata = cari.value.trim().toLowerCase()
-      let ada = 0
-      for (const baris of document.getElementById(saringan.dataset.saringBlokir).tBodies[0].rows) {
-        baris.hidden = (jenis && !baris.dataset.jenis.split(' ').includes(jenis)) || ![...baris.cells].slice(1, 4).some((s) => s.textContent.toLowerCase().includes(kata))
-        ada += !baris.hidden
-        if (baris.hidden) baris.querySelector('[data-pilih]').checked = false // yang tidak terlihat tidak ikut ditindak
-      }
-      kosong.hidden = ada > 0
-      document.getElementById(saringan.dataset.saringBlokir).dispatchEvent(new Event('change', { bubbles: true }))
-    }
-    cari.addEventListener('input', saring)
-    saringan.addEventListener('click', (e) => {
-      const tombol = e.target.closest('.saring button') // tombol Buka semua ada di bilah yang sama
-      if (!tombol) return
-      jenis = tombol.value
-      saringan.querySelectorAll('.saring button').forEach((b) => b.setAttribute('aria-pressed', b === tombol))
-      saring()
-    })
-  }
+  document.addEventListener('click', (e) => {
+    const buka = e.target.closest('[data-dialog]')
+    if (buka) return document.getElementById(buka.dataset.dialog).showModal()
+    const dialog = e.target.closest('dialog')
+    if (dialog && (e.target === dialog || e.target.closest('[data-tutup]'))) dialog.close()
+  })
 
   // Halaman Pemeriksaan: cari di daftar temuan, mis. nama folder, lalu Pilih semua hanya mengenai yang tampil.
-  const cariTemuan = document.querySelector('[data-cari-temuan]')
-  cariTemuan?.addEventListener('input', () => {
-    const kata = cariTemuan.value.trim().toLowerCase()
+  const cariTemuan = () => {
+    const isian = document.querySelector('[data-cari-temuan]')
+    if (!isian) return
+    const kata = isian.value.trim().toLowerCase()
     let ada = 0
     document.querySelectorAll('.temuan>li').forEach((baris) => {
       const kotak = baris.querySelector('[data-pilih]')
@@ -238,61 +212,76 @@
       if (baris.hidden) kotak.checked = false // yang tidak terlihat tidak ikut ditindak
     })
     document.querySelector('[data-temuan-kosong]').hidden = ada > 0
-    document.querySelector('.temuan').dispatchEvent(new Event('change', { bubbles: true }))
-  })
+    document.querySelectorAll('[data-massal]').forEach(aturMassal)
+  }
+  document.addEventListener('input', (e) => e.target.matches('[data-cari-temuan]') && cariTemuan())
 
   // Halaman Blokir dan Pemeriksaan: centang beberapa baris, lalu satu tindakan untuk semuanya dari bilah di bawah daftarnya.
-  document.querySelectorAll('[data-massal]').forEach((bilah) => {
-    const kartu = bilah.closest('.kartu')
-    const semua = kartu.querySelector('[data-pilih-semua]')
+  // Bila daftarnya beberapa halaman, setelah satu halaman tercentang ditawarkan [data-cocok]: semua yang cocok dengan saringannya.
+  const angka = (n) => n.toLocaleString('id-ID')
+  const terlihat = (bilah) => [...bilah.closest('.kartu').querySelectorAll(':is(tr,li):not([hidden]) [data-pilih]')]
+  // Beberapa disebut namanya; bila banyak, jumlahnya per folder (bila barisnya punya data-induk).
+  const sebut = (kena) => {
+    if (kena.length <= 5 || !('induk' in kena[0].dataset)) return kena.slice(0, 5).map((k) => k.dataset.pilih).join(', ') + (kena.length > 5 ? `, dan ${angka(kena.length - 5)} lainnya` : '')
+    const folder = new Map()
+    kena.forEach((k) => folder.set(k.dataset.induk, (folder.get(k.dataset.induk) ?? 0) + 1))
+    const urut = [...folder].sort((a, b) => b[1] - a[1])
+    return urut.slice(0, 8).map(([nama, n]) => `${nama} (${angka(n)})`).join(', ') + (urut.length > 8 ? `, dan ${angka(urut.length - 8)} folder lain` : '')
+  }
+  const aturMassal = (bilah) => {
+    const semua = bilah.closest('.kartu').querySelector('[data-pilih-semua]')
+    const cocok = bilah.querySelector('[data-cocok]')
     const gabungan = bilah.querySelector('[data-gabungan]')
-    const angka = (n) => n.toLocaleString('id-ID')
-    const terlihat = () => [...kartu.querySelectorAll(':is(tr,li):not([hidden]) [data-pilih]')]
-    // Beberapa disebut namanya; bila banyak, jumlahnya per folder (bila barisnya punya data-induk).
-    const sebut = (kena) => {
-      if (kena.length <= 5 || !('induk' in kena[0].dataset)) return kena.slice(0, 5).map((k) => k.dataset.pilih).join(', ') + (kena.length > 5 ? `, dan ${angka(kena.length - 5)} lainnya` : '')
-      const folder = new Map()
-      kena.forEach((k) => folder.set(k.dataset.induk, (folder.get(k.dataset.induk) ?? 0) + 1))
-      const urut = [...folder].sort((a, b) => b[1] - a[1])
-      return urut.slice(0, 8).map(([nama, n]) => `${nama} (${angka(n)})`).join(', ') + (urut.length > 8 ? `, dan ${angka(urut.length - 8)} folder lain` : '')
-    }
-    const segarkan = () => {
-      const kotak = terlihat()
-      const dipilih = kotak.filter((k) => k.checked)
+    const kotak = terlihat(bilah)
+    const dipilih = kotak.filter((k) => k.checked)
+    if (semua) {
       semua.checked = dipilih.length > 0 && dipilih.length === kotak.length
       semua.indeterminate = dipilih.length > 0 && !semua.checked
-      bilah.hidden = !dipilih.length
-      bilah.querySelector('[data-jumlah]').textContent = angka(dipilih.length)
-      if (gabungan) gabungan.value = dipilih.map((k) => k.value).join()
-      bilah.querySelectorAll('[data-tindakan]').forEach((t) => {
-        const { kecuali, judul, pesan, sisa } = t.dataset
-        const kena = dipilih.filter((k) => !kecuali || !(kecuali in k.dataset))
-        t.disabled = !kena.length
-        t.dataset.yakin = judul.replace(':n', angka(kena.length))
-        if (pesan) t.dataset.catatan = pesan + (kena.length < dipilih.length ? ` ${sisa.replace(':n', angka(dipilih.length - kena.length))}` : '')
-        t.dataset[bilah.dataset.massal] = kena.length ? sebut(kena) : ''
-      })
     }
-    const aturSemua = (centang) => terlihat().forEach((k) => { k.checked = centang })
-    kartu.addEventListener('change', (e) => {
-      if (e.target === semua) aturSemua(semua.checked)
-      segarkan()
+    const semuaHalaman = Boolean(cocok && semua.checked && bilah.hasAttribute('data-semua-halaman'))
+    bilah.toggleAttribute('data-semua-halaman', semuaHalaman)
+    if (cocok) {
+      cocok.hidden = semuaHalaman || !semua.checked
+      bilah.elements.semua.disabled = !semuaHalaman
+    }
+    const jumlah = semuaHalaman ? Number(cocok.dataset.cocok) : dipilih.length
+    bilah.hidden = !jumlah
+    bilah.querySelector('[data-jumlah]').textContent = angka(jumlah)
+    if (gabungan) gabungan.value = dipilih.map((k) => k.value).join()
+    bilah.querySelectorAll('[data-tindakan]').forEach((t) => {
+      const { kecuali, judul, pesan, sisa } = t.dataset
+      const kena = dipilih.filter((k) => !kecuali || !(kecuali in k.dataset))
+      const n = semuaHalaman ? jumlah - (kecuali ? Number(cocok.dataset[kecuali]) : 0) : kena.length
+      t.disabled = !n
+      t.dataset.yakin = judul.replace(':n', angka(n))
+      if (pesan) t.dataset.catatan = pesan + (n < jumlah ? ` ${sisa.replace(':n', angka(jumlah - n))}` : '')
+      t.dataset[bilah.dataset.massal] = !n ? '' : semuaHalaman ? cocok.dataset.sebutan : sebut(kena)
     })
-    bilah.querySelector('[data-batal-pilih]').addEventListener('click', () => {
-      aturSemua(false)
-      segarkan()
-      semua.focus()
-    })
-    segarkan()
+  }
+  const aturSemua = (bilah, centang) => terlihat(bilah).forEach((k) => { k.checked = centang })
+  document.addEventListener('change', (e) => {
+    const bilah = e.target.matches('[data-pilih],[data-pilih-semua]') && e.target.closest('.kartu').querySelector('[data-massal]')
+    if (!bilah) return
+    if (e.target.matches('[data-pilih-semua]')) aturSemua(bilah, e.target.checked)
+    aturMassal(bilah)
   })
+  document.addEventListener('click', (e) => {
+    const tombol = e.target.closest('[data-cocok],[data-batal-pilih]')
+    if (!tombol) return
+    const bilah = tombol.closest('[data-massal]')
+    if (tombol.matches('[data-cocok]')) bilah.setAttribute('data-semua-halaman', '')
+    else aturSemua(bilah, false)
+    aturMassal(bilah)
+    ;(tombol.matches('[data-cocok]') ? bilah.querySelector('[data-batal-pilih]') : bilah.closest('.kartu').querySelector('[data-pilih-semua]')).focus()
+  })
+  document.querySelectorAll('[data-massal]').forEach(aturMassal)
 
   // Lalu lintas: satu baris per kejadian, isi lengkapnya dibuka dengan tombol panah.
   const rincian = (baris, buka) => {
     baris.classList.toggle('buka', buka)
     baris.querySelector('[data-rincian]').setAttribute('aria-expanded', buka)
   }
-  const bukaSemua = document.querySelector('[data-semua-rincian]')
-  const tombolSemua = [...document.querySelectorAll('[data-semua-rincian]')]
+  const tombolSemua = () => [...document.querySelectorAll('[data-semua-rincian]')]
   const lingkup = (tombol) => tombol.closest('.kartu') ?? document // di halaman Blokir hanya baris di kartunya sendiri
   const tandai = (tombol, buka) => {
     tombol.setAttribute('aria-pressed', buka)
@@ -303,13 +292,16 @@
     if (!baris) return
     rincian(baris, !baris.classList.contains('buka'))
     // Semua barisnya sudah ditutup satu per satu: tidak ada lagi yang bisa ditutup.
-    tombolSemua.forEach((t) => lingkup(t).querySelector('tr.buka') || tandai(t, false))
+    tombolSemua().forEach((t) => lingkup(t).querySelector('tr.buka') || tandai(t, false))
   })
-  tombolSemua.forEach((tombol) => tombol.addEventListener('click', () => {
-    const buka = tombol.getAttribute('aria-pressed') !== 'true'
+  const aturRincian = (tombol, buka) => {
     tandai(tombol, buka)
     lingkup(tombol).querySelectorAll('[data-rincian]').forEach((b) => rincian(b.closest('tr'), buka))
-  }))
+  }
+  document.addEventListener('click', (e) => {
+    const tombol = e.target.closest('[data-semua-rincian]')
+    if (tombol) aturRincian(tombol, tombol.getAttribute('aria-pressed') !== 'true')
+  })
 
   // Arti status code: dari tombolnya, atau dari kode di sebuah baris (langsung ke kode itu).
   const status = document.getElementById('dialog-status')
@@ -352,7 +344,9 @@
     if (!isian) return
     const ke = Math.min(Math.max(parseInt(isian.value, 10) || Number(isian.defaultValue), 1), Number(isian.max))
     isian.value = ke
-    if (ke !== Number(isian.defaultValue)) location.href = isian.dataset.lompat.replace('987654321', ke)
+    if (ke === Number(isian.defaultValue)) return
+    const alamat = isian.dataset.lompat.replace('987654321', ke)
+    isian.closest('[data-bagian]') ? bukaDaftar(alamat) : (location.href = alamat)
   })
 
   // Unduhan: tidak bisa lebih dari catatan yang ada, juga setelah daftarnya bertambah.
@@ -364,54 +358,127 @@
     menu.querySelector('[data-maks]').textContent = jumlah.toLocaleString('id')
   }
 
-  // Pemeriksaan: servernya bekerja sedikit demi sedikit, dan halaman ini meminta langkah berikutnya sampai selesai.
-  document.querySelector('[data-periksa-situs]')?.addEventListener('submit', async (e) => {
-    e.preventDefault()
-    const formulir = e.currentTarget
-    const kotak = document.querySelector('[data-kemajuan]')
-    // Selama berkasnya masih didata, jumlahnya belum diketahui: batangnya bergerak tanpa angka.
-    const maju = (persen) => {
-      kotak.querySelector('[data-persen]').textContent = persen === null ? '' : `${persen}%`
-      persen === null ? kotak.querySelector('progress').removeAttribute('value') : (kotak.querySelector('progress').value = persen)
+  // Bandingkan kiriman server yang baru dengan yang lama, lalu ubah di layar hanya yang berbeda. Jadi balon grafik, tabel yang
+  // dibuka, dan pilihan di layar tidak terganggu. Baris daftar (utuh) diganti seluruhnya, supaya centangnya tidak pindah ke baris lain.
+  const samakan = (kini, lama, baru, utuh) => {
+    if (lama.isEqualNode(baru)) return
+    if (lama.nodeName !== baru.nodeName || kini.nodeName !== lama.nodeName || (utuh && lama.matches?.('tr,li,details'))) return kini.replaceWith(document.importNode(baru, true))
+    if (lama.nodeType === Node.TEXT_NODE) {
+      kini.data = baru.data
+      return
     }
-    maju(null)
-    const lepas = kunci() // halaman ini yang menjalankannya, jadi meninggalkannya menghentikan pemeriksaan
-    kotak.hidden = false
-    const isi = new FormData(formulir)
+    for (const { name } of [...lama.attributes, ...baru.attributes]) {
+      const nilai = baru.getAttribute(name)
+      if (lama.getAttribute(name) === nilai) continue
+      nilai === null ? kini.removeAttribute(name) : kini.setAttribute(name, nilai)
+    }
+    if (lama.childNodes.length !== baru.childNodes.length || kini.childNodes.length !== lama.childNodes.length) return kini.replaceChildren(...document.importNode(baru, true).childNodes)
+    const isi = [...kini.childNodes]
+    lama.childNodes.forEach((anak, i) => samakan(isi[i], anak, baru.childNodes[i], utuh))
+  }
+  const samakanSemua = (server, atribut, sumber, lewati) => {
+    for (const [kotak, lama] of server) {
+      const baru = sumber.querySelector(`[${atribut}="${kotak.getAttribute(atribut)}"]`)
+      if (!baru || lewati?.(kotak)) continue
+      samakan(kotak, lama, baru, atribut === 'data-bagian')
+      server.set(kotak, baru)
+    }
+  }
+  // Session-nya mungkin baru dibuat lagi oleh "Ingat saya": formulir yang sudah terbuka ikut memakai token yang baru.
+  const pakaiTanda = (tanda) => tanda && document.querySelectorAll('[name=_token]').forEach((i) => { i.value = tanda })
+
+  // Ambil halaman ini lagi dari server (atau kirim formulirnya dulu), lalu ganti [data-bagian]-nya tanpa memuat ulang. Hasilnya
+  // alamat akhirnya, atau null bila sudah didahului permintaan yang lebih baru.
+  const daftarBlokir = document.querySelector('[data-daftar]')
+  let daftarSemula = daftarBlokir?.dataset.daftar
+  let urutan = 0
+  const muat = async (alamat, kiriman) => {
+    const ini = ++urutan
+    const r = await fetch(alamat, { ...kiriman, headers: { Accept: 'text/html' } })
+    if (r.status === 404 || r.status === 419) throw new Error('Sesi berakhir. Masuk lagi lewat link login Anda.')
+    if (!r.ok) throw new Error(`Server menjawab ${r.status}. Coba lagi sebentar lagi.`)
+    const baru = new DOMParser().parseFromString(await r.text(), 'text/html')
+    if (ini !== urutan) return null
+    if (baru.body.dataset.versi !== document.body.dataset.versi) { // skrip di halaman ini milik versi yang lama
+      removeEventListener('beforeunload', tahan)
+      location.reload()
+      return null
+    }
+
+    samakanSemua(angkaServer, 'data-angka', baru)
+    samakanSemua(bagianServer, 'data-bagian', baru)
+    pakaiTanda(baru.querySelector('[name=_token]')?.value)
+    baru.querySelectorAll('[data-toasts]>li').forEach((t) => threatwatchToast.tambah(document.importNode(t, true)))
+    threatwatchPilihan()
+    cariTemuan()
+    document.querySelectorAll('[data-massal]').forEach((bilah) => {
+      bilah.removeAttribute('data-semua-halaman')
+      aturMassal(bilah)
+    })
+    tombolSemua().forEach((t) => t.getAttribute('aria-pressed') === 'true' && aturRincian(t, true))
+    if (daftarBlokir) {
+      daftarSemula = daftarBlokir.dataset.daftar
+      document.querySelector('[data-daftar-baru]').hidden = true
+    }
+    lanjutkan()
+    return r.url
+  }
+  const gagal = (galat) => threatwatchToast.galat('Belum berhasil', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
+
+  // Halaman Blokir: berpindah halaman, menyaring, dan mencari hanya mengganti daftarnya.
+  const bukaDaftar = async (alamat) => {
+    const isi = document.querySelector('[data-bagian=aktif]')
+    const ini = urutan + 1
+    isi.setAttribute('aria-busy', true)
     try {
-      for (;;) {
-        const r = await fetch(formulir.action, { method: 'POST', body: isi, headers: { Accept: 'application/json' } })
-        if (r.status === 404 || r.status === 419) throw new Error('Sesi berakhir. Masuk lagi lewat link login Anda.')
-        const kini = r.ok ? await r.json() : { galat: `Server menjawab ${r.status}. Coba lagi, atau jalankan php artisan threatwatch:scan.` }
-        if (kini.galat) throw new Error(kini.galat)
-        kotak.querySelector('[data-kerja]').textContent = kini.kerja
-        maju(kini.persen)
-        if (kini.selesai) {
-          lepas()
-          return location.reload()
-        }
-      }
+      const jadi = await muat(alamat)
+      if (!jadi) return
+      history.replaceState(null, '', jadi)
+      const kartu = isi.closest('.kartu')
+      if (kartu.getBoundingClientRect().top < 58) kartu.scrollIntoView() // tertutup kepala halaman
     } catch (galat) {
-      lepas()
-      kotak.hidden = true
-      threatwatchToast.galat('Pemeriksaan terhenti', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
+      gagal(galat)
+    } finally {
+      if (ini === urutan) isi.removeAttribute('aria-busy')
     }
-  })
+  }
+  const cariBlokir = document.querySelector('[data-cari-blokir]')
+  if (cariBlokir) {
+    let menunggu
+    const cari = () => {
+      clearTimeout(menunggu)
+      const u = new URL(location.href)
+      const kata = cariBlokir.cari.value.trim()
+      if (kata === (u.searchParams.get('cari') ?? '')) return
+      u.searchParams.delete('halaman')
+      kata ? u.searchParams.set('cari', kata) : u.searchParams.delete('cari')
+      bukaDaftar(u)
+    }
+    cariBlokir.addEventListener('input', () => {
+      clearTimeout(menunggu)
+      menunggu = setTimeout(cari, 300)
+    })
+    cariBlokir.addEventListener('submit', (e) => {
+      e.preventDefault()
+      cari()
+    })
+    document.addEventListener('click', (e) => {
+      const tautan = e.target.closest('[data-bagian] :is(.nomor,.saring) a[href],[data-daftar-baru]')
+      if (!tautan || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return // tab baru tetap bisa
+      e.preventDefault()
+      const u = new URL(tautan.matches('[data-daftar-baru]') ? location.href : tautan.href)
+      if (tautan.matches('[data-daftar-baru]')) u.searchParams.delete('halaman')
+      bukaDaftar(u)
+    })
+  }
 
-  // Pertanyaan ke packagist.org atau GitHub bisa beberapa detik: tombolnya berputar, dan tidak bisa ditekan dua kali.
-  document.querySelectorAll('[data-sekali]').forEach((f) => f.addEventListener('submit', () => {
-    const tombol = f.querySelector('button')
-    tombol.classList.add('sibuk')
-    setTimeout(() => { tombol.disabled = true }) // setelah formulirnya terkirim
-  }))
-
-  // Selama paketnya diperbarui atau dikembalikan, dan selama pemeriksaan, tindakan lain di halaman ini dimatikan, dan
-  // peramban meminta konfirmasi sebelum halamannya dimuat ulang atau ditinggalkan. Mengembalikan fungsi yang membukanya lagi.
+  // Selama paketnya diperbarui atau dikembalikan, dan selama pemeriksaan, tindakan lain di halaman ini dimatikan. Yang lama juga
+  // membuat peramban meminta konfirmasi sebelum halamannya dimuat ulang atau ditinggalkan. Mengembalikan fungsi yang membukanya lagi.
   const tahan = (e) => {
     e.preventDefault()
     e.returnValue = '' // Chrome dan Safari yang lama
   }
-  const kunci = () => {
+  const kunci = (lama = true) => {
     const tombol = [...document.querySelectorAll('#isi :is(button:not([type=button]),button[data-dialog],input[type=checkbox]):not(:disabled)')]
     const tautan = [...document.querySelectorAll('#isi a.tombol[href]')].map((a) => [a, a.getAttribute('href')])
     tombol.forEach((t) => { t.disabled = true })
@@ -419,7 +486,7 @@
       a.removeAttribute('href')
       a.setAttribute('aria-disabled', true)
     })
-    addEventListener('beforeunload', tahan)
+    if (lama) addEventListener('beforeunload', tahan)
     tunda = Infinity
     return () => {
       tunda = 0
@@ -428,8 +495,66 @@
         a.setAttribute('href', alamat)
         a.removeAttribute('aria-disabled')
       })
+      document.querySelectorAll('[data-massal]').forEach(aturMassal) // tombolnya mati bila tidak ada yang bisa ditindak
       removeEventListener('beforeunload', tahan)
     }
+  }
+  // Barisnya mungkin sudah diganti: pengguna papan ketik kembali ke tombol yang sama di isi yang baru.
+  const kembaliKe = (f, tombol) => {
+    if (document.activeElement !== document.body) return
+    const tuju = tombol.isConnected ? tombol : document.querySelector(`#isi form[action="${f.getAttribute('action')}"] button`)
+    tuju?.focus({ preventScroll: true })
+  }
+
+  // Pemeriksaan: servernya bekerja sedikit demi sedikit, dan halaman ini meminta langkah berikutnya sampai selesai.
+  const periksaSitus = async (f) => {
+    const kotak = document.querySelector('[data-kemajuan]')
+    // Selama berkasnya masih didata, jumlahnya belum diketahui: batangnya bergerak tanpa angka.
+    const maju = (persen) => {
+      kotak.querySelector('[data-persen]').textContent = persen === null ? '' : `${persen}%`
+      persen === null ? kotak.querySelector('progress').removeAttribute('value') : (kotak.querySelector('progress').value = persen)
+    }
+    maju(null)
+    kotak.querySelector('[data-kerja]').textContent = 'Mendata berkas'
+    kotak.querySelector('[data-tetap]').hidden = true
+    const isi = new FormData(f)
+    const tombol = f.querySelector('button')
+    const lepas = kunci() // halaman ini yang menjalankannya, jadi meninggalkannya menghentikan pemeriksaan
+    kotak.hidden = false
+    try {
+      for (;;) {
+        const r = await fetch(f.action, { method: 'POST', body: isi, headers: { Accept: 'application/json' } })
+        if (r.status === 404 || r.status === 419) throw new Error('Sesi berakhir. Masuk lagi lewat link login Anda.')
+        const kini = r.ok ? await r.json() : { galat: `Server menjawab ${r.status}. Coba lagi, atau jalankan php artisan threatwatch:scan.` }
+        if (kini.galat) throw new Error(kini.galat)
+        kotak.querySelector('[data-kerja]').textContent = kini.kerja
+        maju(kini.persen)
+        if (kini.selesai) break
+      }
+      await muat(location.href)
+    } catch (galat) {
+      threatwatchToast.galat('Pemeriksaan terhenti', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
+    }
+    lepas()
+    kotak.hidden = true
+    kembaliKe(f, tombol)
+  }
+
+  // Formulir [data-lunak]: dikirim tanpa memuat ulang halaman. Pertanyaan ke packagist.org atau GitHub bisa beberapa detik, jadi
+  // tombolnya berputar selama itu.
+  const kirimLunak = async (f, tombol) => {
+    const isi = new FormData(f)
+    const alamat = tombol.hasAttribute('formaction') ? tombol.formAction : f.action
+    const lepas = kunci(false)
+    tombol.classList.add('sibuk')
+    try {
+      await muat(alamat, { method: 'POST', body: isi })
+    } catch (galat) {
+      gagal(galat)
+    }
+    lepas()
+    tombol.classList.remove('sibuk')
+    kembaliKe(f, tombol)
   }
 
   // Prosesnya berjalan di server; halaman ini hanya menanyakannya. Saat paketnya ditukar, jawabannya 503.
@@ -444,8 +569,16 @@
         if (r.ok) {
           const kini = await r.json()
           if (kini.selesai) {
+            if (kini.versi !== document.body.dataset.versi) { // Threatwatch sendiri yang berganti, termasuk skrip ini
+              lepas()
+              return location.reload()
+            }
+            await muat(location.href)
             lepas()
-            return location.reload()
+            document.querySelector('[data-kemajuan]').hidden = true
+            const kartu = document.getElementById('pembaruan')
+            kartu?.removeAttribute('hidden')
+            return kartu?.scrollIntoView({ block: 'nearest' })
           }
           kotak.querySelector('[data-kerja]').textContent = kini.kerja
           kotak.querySelector('[data-persen]').textContent = `${kini.persen}%`
@@ -456,16 +589,20 @@
     }
     setTimeout(tanya, 700)
   }
-  const pembaruan = document.querySelector('[data-pembaruan]')
-  if (pembaruan) ikuti(pembaruan, kunci())
+  // Halamannya dibuka, atau isinya diganti, saat pembaruannya sedang berjalan.
+  let diikuti
+  const lanjutkan = () => {
+    const pembaruan = document.querySelector('[data-pembaruan]')
+    if (!pembaruan || pembaruan === diikuti) return
+    diikuti = pembaruan
+    ikuti(pembaruan, kunci())
+  }
+  lanjutkan()
 
   // Tombol Perbarui, Pasang, dan Kembalikan dikirim tanpa pindah halaman: peramban hanya mau meminta konfirmasi di halaman
   // yang pernah diklik.
-  document.querySelectorAll('[data-proses]').forEach((f) => f.addEventListener('submit', async (e) => {
-    if (e.submitter?.hasAttribute('formaction')) return // Batal
-    e.preventDefault()
+  const mulaiProses = async (f, tombol) => {
     const isi = new FormData(f)
-    const tombol = e.submitter ?? f.querySelector('button:not([type=button])')
     const lepas = kunci()
     tombol.disabled = true
     let jawab
@@ -476,9 +613,9 @@
       jawab = { message: 'Server tidak menjawab dengan benar. Muat ulang halaman ini untuk melihat keadaannya.' }
     }
     const dialog = f.closest('dialog')
+    if (jawab || dialog) tombol.disabled = false // yang di halaman tetap mati sampai prosesnya selesai
     if (jawab) {
       lepas()
-      tombol.disabled = false
       if (jawab.errors?.sandi) { // di sebelah isiannya, karena toast tertutup dialog
         f.sandi.setCustomValidity(jawab.errors.sandi[0])
         f.sandi.addEventListener('input', () => f.sandi.setCustomValidity(''), { once: true })
@@ -488,38 +625,32 @@
       return threatwatchToast.galat('Belum dimulai', jawab.message)
     }
     dialog?.close()
+    f.reset() // sandinya tidak tertinggal di dialog
     document.getElementById('pembaruan')?.setAttribute('hidden', '')
     const kotak = document.querySelector('[data-kemajuan]')
     kotak.querySelector('[data-kerja]').textContent = 'Memulai'
+    kotak.querySelector('[data-persen]').textContent = ''
     kotak.querySelector('progress').removeAttribute('value')
     kotak.querySelector('[data-tetap]').hidden = kotak.hidden = false
     kotak.scrollIntoView({ block: 'center' })
     ikuti(kotak, lepas)
-  }))
-
-  // Perbarui data otomatis (Pengaturan): server hanya mengirim potongan [data-angka] milik halaman ini. Yang diganti hanya yang
-  // berbeda dari kiriman sebelumnya, jadi balon grafik, tabel yang dibuka, dan pilihan di layar tidak terganggu.
-  const samakan = (kini, lama, baru) => {
-    if (lama.isEqualNode(baru)) return
-    if (lama.nodeName !== baru.nodeName) return kini.replaceWith(document.importNode(baru, true))
-    if (lama.nodeType === Node.TEXT_NODE) {
-      kini.data = baru.data
-      return
-    }
-    for (const { name } of [...lama.attributes, ...baru.attributes]) {
-      const nilai = baru.getAttribute(name)
-      if (lama.getAttribute(name) === nilai) continue
-      nilai === null ? kini.removeAttribute(name) : kini.setAttribute(name, nilai)
-    }
-    if (lama.childNodes.length !== baru.childNodes.length) return kini.replaceChildren(...document.importNode(baru, true).childNodes)
-    const isi = [...kini.childNodes]
-    lama.childNodes.forEach((anak, i) => samakan(isi[i], anak, baru.childNodes[i]))
   }
+
+  document.addEventListener('submit', (e) => {
+    const f = e.target
+    const tombol = e.submitter ?? f.querySelector('button:not([type=button])')
+    const kerja = f.matches('[data-periksa-situs]') ? periksaSitus
+      : f.matches('[data-lunak]') || tombol?.matches('[data-lunak]') ? kirimLunak
+        : f.matches('[data-proses]') ? mulaiProses : null
+    if (!kerja) return
+    e.preventDefault()
+    kerja(f, tombol)
+  })
+
+  // Perbarui data otomatis (Pengaturan): server hanya mengirim potongan [data-angka] milik halaman ini.
   const sisi = document.querySelector('[data-angka-langsung]')
   if (sisi) {
     const denyut = nadi.querySelector('.denyut')
-    const daftarBlokir = document.querySelector('[data-daftar]')
-    const daftarSemula = daftarBlokir?.dataset.daftar
     let sibuk = false
     const kabarkan = (putus) => {
       denyut.classList.toggle('putus', Boolean(putus))
@@ -539,16 +670,9 @@
         if (!r.ok) throw new Error(r.status)
         const kiriman = document.createElement('template')
         kiriman.innerHTML = await r.text()
-        for (const [kotak, lama] of angkaServer) {
-          const baru = kiriman.content.querySelector(`[data-angka="${kotak.dataset.angka}"]`)
-          // Yang punya tombol menunggu selama sedang ditunjuk, supaya barisnya tidak bergeser tepat saat ditekan.
-          if (!baru || (kotak.querySelector('button') && kotak.matches(':hover,:has(:focus-visible)'))) continue
-          samakan(kotak, lama, baru)
-          angkaServer.set(kotak, baru)
-        }
-        // Session-nya mungkin baru dibuat lagi oleh "Ingat saya": formulir yang sudah terbuka ikut memakai token yang baru.
-        const tanda = kiriman.content.querySelector('[data-tanda]')?.dataset.tanda
-        if (tanda) document.querySelectorAll('[name=_token]').forEach((i) => { i.value = tanda })
+        // Yang punya tombol menunggu selama sedang ditunjuk, supaya barisnya tidak bergeser tepat saat ditekan.
+        samakanSemua(angkaServer, 'data-angka', kiriman.content, (kotak) => kotak.querySelector('button') && kotak.matches(':hover,:has(:focus-visible)'))
+        pakaiTanda(kiriman.content.querySelector('[data-tanda]')?.dataset.tanda)
         if (daftarBlokir) document.querySelector('[data-daftar-baru]').hidden = daftarBlokir.dataset.daftar === daftarSemula
         kabarkan()
       } catch {
@@ -604,7 +728,7 @@
       aturUnduhan(data.jumlah)
       document.querySelector('[data-kosong]')?.remove()
       daftar.insertAdjacentHTML('afterbegin', data.html)
-      if (bukaSemua.getAttribute('aria-pressed') === 'true') daftar.querySelectorAll('tr:not(.buka)').forEach((b) => rincian(b, true))
+      if (tombolSemua()[0].getAttribute('aria-pressed') === 'true') daftar.querySelectorAll('tr:not(.buka)').forEach((b) => rincian(b, true))
       while (daftar.rows.length > Number(daftar.dataset.batas)) daftar.lastElementChild.remove()
       const nomor = document.querySelector('[data-nomor]')
       if (!nomor) daftar.closest('.kartu').insertAdjacentHTML('beforeend', data.nomor)

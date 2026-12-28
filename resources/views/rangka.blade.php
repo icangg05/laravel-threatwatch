@@ -6,12 +6,12 @@
 <head>
   @include('threatwatch::kepala', ['judul' => $__env->yieldContent('judul')])
 </head>
-<body class="berpanel">
+<body class="berpanel" data-versi="{{ \Threatwatch\Threatwatch::VERSI }}">
   <a class="lompat" href="#isi">Langsung ke isi</a>
 
   <header class="bilah">
     <button type="button" class="polos" data-buka-menu aria-expanded="false" aria-controls="sisi" aria-label="Buka menu">@include('threatwatch::ikon', ['nama' => 'menu'])</button>
-    <img src="{{ $t['logo'] ?: \Threatwatch\Tampilan::logo() }}" alt=""><b>Threatwatch</b>
+    <a href="{{ route('threatwatch.ringkasan') }}" title="Ke Ringkasan"><img src="{{ $t['logo'] ?: \Threatwatch\Tampilan::logo() }}" alt=""><b>Threatwatch</b></a>
   </header>
 
   <aside class="sisi" id="sisi" @if ($langsung) data-angka-langsung="{{ route('threatwatch.angka', ['halaman' => $halaman]) }}" @endif>
@@ -59,6 +59,6 @@
     </dialog>
   @endif
   @yield('dialog')
-  <script>{!! \Threatwatch\Tampilan::berkas('js/bersama.js') !!};{!! \Threatwatch\Tampilan::berkas('js/isian.js') !!};{!! \Threatwatch\Tampilan::berkas('js/dasbor.js') !!}</script>
+  <script>{!! \Threatwatch\Tampilan::berkas('js/bersama.js') !!};{!! \Threatwatch\Tampilan::berkas('js/dasbor.js') !!};{!! \Threatwatch\Tampilan::berkas('js/isian.js') !!}</script>
 </body>
 </html>

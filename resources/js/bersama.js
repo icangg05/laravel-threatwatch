@@ -1,14 +1,16 @@
 // Dipakai dasbor dan halaman masuk: ganti tema, tampilkan kata sandi, dan toast.
 document.querySelector('[data-ganti-tema]').addEventListener('click', () => threatwatchTema.ganti())
 
-document.querySelectorAll('[data-lihat]').forEach((tombol) => tombol.addEventListener('click', () => {
+document.addEventListener('click', (e) => {
+  const tombol = e.target.closest('[data-lihat]')
+  if (!tombol) return
   const isian = document.getElementById(tombol.getAttribute('aria-controls'))
   const lihat = isian.type === 'password'
   isian.type = lihat ? 'text' : 'password'
   tombol.setAttribute('aria-pressed', lihat)
   tombol.title = lihat ? 'Sembunyikan' : 'Tampilkan'
   tombol.setAttribute('aria-label', tombol.getAttribute('aria-label').replace(/^\S+/, tombol.title))
-}))
+})
 
 // Toast bertumpuk di atas tengah: yang terbaru paling depan, melebar saat ditunjuk, dan digeser ke atas untuk menutup.
 // Kabar baik hilang sendiri; galat menunggu ditutup.
@@ -63,16 +65,21 @@ window.threatwatchToast = (() => {
   susun()
   document.fonts?.ready.then(susun)
 
+  const tambah = (toast) => {
+    wadah.append(toast)
+    pasang(toast)
+    susun()
+    return toast
+  }
+
   return {
     tutup,
+    tambah, // kiriman server dari halaman yang diambil tanpa memuat ulang
     galat(judul, pesan) {
       const toast = wadah.querySelector('template').content.firstElementChild.cloneNode(true)
       toast.querySelector('b').textContent = judul
       toast.querySelector('p').textContent = pesan
-      wadah.append(toast)
-      pasang(toast)
-      susun()
-      return toast
+      return tambah(toast)
     },
   }
 })()

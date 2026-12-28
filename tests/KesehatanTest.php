@@ -261,7 +261,8 @@ class KesehatanTest extends TestCase
     $this->sebagaiAdmin();
     $this->get('/threatwatch/pemeriksaan')->assertOk()->assertSee('untuk 7 paket yang terpasang')->assertSee('Versi 1.10.2 sudah tersedia.');
     while (! $this->post('/threatwatch/pemeriksaan/langkah')->json('selesai'));
-    $this->get('/threatwatch/pemeriksaan')->assertSee('untuk 7 paket yang terpasang');
+    $this->get('/threatwatch/pemeriksaan')->assertSee('untuk 7 paket yang terpasang')->assertSee('berkas selesai diperiksa.');
+    $this->get('/threatwatch/pemeriksaan')->assertDontSee('berkas selesai diperiksa.');
   }
 
   public function test_setelan_aplikasi(): void

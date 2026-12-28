@@ -345,6 +345,30 @@ class PenjagaTest extends TestCase
     $this->get('/wp-login.php')->assertForbidden();
   }
 
+  public function test_config_json_yang_diminta_ulang_oleh_halamannya_dihitung_sekali(): void
+  {
+    $this->lindungi();
+    foreach (range(1, 6) as $i) {
+      $this->get('/config.json')->assertNotFound();
+    }
+    $this->get('/')->assertOk();
+    $this->get('/composer.json')->assertNotFound();
+    $this->get('/composer.json')->assertForbidden();
+  }
+
+  public function test_berkas_blokir_ditulis_utuh_dan_tanpa_sisa(): void
+  {
+    $daftar = app(DaftarBlokir::class);
+    $daftar->blokir('2404:c0:1:2:aaaa::1', 3600, 'Cari "webshell" (cache.php, dll)');
+    $daftar->blokir('2404:c0:1:2:aaaa::1', null, 'x', 'manual', 'Budi');
+    $berkas = array_map(basename(...), File::files(dirname($this->berkasBlokir('x'))));
+    $this->assertEqualsCanonicalizing(['2404:c0:1:2:aaaa::1', '2404:c0:1:2'], $berkas);
+    foreach ($berkas as $nama) {
+      $this->assertSame(['ip' => '2404:c0:1:2:aaaa::1', 'sampai' => null, 'alasan' => 'x'], json_decode(File::get($this->berkasBlokir($nama)), true));
+      $this->assertSame('0644', substr(sprintf('%o', fileperms($this->berkasBlokir($nama))), -4), 'Apache harus bisa melihatnya');
+    }
+  }
+
   public function test_kiriman_tamu_diperiksa_kiriman_admin_tidak(): void
   {
     $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);

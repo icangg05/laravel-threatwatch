@@ -51,10 +51,6 @@ final class DaftarBlokir
     if ($tolak = $this->alasanTidakBoleh($ip)) {
       return $tolak;
     }
-    // Permintaan lain yang datang bersamaan sudah memblokirnya: satu kejadian cukup satu hukuman dan satu kabar.
-    if ($sumber !== 'manual' && $this->periksa($ip)) {
-      return null;
-    }
     // Yang otomatis sudah diperiksa di Penilai. Pemeriksaannya lewat DNS, dan bisa beberapa detik per IP.
     if ($sumber === 'manual' && ! $terperiksa && $mesin = app(BotResmi::class)->milik($ip)) {
       return "Ini perayap asli $mesin, sudah diperiksa lewat DNS. Bila diblokir, situs ini bisa hilang dari pencarian $mesin.";
@@ -62,10 +58,18 @@ final class DaftarBlokir
 
     $sampai = $detik === null ? null : now()->addSeconds($detik);
     $jaring = AlamatIp::jaring($ip);
-    $isi = json_encode(['ip' => $ip, 'sampai' => $sampai?->getTimestamp(), 'alasan' => $alasan], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     Threatwatch::siapkan('blokir');
-    foreach (array_unique([$ip, $jaring]) as $nama) {
-      File::put($this->folder() . "/$nama", $isi, true);
+    // Permintaan lain yang datang bersamaan sudah memblokirnya: satu kejadian cukup satu hukuman, satu riwayat, dan satu kabar.
+    $duluan = $this->bergiliran(function () use ($ip, $jaring, $sampai, $alasan, $sumber) {
+      if ($sumber !== 'manual' && $this->periksa($ip)) {
+        return false;
+      }
+      $this->tulis($ip, $jaring, $sampai?->getTimestamp(), $alasan);
+
+      return true;
+    });
+    if (! $duluan) {
+      return null;
     }
 
     if ($sumber !== 'manual') {
@@ -164,12 +168,30 @@ final class DaftarBlokir
     Threatwatch::siapkan('blokir');
     $this->riwayat(function () {
       foreach (Blokir::aktif()->get() as $b) {
-        $isi = json_encode(['ip' => $b->ip, 'sampai' => $b->sampai?->getTimestamp(), 'alasan' => $b->alasan], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        foreach (array_unique([$b->ip, $b->jaring]) as $nama) {
-          File::put($this->folder() . "/$nama", $isi, true);
-        }
+        $this->tulis($b->ip, $b->jaring, $b->sampai?->getTimestamp(), $b->alasan);
       }
     });
+  }
+
+  /** Lewat berkas sementara, jadi permintaan lain tidak pernah membaca berkas yang baru terisi separuh. */
+  private function tulis(string $ip, string $jaring, ?int $sampai, string $alasan): void
+  {
+    $isi = json_encode(compact('ip', 'sampai', 'alasan'), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    foreach (array_unique([$ip, $jaring]) as $nama) {
+      File::replace($this->folder() . "/$nama", $isi, 0644);
+    }
+  }
+
+  /** Satu per satu, juga antara permintaan yang datang bersamaan. Bila kuncinya tidak bisa dibuat, tetap dikerjakan. */
+  private function bergiliran(callable $kerja): bool
+  {
+    $kunci = @fopen(Threatwatch::folder('blokir.kunci'), 'c');
+    $kunci && flock($kunci, LOCK_EX);
+    try {
+      return $kerja();
+    } finally {
+      $kunci && fclose($kunci);
+    }
   }
 
   private function baca(string $berkas): ?array

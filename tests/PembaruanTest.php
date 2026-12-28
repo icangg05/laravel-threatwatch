@@ -87,7 +87,7 @@ class PembaruanTest extends TestCase
     $kunci = fopen(Threatwatch::folder('pembaruan/kunci'), 'c');
     flock($kunci, LOCK_EX);
 
-    $this->getJson('/threatwatch/pemeriksaan/pembaruan')->assertExactJson(['selesai' => false, 'persen' => 48, 'kerja' => 'Memeriksa isi paket baru']);
+    $this->getJson('/threatwatch/pemeriksaan/pembaruan')->assertExactJson(['selesai' => false, 'persen' => 48, 'kerja' => 'Memeriksa isi paket baru', 'versi' => Threatwatch::VERSI]);
     $this->get('/threatwatch/pemeriksaan')->assertSee('data-pembaruan', false)->assertSee('Halaman ini boleh ditutup')->assertDontSee('data-dialog="dialog-kembalikan"', false);
     $this->post('/threatwatch/pemeriksaan/pembaruan/tutup');
     $this->assertFileExists(Threatwatch::folder('pembaruan/keadaan.json'), 'yang sedang berjalan tidak bisa ditutup');

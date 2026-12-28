@@ -33,11 +33,13 @@
     <progress max="100" aria-label="Kemajuan"></progress>
     <p class="redup kecil" data-tetap hidden>Prosesnya tetap berjalan di server walaupun halaman ini ditutup.</p>
   </div>
-  @if ($hasil['galat'] ?? null)<p class="kabar">{{ $hasil['galat'] }}</p>@endif
+  {{-- Isi [data-bagian] diganti tanpa memuat ulang halaman setelah sebuah tindakan (dasbor.js), hanya di bagian yang berubah. --}}
+  <div class="selubung" data-bagian="galat">@if ($hasil['galat'] ?? null)<p class="kabar">{{ $hasil['galat'] }}</p>@endif</div>
 
   <div class="tata-atur">
     <div>
-      @if ($pembaruan)@include('threatwatch::pembaruan', ['p' => $pembaruan])@endif
+      <div class="selubung" data-bagian="pembaruan">@if ($pembaruan)@include('threatwatch::pembaruan', ['p' => $pembaruan])@endif</div>
+      <div class="selubung" data-bagian="berkas">
       <section class="kartu">
         <div class="kartu-kepala"><div class="arti"><h2>Berkas berbahaya @if ($hasil)<span class="hitung">{{ $n($jumlahBahaya) }}</span>@endif</h2>
           <p class="redup kecil">{{ $hasil ? "{$n($hasil['banyak'])} berkas diperiksa, terakhir {$jam($hasil['waktu'])}." : 'Webshell, skrip asing, dan sisipan judi online.' }}</p></div>
@@ -107,7 +109,9 @@
         @endforeach
         @if ($berubah > count($hasil['berubah'] ?? []))<p class="redup kecil catatan dilewati">Dan {{ $n($berubah - count($hasil['berubah'])) }} berkas lain.</p>@endif
       </section>
+      </div>
 
+      <div class="selubung" data-bagian="paket">
       @if ($paket)
         <section class="kartu" id="paket">
           <div class="kartu-kepala"><div class="arti"><h2>Paket bercelah <span class="hitung">{{ count($paket) }}</span></h2><p class="redup kecil">Celahnya sudah diumumkan, jadi cara menembusnya bisa dicari siapa saja.</p></div>
@@ -131,9 +135,12 @@
           @endif
         </section>
       @endif
+      </div>
     </div>
 
-    <div><section class="kartu">
+    <div>
+    <div class="selubung" data-bagian="keadaan">
+    <section class="kartu">
       <div class="kartu-kepala"><div class="arti"><h2>Pembaruan</h2><p class="redup kecil">Masing-masing diperiksa dan dipasang terpisah.</p></div></div>
       <ul class="status tegak">
         @foreach ($versi as $kunci => $k)
@@ -141,7 +148,7 @@
             <div><b>{{ $k['judul'] }}</b><p>{{ $k['isi'] }} @if ($kunci === 'paket' && $paket)<a href="#paket">Lihat paketnya</a>@elseif ($kunci === 'rilis' && $k['keadaan'] === 'ingat')<a href="https://github.com/icangg05/laravel-threatwatch#memperbarui" target="_blank" rel="noopener noreferrer">Cara memperbarui</a>@endif</p>
               @if ($k['waktu'])<p class="kecil">Diperiksa {{ $jam($k['waktu']) }}</p>@endif
               <div class="aksi">
-                <form method="post" action="{{ route('threatwatch.pemeriksaan.versi', $kunci) }}" data-sekali>@csrf<button class="mini">@include('threatwatch::ikon', ['nama' => 'segarkan']){{ $kunci === 'paket' ? 'Periksa celah' : 'Periksa versi' }}</button></form>
+                <form method="post" action="{{ route('threatwatch.pemeriksaan.versi', $kunci) }}" data-lunak>@csrf<button class="mini">@include('threatwatch::ikon', ['nama' => 'segarkan']){{ $kunci === 'paket' ? 'Periksa celah' : 'Periksa versi' }}</button></form>
                 @if ($kunci === 'rilis' && $k['keadaan'] === 'ingat' && $bisaPerbarui)
                   <form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-proses>@csrf<input type="hidden" name="jenis" value="threatwatch"><button class="mini utama">Perbarui Threatwatch</button></form>
                 @endif
@@ -163,8 +170,10 @@
         @endforeach
       </ul>
     </section>
+    </div>
 
     {{-- Jarang dipakai, jadi dilipat. --}}
+    <div class="selubung" data-bagian="semula">
     @if ($bisaKembali || $terhapus)
       <details class="kartu semula">
         <summary>Kembalikan ke semula</summary>
@@ -180,11 +189,13 @@
       </details>
     @endif
     </div>
+    </div>
   </div>
 @endsection
 
 @section('dialog')
   @include('threatwatch::dialog-yakin', ['baris' => ['berkas' => 'Berkas', 'alasan' => 'Alasan']])
+  <div data-bagian="kembalikan">
   @if ($cadangan)
     <dialog id="dialog-kembalikan" aria-labelledby="tw-judul-kembalikan">
       <div class="dialog-kepala"><h2 id="tw-judul-kembalikan">Kembalikan paket yang lama?</h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
@@ -195,4 +206,5 @@
       </form>
     </dialog>
   @endif
+  </div>
 @endsection

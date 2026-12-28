@@ -18,6 +18,7 @@ Route::middleware(IzinDasbor::class)->group(function () {
   Route::post('/keluar', [MasukController::class, 'keluar'])->name('keluar');
   Route::post('/sandi', [MasukController::class, 'gantiSandi'])->name('sandi');
   Route::post('/link', [MasukController::class, 'gantiLink'])->name('link');
+  Route::post('/keluarkan-lain', [MasukController::class, 'keluarkanLain'])->name('keluarkan-lain');
 
   Route::controller(DasborController::class)->group(function () {
     Route::get('/', 'ringkasan')->name('ringkasan');

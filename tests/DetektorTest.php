@@ -66,6 +66,11 @@ class DetektorTest extends TestCase
       ['aplikasi', '/Telerik.Web.UI.WebResource.axd?type=rau', true], ['aplikasi', '/manager/html', true], ['rce', '/login?--env=local', false], ['rce', '/?%2D%2Denv=production&a=1', false],
       ['cadangan', '/backup.zip', true], ['cadangan', '/db.sql', true], ['cadangan', '/site-2026.tar.gz', true], ['cadangan', '/dump.sql.gz', true],
       ['lfi', '/unduh/..%2f..%2f..%2fetc/passwd', false], ['xss', '/cari/<script>alert(1)</script>', false],
+      ['rahasia', '/config.json', true], ['rahasia', '/config.js', true],
+      ['aplikasi', '/components/com_jce/editor/extensions/search/link.xml', true], ['aplikasi', '/modules/mod_unggah/mod_unggah.xml', true], ['aplikasi', '/media/mod_unggah/css/styles.css', true],
+      ['aplikasi', '/media/editors/jce/jce.min.js', true], ['aplikasi', '/plugins/system/helix3/helix3.xml', true], ['aplikasi', '/_fragment?_path=x&_hash=y', true],
+      ['cadangan', '/cgi-bin.gz', true], ['cadangan', '/.well-known.rar', true], ['cadangan', '/app.tar.gz', true], ['cadangan', '/application.zip', true],
+      ['cadangan', 'https://www.contoh.go.id/contoh.go.id.tar.gz', true], ['cadangan', 'https://www.contoh.go.id/contoh.zip', true], ['cadangan', 'https://contoh.go.id/Contoh.go.id.rar', true],
     ]);
   }
 
@@ -86,6 +91,8 @@ class DetektorTest extends TestCase
       ['/horizon/api/stats'], ['/autodiscover/autodiscover.xml'], ['/geoserver/wms?layers=batas'], ['/components/com_content/foto.jpg'], ['/administrator'], ['/2024'], ['/blog'], ['/berita/new'], ['/old-town'],
       ['/backup-data-center'], ['/testimoni'], ['/demografi'], ['/dokumen/login'], ['/pindah-dari-wordpress'], ['/katalog'], ['/cari?q=--env=local'], ['/cari?q=laravel+--env'],
       ['/ppid?urut=tahun&arah=desc&kategori[]=1&kategori[]=2'], ['/verifikasi/10/abc?expires=1767&signature=a1--'], ['/cari?utm_source=fb&fbclid=IwAR0_--x'],
+      ['/api/config.json'], ['/peta/config.js'], ['/geoserver/wfs?service=WFS'], ['/modules/mod_galeri/foto.png'], ['/media/com_galeri/2019/pawai.JPG'], ['/components/com_unduhan/berkas/surat-edaran.pdf'], ['/media/com_unduhan/formulir.docx'], ['/media/berita.xml'], ['/plugins/system.xml'],
+      ['/formulir.zip'], ['/penduduk-2026.rar'], ['https://contoh.go.id/lain.go.id.zip'], ['https://contoh.go.id/unduh/contoh.zip'], ['https://contoh.go.id/contoh.go.id.pdf'], ['https://contoh.go.id/contoh-peta-2026.zip'],
     ]);
   }
 

@@ -71,6 +71,14 @@
         </div>
       </section>
 
+      <section class="kartu" id="perangkat">
+        <div class="kartu-kepala"><h2>Perangkat</h2></div>
+        <div class="kartu-isi formulir">
+          <p class="redup kecil">Keluar dari dasbor ini di semua ponsel dan komputer lain, termasuk yang memakai "Ingat saya". Perangkat yang sedang Anda pakai tetap masuk.</p>
+          <div class="aksi"><button type="button" data-dialog="dialog-perangkat">Keluarkan semua perangkat</button></div>
+        </div>
+      </section>
+
       <form class="kartu" id="sandi" method="post" action="{{ route('threatwatch.sandi') }}">
         @csrf
         <div class="kartu-kepala"><h2>Sandi dasbor</h2></div>
@@ -94,6 +102,14 @@
       @csrf
       <p class="redup">Link yang sekarang langsung tidak bisa dibuka lagi. Anda tetap masuk, dan link barunya tampil di halaman ini.</p>
       <div class="aksi"><button type="button" data-tutup>Batal</button><button class="utama">Buat link baru</button></div>
+    </form>
+  </dialog>
+  <dialog id="dialog-perangkat" aria-labelledby="tw-judul-perangkat">
+    <div class="dialog-kepala"><h2 id="tw-judul-perangkat">Keluarkan semua perangkat?</h2><button type="button" class="polos" data-tutup aria-label="Tutup">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></div>
+    <form class="formulir" method="post" action="{{ route('threatwatch.keluarkan-lain') }}">
+      @csrf
+      <p class="redup">Semua perangkat lain langsung keluar, dan untuk masuk lagi perlu link login dan sandinya. Perangkat ini tetap masuk. Bila sandinya mungkin diketahui orang lain, ganti juga sandinya.</p>
+      <div class="aksi"><button type="button" data-tutup>Batal</button><button class="bahaya">Keluarkan semua</button></div>
     </form>
   </dialog>
 @endsection

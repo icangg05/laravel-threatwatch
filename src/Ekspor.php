@@ -22,7 +22,7 @@ final class Ekspor
   private const TENTANG = [
     'waktu' => 'waktu kejadian, dengan selisih zona waktunya',
     'jenis' => 'serangan, login_gagal, login_berhasil, tidak_ada (404), diblokir (IP sudah diblokir, ditolak), atau dibatasi (permintaan beruntun)',
-    'aturan' => 'pola yang dikenali atau alasan blokirnya',
+    'aturan' => 'pola yang dikenali, alasan blokirnya, atau keterangan singkat kejadiannya',
     'rincian' => 'potongan isi yang cocok dengan pola itu',
     'asal' => 'halaman tempat formnya berada, bila yang dikirim adalah form',
     'pengguna' => 'nama atau email yang dipakai saat login',
@@ -106,7 +106,7 @@ final class Ekspor
     $baris = [];
     foreach ($kueri->clone()->when($banyak, fn (Builder $q) => $q->limit($banyak))->cursor() as $k) {
       $baris[] = $this->tulis($this->isi([
-        'waktu' => $this->waktu($k->waktu), ...$k->only(['jenis', 'aturan', 'rincian', 'ip', 'negara', 'metode', 'alamat', 'asal', 'status', 'pengguna', 'agen']),
+        'waktu' => $this->waktu($k->waktu), 'jenis' => $k->jenis, 'aturan' => $k->alasan(), ...$k->only(['rincian', 'ip', 'negara', 'metode', 'alamat', 'asal', 'status', 'pengguna', 'agen']),
       ]));
     }
 

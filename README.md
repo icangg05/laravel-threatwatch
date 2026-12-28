@@ -5,12 +5,12 @@
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
 - **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
-- **Data diperbarui otomatis**: isi Ringkasan, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan.
+- **Data diperbarui otomatis**: isi Ringkasan, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan. Tombol di Pemeriksaan dan daftar di Blokir juga bekerja tanpa memuat ulang halaman.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
 - **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, login mencurigakan, atau berkas berbahaya, ditambah ringkasan harian.
-- **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup. Beberapa IP bisa dicentang lalu dilepas, dipermanenkan, diblokir, atau diabaikan sekaligus.
+- **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup. Beberapa IP bisa dicentang lalu dilepas, dipermanenkan, diblokir, atau diabaikan sekaligus. Daftarnya berhalaman, dan **Pilih semua N IP** mengenai semua yang cocok dengan saringannya, paling banyak 500 sekali jalan.
 - **Pemeriksaan berkas**: webshell, skrip asing, `.htaccess` yang disusupi, sisipan judi online, dan kode yang berubah tanpa sepengetahuan Anda.
 - **Kunci folder unggahan**: skrip yang lolos terunggah ke `storage` atau `uploads` tidak bisa dijalankan.
 - **Cek kesehatan**: paket PHP yang celahnya sudah diumumkan, `.env` atau `.git` yang bisa dibuka dari luar, `APP_DEBUG` yang masih menyala, dan versi PHP yang sudah tidak didukung.
@@ -74,11 +74,12 @@ event(new \Illuminate\Auth\Events\Failed('web', $pengguna /* atau null */, ['ema
 
 ## Link login
 
-Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `/threatwatch` dan semua alamat di bawahnya menjawab 404, sama seperti halaman yang memang tidak ada. Setelah masuk, dasbornya dibuka di alamat biasa.
+Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `/threatwatch` dan semua alamat di bawahnya menjawab 404, sama seperti halaman yang memang tidak ada. Setelah masuk, dasbornya dibuka di alamat biasa. Semua jawabannya menyertakan `X-Robots-Tag: noindex, nofollow`, jadi tidak masuk hasil pencarian.
 
 - Simpan linknya di bookmark. Bila sesi Anda habis, buka lagi lewat link itu.
 - **Ingat saya** di halaman login membuat perangkat itu tetap masuk selama 30 hari. Lamanya bisa diubah menjadi 1, 7, 30, atau 90 hari di **Pengaturan → Dasbor**. Jangan dicentang di komputer bersama.
 - Tombol **Keluar** hanya melupakan perangkat yang sedang dipakai. Mengganti sandi melupakan semua perangkat lain.
+- **Pengaturan → Perangkat → Keluarkan semua perangkat** mengeluarkan semua ponsel dan komputer lain tanpa mengganti sandi, termasuk yang memakai Ingat saya. Perangkat yang sedang dipakai tetap masuk.
 - Keluar dari aplikasi tidak ikut mengeluarkan Anda dari dasbor. Di komputer bersama, pakai juga tombol **Keluar** di dasbor.
 - Mengganti link: **Pengaturan → Link login → Buat link baru**, atau `php artisan threatwatch:link --baru`. Link lama langsung tidak berlaku.
 - Lupa link: `php artisan threatwatch:link`.
@@ -111,7 +112,7 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | langsung diblokir 1 jam, lalu bertingkat | langsung diblokir 1 jam, lalu bertingkat |
 
-Setiap serangan dihitung, juga yang sama dan berulang. Yang dihitung sekali hanya gambar, CSS, dan skrip di alamat yang sama, karena peramban memintanya sendiri setiap kali halamannya dibuka.
+Setiap serangan dihitung, juga yang sama dan berulang. Yang dihitung sekali hanya gambar, CSS, skrip, dan `/config.json` di alamat yang sama, karena peramban memintanya sendiri setiap kali halamannya dibuka.
 
 Di mode Lindungi serangan dinilai sebelum dijawab, jadi permintaan sesudah serangan ketiga langsung ditolak. Yang dikirim pemindai tepat bersamaan masih bisa tercatat lebih dari tiga, karena semuanya sudah masuk sebelum hitungannya sampai.
 

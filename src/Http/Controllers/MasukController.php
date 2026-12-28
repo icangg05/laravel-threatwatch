@@ -69,6 +69,14 @@ final class MasukController
     return back()->with('threatwatch', 'Link login diganti. Simpan yang baru, karena yang lama sudah tidak bisa dibuka.');
   }
 
+  public function keluarkanLain(Notifikasi $notifikasi): RedirectResponse
+  {
+    Akun::keluarkanLain(Akun::aktif());
+    $notifikasi->pengaturan('Semua perangkat lain dikeluarkan dari dasbor', 'Untuk memakainya lagi, masuk dengan sandi lewat link login.', self::pelaku());
+
+    return back()->with('threatwatch', 'Semua perangkat lain sudah dikeluarkan. Perangkat ini tetap masuk.');
+  }
+
   public function gantiSandi(Request $request, Notifikasi $notifikasi): RedirectResponse
   {
     $data = $request->validate([

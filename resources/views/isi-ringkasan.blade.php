@@ -98,7 +98,7 @@
               <td class="s-ip">@include('threatwatch::alamat-ip', ['negara' => $k->negara, 'merah' => isset($terblokir[$k->jaring])])</td>
               <td class="kanan mono s-status">{{ $n($k->n) }}</td>
               <td class="mono redup s-waktu">{{ Tampilan::waktu($k->waktu) }}</td>
-              <td class="s-aksi"><div class="aksi">@include('threatwatch::tombol-blokir', ['alasan' => null])</div></td>
+              <td class="s-aksi"><div class="aksi">@include('threatwatch::tombol-blokir', ['alasan' => $k->aturan ?? ($k->login ? 'Tebak password login' : 'Menyerang lagi setelah diblokir')])</div></td>
             </tr>
           @endforeach
         </tbody>

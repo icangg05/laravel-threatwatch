@@ -49,7 +49,7 @@ class DasborTest extends TestCase
     $this->get('/threatwatch')->assertOk()->assertSee('Serangan hari ini')->assertSee('404 hari ini')->assertSee('Mode pantau')->assertSee(self::TAMU)->assertHeader('Cache-Control', 'no-store, private');
     $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('Chrome 143 · Windows')->assertSee('SQL injection')->assertDontSee('<script>alert(1)', false);
     $this->get('/threatwatch/blokir')->assertOk()->assertSee('2404:c0:1:2::/64')->assertSee('Permanen')->assertSee('1 hari 1 jam lagi')->assertSee('36.85.9.11')->assertDontSee('36.85.9.10')
-      ->assertSee('<tr data-jenis="otomatis">', false)->assertSee('<tr data-jenis="manual permanen">', false)
+      ->assertSee('?asal=otomatis"', false)->assertSee('?asal=permanen"', false)
       ->assertSee('id="dialog-yakin"', false)->assertSee('data-yakin="Blokir IP ini?"', false)->assertSee('data-yakin="Jadikan permanen?"', false)->assertSee('data-yakin="Lepas blokir IP ini?"', false)->assertSee('data-yakin="Abaikan usulan ini?"', false)
       ->assertSee('Buka semua')->assertSee('IP: 2404:c0:1:2::1')->assertSee('Diblokir permanen')->assertSee('Diblokir sampai ');
     $this->get('/threatwatch/pengaturan')->assertOk()->assertSee('Nama terlarang');
@@ -411,7 +411,7 @@ class DasborTest extends TestCase
     $kirim = fn (string $tindakan, array $id, array $lain = []) => $this->from('/threatwatch/blokir')->followingRedirects()->post('/threatwatch/blokir/massal', compact('tindakan', 'id') + $lain)->assertOk();
 
     $tetap = $id('36.85.1.5');
-    $kirim('permanen', $id('36.85.1.3', '2404:c0:1:2::1', '36.85.1.5'))->assertSee('2 IP diblokir permanen.')->assertDontSee('Belum berhasil');
+    $kirim('permanen', $id('36.85.1.3', '2404:c0:1:2::1', '36.85.1.5'))->assertSee('2 IP diblokir permanen.')->assertDontSee('<b>Belum berhasil</b>', false);
     $this->assertSame(['36.85.1.5', '36.85.1.3', '2404:c0:1:2::1'], Blokir::aktif()->whereNull('sampai')->orderBy('id')->pluck('ip')->all());
     $this->assertSame($tetap, $id('36.85.1.5'), 'yang sudah permanen tidak dicatat ulang');
     $this->assertSame(['Cari webshell', 'manual', 'threatwatch'], array_values(Blokir::aktif()->where('ip', '36.85.1.3')->sole()->only('alasan', 'sumber', 'oleh')));
@@ -439,6 +439,137 @@ class DasborTest extends TestCase
     }
   }
 
+  /** Seratus dua puluh IP: 60 otomatis, 40 login, 20 manual yang permanen. */
+  private function blokirBanyak(int $banyak = 120): void
+  {
+    Blokir::insert(array_map(fn ($n) => [
+      'ip' => $ip = '45.' . intdiv($n, 200) . '.7.' . $n % 200, 'jaring' => $ip, 'dibuat_pada' => now(), 'usulan' => false,
+      ...match (true) {
+        $n % 6 < 3 => ['alasan' => 'Cari celah WordPress', 'sumber' => 'otomatis', 'sampai' => now()->addDays(2), 'oleh' => null],
+        $n % 6 < 5 => ['alasan' => 'Salah sandi 6 kali dalam 1 jam', 'sumber' => 'login', 'sampai' => now()->addHour(), 'oleh' => null],
+        default => ['alasan' => 'Catatan 100%', 'sumber' => 'manual', 'sampai' => null, 'oleh' => 'Budi'],
+      },
+    ], range(0, $banyak - 1)));
+    foreach (Blokir::pluck('ip') as $ip) {
+      \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($this->berkasBlokir($ip)));
+      touch($this->berkasBlokir($ip));
+    }
+  }
+
+  public function test_daftar_blokir_berhalaman_disaring_dan_dicari(): void
+  {
+    $this->sebagaiAdmin();
+    $this->blokirBanyak();
+    $lihat = fn (string $isi = '') => $this->get("/threatwatch/blokir$isi")->assertOk();
+    $ip = fn ($jawab) => preg_match_all('/form="tw-massal-aktif" data-pilih="([^"]+)"/', $jawab->getContent(), $m) ? $m[1] : [];
+
+    $satu = $lihat()->assertSee('Menampilkan <b>1–25</b> dari <b>120</b> IP', false)->assertSee('Pilih semua 120 IP')->assertSee('data-permanen="20"', false)->assertSee('rel="next"', false);
+    $this->assertCount(25, $ip($satu));
+    $this->assertSame('45.0.7.119', $ip($satu)[0], 'yang terbaru di atas');
+    $lima = $lihat('?halaman=5')->assertSee('Menampilkan <b>101–120</b>', false);
+    $this->assertCount(20, $ip($lima));
+    $this->assertSame([], array_intersect($ip($satu), $ip($lima)));
+
+    foreach (['otomatis' => 60, 'login' => 40, 'manual' => 20, 'permanen' => 20] as $asal => $jumlah) {
+      $isi = $lihat("?asal=$asal");
+      $jumlah > 25 ? $isi->assertSee("dari <b>$jumlah</b> IP", false)->assertSee("Pilih semua $jumlah IP") : $isi->assertDontSee('data-cocok=', false);
+      $isi->assertSee('Semua <small>120</small>', false); // angka di tombolnya tetap jumlah semuanya
+    }
+    $this->assertCount(20, $ip($lihat('?cari=CATATAN')));
+    $this->assertSame(['45.0.7.117'], $ip($lihat('?cari=7.117')));
+    $this->assertCount(20, $ip($lihat('?cari=budi')));
+    $lihat('?asal=login&cari=wordpress')->assertSee('Tidak ada yang cocok')->assertDontSee('id="tw-massal-aktif"', false)->assertSee(e(route('threatwatch.blokir', ['asal' => 'manual', 'cari' => 'wordpress'])), false);
+    $lihat('?asal=manual&cari=budi&halaman=1')->assertSee('<input type="hidden" name="asal" value="manual">', false)->assertSee('name="cari" value="budi"', false);
+
+    app(DaftarBlokir::class)->blokir('2404:c0:1:2::1', 3600, 'x');
+    $this->assertSame(['2404:c0:1:2::/64'], $ip($lihat('?cari=' . urlencode('2404:c0:1:2::/64'))));
+    Kunjungan::insert(['waktu' => now(), 'jenis' => 'serangan', 'ip' => '45.0.7.3', 'jaring' => '45.0.7.3', 'negara' => 'NL', 'metode' => 'GET', 'alamat' => '/', 'status' => 404]);
+    $this->assertSame(['45.0.7.3'], $ip($lihat('?cari=belanda')));
+
+    $this->get('/threatwatch/blokir?asal=lain')->assertSessionHasErrors('asal');
+    $this->get('/threatwatch/blokir?halaman=99&asal=login')->assertRedirect(route('threatwatch.blokir', ['asal' => 'login', 'halaman' => 2]));
+  }
+
+  public function test_halaman_blokir_yang_habis_dilepas_kembali_ke_halaman_terakhir(): void
+  {
+    $this->sebagaiAdmin();
+    $this->blokirBanyak(26);
+    $akhir = Blokir::orderBy('id')->first();
+    $this->from('/threatwatch/blokir?halaman=2')->followingRedirects()->post("/threatwatch/blokir/{$akhir->id}/lepas")
+      ->assertOk()->assertSee("Blokir {$akhir->ip} dilepas.")->assertSee('Menampilkan <b>1–25</b> dari <b>25</b> IP', false);
+    $this->get('/threatwatch/blokir')->assertDontSee('data-cocok=', false)->assertDontSee('rel="next"', false);
+  }
+
+  public function test_pilih_semua_yang_cocok_dengan_saringannya(): void
+  {
+    $this->sebagaiAdmin();
+    $this->blokirBanyak();
+    $terbaru = Blokir::max('id');
+    app(DaftarBlokir::class)->blokir('36.85.7.7', 3600, 'Cari celah WordPress');
+    $kirim = fn (array $isi) => $this->from('/threatwatch/blokir')->followingRedirects()->post('/threatwatch/blokir/massal', $isi + ['semua' => 1, 'terbaru' => $terbaru])->assertOk();
+
+    $kirim(['tindakan' => 'permanen', 'asal' => 'login', 'cari' => ''])->assertSee('40 IP diblokir permanen.');
+    $kirim(['tindakan' => 'permanen', 'asal' => 'permanen'])->assertSee('Tidak ada yang berubah');
+    $kirim(['tindakan' => 'lepas', 'asal' => 'otomatis', 'cari' => 'wordpress', 'id' => [$terbaru]])->assertSee('Blokir 60 IP dilepas.');
+    $this->assertTrue(Blokir::aktif()->where('ip', '36.85.7.7')->exists(), 'yang diblokir setelah halamannya dibuka tidak ikut');
+    $this->assertSame(61, Blokir::aktif()->count(), 'yang dicentang tidak dipakai, dan yang tidak cocok tidak tersentuh');
+
+    $this->post('/threatwatch/blokir/massal', ['tindakan' => 'lepas', 'semua' => 1])->assertSessionHasErrors('terbaru');
+    $this->post('/threatwatch/blokir/massal', ['tindakan' => 'lepas', 'semua' => 1, 'terbaru' => 9, 'asal' => 'lain'])->assertSessionHasErrors('asal');
+    $kirim(['tindakan' => 'lepas', 'semua' => 0])->assertSee('Tidak ada yang berubah');
+  }
+
+  public function test_pilih_semua_dibatasi_lima_ratus(): void
+  {
+    $this->sebagaiAdmin();
+    $this->blokirBanyak(530);
+    $this->get('/threatwatch/blokir')->assertSee('Pilih 500 IP terbaru')->assertSee('dari <b>530</b> IP', false);
+    $this->from('/threatwatch/blokir')->followingRedirects()->post('/threatwatch/blokir/massal', ['tindakan' => 'lepas', 'semua' => 1, 'terbaru' => Blokir::max('id')])->assertSee('Blokir 500 IP dilepas.');
+    $this->assertSame(range(1, 30), Blokir::aktif()->orderBy('id')->pluck('id')->all(), 'yang tersisa yang paling lama');
+  }
+
+  public function test_setiap_kejadian_punya_alasan(): void
+  {
+    $baris = fn (string $jenis, string $alamat, ?string $aturan = null) => ['waktu' => now(), 'jenis' => $jenis, 'ip' => self::TAMU, 'jaring' => self::TAMU, 'metode' => 'GET', 'alamat' => $alamat, 'status' => 404, 'aturan' => $aturan];
+    $harap = [
+      ['tidak_ada', '/berita/lama.html?x=a.jpg', null, 'Halaman tidak ada', 'Banyak 404, pemindai otomatis'], ['tidak_ada', '/arsip/2024', null, 'Halaman tidak ada', 'Banyak 404, pemindai otomatis'],
+      ['tidak_ada', '/foto/a.jpeg', null, 'Gambar atau berkas tidak ada', 'Banyak 404, pemindai otomatis'], ['tidak_ada', '/dokumen/a.PDF?v=1', null, 'Gambar atau berkas tidak ada', 'Banyak 404, pemindai otomatis'],
+      ['login_berhasil', '/login', null, 'Login aplikasi', ''], ['diblokir', '/', '', 'IP sedang diblokir', 'IP sedang diblokir'],
+      ['serangan', '/wp-login.php', 'Cari celah WordPress', 'Cari celah WordPress', 'Cari celah WordPress'], ['login_gagal', '/login', 'Sandi salah', 'Sandi salah', 'Tebak password login'],
+    ];
+    Kunjungan::insert(array_map(fn ($h) => $baris($h[0], $h[1], $h[2]), $harap));
+    $this->assertSame(array_map(fn ($h) => [$h[3], $h[4]], $harap), Kunjungan::orderBy('id')->get()->map(fn (Kunjungan $k) => [$k->alasan(), $k->alasanBlokir()])->all());
+
+    app(DaftarBlokir::class)->blokir('36.85.9.9', 60, 'x'); // supaya barisnya boleh diblokir dari sini
+    $this->dari('36.85.9.8')->sebagaiAdmin();
+    $this->get('/threatwatch/lalu-lintas')->assertSee('Gambar atau berkas tidak ada')->assertSee('Login aplikasi')->assertSee('data-alasan="Banyak 404, pemindai otomatis"', false)->assertDontSee('data-alasan="Login aplikasi"', false);
+    $this->assertSame([], array_filter(json_decode($this->get('/threatwatch/lalu-lintas/unduh')->getContent(), true)['kunjungan'], fn ($k) => ! ($k['aturan'] ?? '')));
+    $this->get('/threatwatch')->assertSee('data-alasan="Cari celah WordPress"', false);
+  }
+
+  public function test_dasbor_tidak_boleh_diindeks(): void
+  {
+    $ada = fn ($jawab) => $jawab->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+    $ada($this->get('/threatwatch')->assertNotFound());
+    $ada($this->get('/threatwatch/tidak-ada')->assertNotFound());
+    $ada($this->get(TautanMasuk::alamat())->assertOk()->assertSee('<meta name="robots" content="noindex,nofollow">', false));
+    $this->sebagaiAdmin();
+    foreach (['', '/lalu-lintas', '/blokir', '/pemeriksaan', '/angka?halaman=blokir', '/lalu-lintas/unduh', '/lalu-lintas?sejak=0', '/pemeriksaan/pembaruan'] as $alamat) {
+      $ada($this->get("/threatwatch$alamat")->assertOk());
+    }
+    foreach (['/', '/tidak-ada', '/threatwatch-lain'] as $alamat) {
+      $this->get($alamat)->assertHeaderMissing('X-Robots-Tag');
+    }
+    config(['threatwatch.aktif' => false]);
+    $ada($this->get('/threatwatch'));
+  }
+
+  public function test_logo_di_header_ponsel_menuju_ringkasan(): void
+  {
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/blokir')->assertSee('<a href="' . route('threatwatch.ringkasan') . '" title="Ke Ringkasan"><img', false);
+  }
+
   public function test_kotak_centang_dan_ikon_pemilik_ip(): void
   {
     $this->get('/cari?q=<script>alert(1)</script>');
@@ -448,7 +579,7 @@ class DasborTest extends TestCase
     $this->sebagaiAdmin();
 
     $isi = $this->get('/threatwatch/blokir')->assertOk()->assertSee('data-cek-ip="36.85.9.9"', false)->assertSee('data-cek-ip="2404:c0:1:2::1"', false)
-      ->assertSee('id="tw-massal-aktif"', false)->assertSee('id="tw-massal-usulan"', false)->assertDontSee('id="dialog-pemilik"', false)->getContent();
+      ->assertSee('id="tw-massal-aktif"', false)->assertSee('id="tw-massal-usulan"', false)->assertSee('id="dialog-pemilik"', false)->getContent();
     $this->assertSame([2, 1], [substr_count($isi, 'form="tw-massal-aktif"'), substr_count($isi, 'form="tw-massal-usulan"')]);
     $this->assertSame(1, preg_match_all('/data-pilih="[^"]+"\s+data-permanen/', $isi), 'yang sudah permanen ditandai');
 
@@ -538,6 +669,7 @@ class DasborTest extends TestCase
       '*/185.220.101.1' => Http::response(['name' => 'ARTIKEL10', 'country' => 'DE', 'entities' => [$kartu('registrant', 'ARTIKEL10-MNT', 'individual'), $kartu('registrant', 'Artikel10 e.V.', 'org')]]),
       '*/102.130.113.1' => Http::response(['country' => 'ZA', 'entities' => [$kartu('technical', 'Nama Petugas', 'individual')]]),
       '*/8.8.8.8' => Http::response(['handle' => 'x']),
+      '*/165.99.1.1' => Http::response(['name' => 'IANA-BLOCK', 'country' => 'ID', 'startAddress' => '0.0.0.0', 'endAddress' => '255.255.255.255']),
       '*' => Http::response('', 429),
     ]);
     $this->sebagaiAdmin();
@@ -548,12 +680,13 @@ class DasborTest extends TestCase
     $cek('185.220.101.1')->assertJsonPath('pemilik', 'Artikel10 e.V. · ARTIKEL10 · Jerman');
     $cek('102.130.113.1')->assertExactJson(['pemilik' => 'Afrika Selatan', 'rincian' => ['negara' => 'Afrika Selatan']]);
     $this->assertStringContainsString('"rincian":{}', $cek('8.8.8.8')->assertJsonPath('pemilik', 'Tidak diketahui')->getContent());
+    $cek('165.99.1.1')->assertJsonPath('pemilik', 'Tidak diketahui'); // blok seluruh IPv4, bukan pemiliknya
     $cek('192.168.1.1')->assertExactJson(['pemilik' => 'IP lokal']);
-    Http::assertSentCount(5);
+    Http::assertSentCount(6);
 
     $cek('36.85.1.3')->assertJsonPath('rincian.negara', 'Indonesia');
     $cek('8.8.8.8')->assertOk();
-    Http::assertSentCount(5); // diingat sehari
+    Http::assertSentCount(6); // diingat sehari
     $cek('9.9.9.9')->assertStatus(502)->assertExactJson(['pemilik' => 'Tidak bisa diperiksa sekarang']);
     $cek('bukan-ip')->assertStatus(422);
   }

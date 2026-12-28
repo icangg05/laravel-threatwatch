@@ -155,6 +155,48 @@ class MasukTest extends TestCase
     $this->masuk($baru)->assertRedirect('/threatwatch');
   }
 
+  public function test_keluarkan_semua_perangkat_lain(): void
+  {
+    $this->post('/threatwatch/keluarkan-lain')->assertNotFound();
+    $sandi = Akun::buat();
+    $diingat = $this->diingat($sandi)->getValue();
+    $ini = $this->diingat($sandi);
+    $biasa = session('threatwatch_admin');
+    $this->travel(10)->days();
+    $this->get('/threatwatch/pengaturan')->assertOk()->assertSee('data-dialog="dialog-perangkat"', false)->assertSee('action="' . route('threatwatch.keluarkan-lain') . '"', false);
+
+    $this->withCookie('threatwatch_ingat', $ini->getValue())->from('/threatwatch/pengaturan')->post('/threatwatch/keluarkan-lain')
+      ->assertRedirect('/threatwatch/pengaturan')->assertSessionHas('threatwatch', 'Semua perangkat lain sudah dikeluarkan. Perangkat ini tetap masuk.');
+    $this->get('/threatwatch')->assertOk();
+    $this->assertCount(1, json_decode(DB::table('threatwatch_pengaturan')->where('kunci', 'ingatan')->value('nilai'), true), 'yang lain dilupakan, bukan hanya ditolak');
+
+    $this->flushSession();
+    $this->withCookie('threatwatch_ingat', '')->withSession(['threatwatch_admin' => $biasa])->get('/threatwatch')->assertNotFound();
+    foreach ([$diingat => 404, $ini->getValue() => 200] as $token => $status) {
+      $this->flushSession();
+      $this->withCookie('threatwatch_ingat', $token)->get('/threatwatch')->assertStatus($status);
+    }
+    $this->flushSession();
+    $this->travel(21)->days();
+    $this->get('/threatwatch')->assertNotFound(); // 30 hari sejak login dengan sandi, bukan sejak tombolnya ditekan
+    $this->masuk($sandi)->assertRedirect('/threatwatch');
+  }
+
+  public function test_perangkat_yang_tidak_diingat_tidak_menjadi_diingat(): void
+  {
+    $this->sebagaiAdmin();
+    $this->post('/threatwatch/keluarkan-lain')->assertCookieMissing('threatwatch_ingat');
+    $this->get('/threatwatch')->assertOk();
+    $this->assertSame('{}', DB::table('threatwatch_pengaturan')->where('kunci', 'ingatan')->value('nilai'));
+  }
+
+  /** Session dan "Ingat saya" dari versi sebelumnya menyimpan sidik sandinya saja. */
+  public function test_pembaruan_tidak_mengeluarkan_siapa_pun(): void
+  {
+    $this->sebagaiAdmin();
+    $this->assertSame(['id' => Admin::sole()->id, 'sidik' => hash('sha256', Admin::sole()->password)], session('threatwatch_admin'));
+  }
+
   /** Masuk dengan "Ingat saya"; mengembalikan cookie-nya. */
   private function diingat(string $sandi): \Symfony\Component\HttpFoundation\Cookie
   {

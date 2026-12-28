@@ -23,6 +23,10 @@ final class PemilikIp
       return null;
     }
 
+    if (in_array($data['startAddress'] ?? '', ['0.0.0.0', '::'], true)) {
+      $data = []; // seluruh internet: registrinya belum mencatat IP ini
+    }
+
     $jaringan = $data['name'] ?? null;
     $hasil = array_filter([
       'pemilik' => $this->perusahaan($data),

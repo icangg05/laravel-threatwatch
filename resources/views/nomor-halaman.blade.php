@@ -1,8 +1,8 @@
-{{-- $daftar: LengthAwarePaginator. "Menampilkan 26–50 dari 445 catatan  [‹] [2] [›]  Halaman [ 2 ] dari 18"; kolomnya bisa diketik lalu Enter. --}}
+{{-- $daftar: LengthAwarePaginator, $satuan: nama barisnya (catatan). "Menampilkan 26–50 dari 445 catatan  [‹] [2] [›]  Halaman [ 2 ] dari 18"; kolomnya bisa diketik lalu Enter. --}}
 @php($n = fn ($angka) => number_format((int) $angka, 0, ',', '.'))
 @if ($daftar->total())
   <nav class="nomor" aria-label="Halaman daftar" data-nomor>
-    <p>Menampilkan <b>{{ $n($daftar->firstItem()) }}–{{ $n($daftar->lastItem()) }}</b> dari <b>{{ $n($daftar->total()) }}</b> catatan</p>
+    <p>Menampilkan <b>{{ $n($daftar->firstItem()) }}–{{ $n($daftar->lastItem()) }}</b> dari <b>{{ $n($daftar->total()) }}</b> {{ $satuan ?? 'catatan' }}</p>
     @if ($daftar->hasPages())
       <div>
         @foreach ([['mundur', $daftar->previousPageUrl(), 'Halaman sebelumnya', 'prev'], null, ['maju', $daftar->nextPageUrl(), 'Halaman berikutnya', 'next']] as $tombol)

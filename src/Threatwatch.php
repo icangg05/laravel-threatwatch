@@ -2,6 +2,7 @@
 
 namespace Threatwatch;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Threatwatch\Models\Blokir;
 use Throwable;
@@ -9,11 +10,19 @@ use Throwable;
 final class Threatwatch
 {
   /** Versi paket ini. Harus sama dengan tag rilisnya. */
-  public const VERSI = '1.5.10';
+  public const VERSI = '1.5.11';
 
   public static function aktif(): bool
   {
     return (bool) config('threatwatch.aktif');
+  }
+
+  /** Alamat di bawah dasbor ini, termasuk halaman loginnya. */
+  public static function dasbor(Request $request): bool
+  {
+    $alamat = trim((string) config('threatwatch.alamat'), '/');
+
+    return $request->is($alamat, "$alamat/*");
   }
 
   public static function folder(string $isi = ''): string

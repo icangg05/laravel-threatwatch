@@ -28,7 +28,7 @@ final class Penilai
   private const LUPA = ['serangan' => 90, 'login' => 7];
 
   /** Berkas yang dimuat sendiri oleh halaman; satu galeri yang gambarnya hilang bisa meminta puluhan sekaligus. */
-  private const PELENGKAP = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|css|m?js|map|woff2?|ttf|otf|eot|mp[34]|webm|ogg)$~i';
+  public const PELENGKAP = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|css|m?js|map|woff2?|ttf|otf|eot|mp[34]|webm|ogg)$~i';
 
   public function __construct(
     private Pengaturan $aturan,
@@ -79,14 +79,14 @@ final class Penilai
   }
 
   /**
-   * Setiap serangan dihitung, juga yang sama persis. Kecuali gambar, CSS, dan skrip: peramban memintanya sendiri setiap kali
-   * halaman yang memuatnya dibuka, jadi alamat yang sama cukup dihitung sekali.
+   * Setiap serangan dihitung, juga yang sama persis. Kecuali gambar, CSS, skrip, dan config.json: peramban memintanya sendiri
+   * setiap kali halaman yang memuatnya dibuka, jadi alamat yang sama cukup dihitung sekali.
    */
   private function jumlahSerangan(Catatan $c, int $batas): int
   {
     return $this->terakhir($c, 'serangan')->latest('waktu')->limit($batas * self::BACA)->pluck('alamat')
       ->map(fn (string $alamat) => Str::before($alamat, '?'))
-      ->unique(fn (string $jalur, int $ke) => preg_match(self::PELENGKAP, $jalur) ? $jalur : $ke)->count();
+      ->unique(fn (string $jalur, int $ke) => preg_match(self::PELENGKAP, $jalur) || strtolower($jalur) === '/config.json' ? $jalur : $ke)->count();
   }
 
   /**

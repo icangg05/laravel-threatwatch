@@ -8,7 +8,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Threatwatch\Akun;
@@ -26,6 +28,7 @@ use Threatwatch\PemilikIp;
 use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Pengaturan;
+use Threatwatch\Tampilan;
 use Threatwatch\Telegram;
 use Threatwatch\Threatwatch;
 
@@ -49,6 +52,12 @@ final class DasborController
   private const SARINGAN = ['jenis', 'status', 'keadaan', 'cari', 'tanggal'];
 
   private const PER_HALAMAN = 25;
+
+  /** Saringan "Sedang diblokir": sumber blokirnya, atau yang permanen. */
+  private const ASAL = ['otomatis', 'login', 'manual', 'permanen'];
+
+  /** IP yang ditindak dalam sekali jalan dari halaman Blokir. */
+  public const MAKS_MASSAL = 500;
 
   public function __construct(private DaftarBlokir $daftar, private Pengaturan $aturan, private BotResmi $bot) {}
 
@@ -92,7 +101,7 @@ final class DasborController
       'jumlahBlokir' => Blokir::aktif()->count(),
       'usulan' => $this->usulan(),
       'teratas' => $teratas = Kunjungan::whereIn('jenis', ['serangan', 'login_gagal', 'diblokir'])->where('waktu', '>=', now()->subDays(7))
-        ->selectRaw('jaring, max(ip) as ip, max(negara) as negara, max(waktu) as waktu, count(*) as n')
+        ->selectRaw("jaring, max(ip) as ip, max(negara) as negara, max(waktu) as waktu, count(*) as n, max(case when jenis = 'serangan' then aturan end) as aturan, max(case when jenis = 'login_gagal' then 1 else 0 end) as login")
         ->groupBy('jaring')->orderByDesc('n')->limit(8)->get(),
       ...$this->riwayatBlokir($teratas),
       'aturan' => $this->aturan->semua(),
@@ -175,18 +184,52 @@ final class DasborController
     return $ekspor->unduhan($isi, implode('-', array_filter([$saring['jenis'] ?? '', $saring['status'] ?? '', $saring['keadaan'] ?? '', ...$hari, $banyak ? "$banyak-terbaru" : ''])));
   }
 
-  public function blokir()
+  public function blokir(Request $request)
   {
     $this->daftar->selaraskan();
+    $saring = array_filter($request->validate($this->saringanBlokir() + ['halaman' => 'nullable|integer|min:1']));
 
-    [$aktif, $usulan] = [Blokir::aktif()->orderByDesc('id')->get(), $this->usulan()];
+    $kueri = $this->blokirDisaring($saring)->orderByDesc('id');
+    $daftar = $kueri->clone()->paginate(self::PER_HALAMAN, ['*'], 'halaman')->withPath(route('threatwatch.blokir'))->appends(Arr::except($saring, 'halaman'));
+    if ($daftar->currentPage() > $daftar->lastPage()) {
+      $request->session()->reflash(); // yang di halaman terakhir baru saja dilepas semua; kabarnya belum tampil
+
+      return redirect($daftar->url($daftar->lastPage()));
+    }
+    // "Pilih semua": yang cocok dengan saringannya, juga yang ada di halaman lain.
+    $cocok = $daftar->hasPages() ? $kueri->limit(self::MAKS_MASSAL)->get(['id', 'sampai']) : $daftar->getCollection();
+    $usulan = $this->usulan();
 
     return $this->tampil('blokir', [
-      'aktif' => $aktif,
+      'aktif' => Blokir::aktif()->get(['id', 'sampai', 'sumber']),
+      'daftar' => $daftar,
+      'saring' => Arr::except($saring, 'halaman'),
+      'cocok' => ['jumlah' => $cocok->count(), 'permanen' => $cocok->whereNull('sampai')->count(), 'terbaru' => (int) $cocok->max('id')],
       'usulan' => $usulan,
-      'negara' => Kunjungan::whereIn('jaring', $aktif->concat($usulan)->pluck('jaring')->unique())->whereNotNull('negara')
+      'negara' => Kunjungan::whereIn('jaring', $daftar->getCollection()->concat($usulan)->pluck('jaring')->unique())->whereNotNull('negara')
         ->groupBy('jaring')->selectRaw('jaring, max(negara) as negara')->pluck('negara', 'jaring'),
     ]);
+  }
+
+  private function saringanBlokir(): array
+  {
+    return ['asal' => ['nullable', Rule::in(self::ASAL)], 'cari' => 'nullable|string|max:100'];
+  }
+
+  /** Yang sedang diblokir menurut saringannya. Yang dicari: IP, alasan, siapa yang memblokir, atau nama negaranya. */
+  private function blokirDisaring(array $saring): Builder
+  {
+    $asal = $saring['asal'] ?? null;
+
+    return Blokir::aktif()
+      ->when($asal === 'permanen', fn (Builder $q) => $q->whereNull('sampai'))
+      ->when($asal && $asal !== 'permanen', fn (Builder $q) => $q->where('sumber', $asal))
+      ->when(trim($saring['cari'] ?? ''), function (Builder $q, string $cari) {
+        $mirip = '%' . addcslashes(Str::before($cari, '::/64'), '%_\\') . '%';
+        $negara = Tampilan::kodeNegara($cari);
+        $q->where(fn (Builder $q) => $q->whereLike('ip', $mirip)->orWhereLike('jaring', $mirip)->orWhereLike('alasan', $mirip)->orWhereLike('oleh', $mirip)
+          ->when($negara, fn (Builder $q) => $q->orWhereIn('jaring', Kunjungan::whereIn('negara', $negara)->select('jaring'))));
+      });
   }
 
   public function simpanBlokir(Request $request): RedirectResponse
@@ -225,21 +268,32 @@ final class DasborController
     return back()->with('threatwatch', $b->usulan ? "Usulan untuk {$b->nama()} diabaikan." : "Blokir {$b->nama()} dilepas.");
   }
 
-  /** Satu tindakan untuk semua baris yang dicentang di halaman Blokir. Yang ditolak tidak menghentikan sisanya. */
+  /**
+   * Satu tindakan untuk semua baris yang dicentang di halaman Blokir, atau (semua=1) untuk semua yang cocok dengan saringannya.
+   * Yang ditolak tidak menghentikan sisanya.
+   */
   public function massal(Request $request): RedirectResponse
   {
     $data = $request->validate([
       'tindakan' => 'required|in:permanen,lepas,blokir,abaikan',
       'lama' => ['required_if:tindakan,blokir', Rule::in(array_keys(self::LAMA))],
-      'id' => 'required|array|max:500',
+      'semua' => 'boolean',
+      'terbaru' => 'required_if:semua,1|integer',
+      'id' => 'required_without:semua|array|max:' . self::MAKS_MASSAL,
       'id.*' => 'integer',
-    ], ['id.required' => 'Belum ada IP yang dipilih.', 'id.max' => 'Paling banyak 500 IP sekali jalan.'], ['lama' => 'lama blokir']);
+    ] + $this->saringanBlokir(), ['id.required_without' => 'Belum ada IP yang dipilih.', 'id.max' => 'Paling banyak ' . self::MAKS_MASSAL . ' IP sekali jalan.'], ['lama' => 'lama blokir']);
 
     $tindakan = $data['tindakan'];
     $detik = $tindakan === 'blokir' ? (int) $data['lama'] ?: null : null;
-    $dipilih = (in_array($tindakan, ['blokir', 'abaikan'], true) ? Blokir::where('usulan', true)->whereNull('dilepas_pada') : Blokir::aktif())
-      ->when($tindakan === 'permanen', fn ($q) => $q->whereNotNull('sampai'))
-      ->whereIn('id', $data['id'])->orderBy('id')->get();
+    $dipilih = match (true) {
+      in_array($tindakan, ['blokir', 'abaikan'], true) => Blokir::where('usulan', true)->whereNull('dilepas_pada')->whereIn('id', $data['id'] ?? [])->orderBy('id')->get(),
+      // Yang diblokir setelah halamannya dibuka belum dilihat admin, jadi tidak ikut.
+      $request->boolean('semua') => $this->blokirDisaring($data)->where('id', '<=', $data['terbaru'])->orderByDesc('id')->limit(self::MAKS_MASSAL)->get(),
+      default => Blokir::aktif()->whereIn('id', $data['id'] ?? [])->orderBy('id')->get(),
+    };
+    if ($tindakan === 'permanen') {
+      $dipilih = $dipilih->whereNotNull('sampai');
+    }
 
     [$selesai, $galat] = [0, []];
     foreach ($dipilih as $b) {
