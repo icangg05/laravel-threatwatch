@@ -91,6 +91,9 @@ class PembaruanTest extends TestCase
     $this->get('/threatwatch/pemeriksaan')->assertSee('data-pembaruan', false)->assertSee('Halaman ini boleh ditutup')->assertDontSee('data-dialog="dialog-kembalikan"', false);
     $this->post('/threatwatch/pemeriksaan/pembaruan/tutup');
     $this->assertFileExists(Threatwatch::folder('pembaruan/keadaan.json'), 'yang sedang berjalan tidak bisa ditutup');
+    $this->cadangan();
+    $this->get('/threatwatch/pemeriksaan')->assertDontSee('Kembalikan ke semula');
+    File::deleteDirectory(Threatwatch::folder('pembaruan/cadangan'));
     fclose($kunci);
 
     $this->getJson('/threatwatch/pemeriksaan/pembaruan')->assertJsonPath('selesai', true);
@@ -121,11 +124,11 @@ class PembaruanTest extends TestCase
 
     $this->post('/threatwatch/pemeriksaan/pembaruan/tutup')->assertRedirect('/threatwatch/pemeriksaan');
     $this->get('/threatwatch/pemeriksaan')->assertDontSee('Gagal, paket lama dikembalikan')
-      ->assertSee('Versi sebelumnya bisa dikembalikan sampai ' . \Threatwatch\Tampilan::tanggal(now()->addDays(30)))->assertSee('data-dialog="dialog-kembalikan"', false)->assertDontSee('Unduh composer.lock')->assertDontSee('sudah diperbarui');
+      ->assertSee('Kembalikan ke semula')->assertSee('Versi sebelumnya disimpan sampai ' . \Threatwatch\Tampilan::tanggal(now()->addDays(30)))->assertSee('data-dialog="dialog-kembalikan"', false)->assertDontSee('Unduh composer.lock')->assertDontSee('Paket sudah diperbarui');
 
     // Vendor yang diunggah lewat cara lain: cadangan itu tidak cocok lagi.
     $this->isi('vendor/composer/installed.json', '{"packages": [1]}');
-    $this->get('/threatwatch/pemeriksaan')->assertDontSee('dialog-kembalikan')->assertDontSee('bisa dikembalikan sampai');
+    $this->get('/threatwatch/pemeriksaan')->assertDontSee('dialog-kembalikan')->assertDontSee('Kembalikan ke semula');
   }
 
   public function test_link_darurat_mati_setelah_dasbornya_terbuka(): void
@@ -221,13 +224,13 @@ class PembaruanTest extends TestCase
     $this->periksa();
     $this->hasil(['paket' => ['diperiksa' => 2, 'paket' => self::PAKET]]);
     $this->app->make(Pemeriksa::class)->perbaruiPaket();
-    $this->assertSame([], Pemeriksa::hasil()['luar']['paket']['paket']);
+    $this->assertSame([], Pemeriksa::luar()['paket']['paket']);
 
     // packagist.org sedang tidak menjawab: lebih baik "belum bisa diperiksa" daripada daftar yang salah
     Http::swap(new \Illuminate\Http\Client\Factory);
     Http::fake(['*' => Http::response('', 500)]);
     $this->app->make(Pemeriksa::class)->perbaruiPaket();
-    $this->assertNull(Pemeriksa::hasil()['luar']['paket']);
+    $this->assertNull(Pemeriksa::luar()['paket']);
     $this->assertSame(1, filemtime(Threatwatch::folder('pemeriksaan/hasil.json')), 'kunjungan berikutnya memeriksa lagi');
   }
 
@@ -269,8 +272,8 @@ class PembaruanTest extends TestCase
 
   private function hasil(array $luar): void
   {
-    $berkas = Threatwatch::folder('pemeriksaan/hasil.json');
-    File::put($berkas, json_encode(['luar' => $luar] + json_decode(File::get($berkas), true)));
+    $berkas = Threatwatch::folder('pemeriksaan/versi.json');
+    File::put($berkas, json_encode($luar + json_decode(File::get($berkas), true)));
   }
 
   private function keadaan(array $isi): void

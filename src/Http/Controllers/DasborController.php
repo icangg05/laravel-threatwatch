@@ -18,6 +18,7 @@ use Threatwatch\DaftarBlokir;
 use Threatwatch\Detektor;
 use Threatwatch\Ekspor;
 use Threatwatch\Htaccess;
+use Threatwatch\Ingatan;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
@@ -293,6 +294,7 @@ final class DasborController
       'lama_blokir' => ['required', $lama],
       'bertingkat' => 'boolean',
       'langsung' => 'boolean',
+      'lama_ingat' => ['required', Rule::in(array_keys(Ingatan::LAMA))],
       'banyak_404' => 'required|integer|between:10,1000',
       'permintaan_per_menit' => 'required|integer|between:60,10000',
       'gagal_login' => 'required|integer|between:3,100',
@@ -312,7 +314,7 @@ final class DasborController
     foreach (['nama_terlarang', 'daftar_putih'] as $daftar) {
       $data[$daftar] = $this->baris($data[$daftar] ?? '')->all();
     }
-    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login'] as $angka) {
+    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login', 'lama_ingat'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
     foreach (['bertingkat', 'langsung'] as $kotak) {
@@ -462,7 +464,7 @@ final class DasborController
     return $respons;
   }
 
-  /** Data yang dipakai kerangka halaman dan angka langsung. */
+  /** Data yang dipakai kerangka halaman dan pembaruan otomatisnya. */
   private function isian(string $halaman, array $data): array
   {
     return $data + [

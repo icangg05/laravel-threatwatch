@@ -33,20 +33,23 @@
       <section class="kartu">
         <div class="kartu-kepala"><h2>Serangan</h2></div>
         <div class="kartu-isi isian-dua">
-          <label class="isian"><span class="nama">Serangan berbeda dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>Contoh 3: tiga serangan berbeda dari IP yang sama membuat IP itu diblokir. Serangan yang sama persis dihitung sekali, lalu bertambah satu setiap 10 kali diulang.</small></label>
+          <label class="isian"><span class="nama">Serangan dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>IP diblokir setelah menyerang sebanyak ini. Serangan yang sama dan berulang tetap dihitung setiap kali.</small></label>
           <div class="isian"><label class="nama" for="tw-lama">Lama blokir</label><select id="tw-lama" name="lama_blokir" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama, karena serangan atau banyak 404.</small></div>
           <label class="isian"><span class="nama">Alamat 404 berbeda dalam 1 menit</span><input type="number" name="banyak_404" min="10" max="1000" required value="{{ $isi('banyak_404') }}"><small>Tanda pemindai yang menebak-nebak alamat. Gambar, CSS, dan skrip yang hilang tidak dihitung.</small></label>
           <label class="isian"><span class="nama">Permintaan per menit</span><input type="number" name="permintaan_per_menit" min="60" max="10000" required value="{{ $isi('permintaan_per_menit') }}"><small>Lebih dari ini ditahan sampai menit berikutnya, tidak diblokir.</small></label>
         </div>
         <div class="daftar-pilihan">
-          <div><label><input type="checkbox" name="bertingkat" value="1" @checked(old('mode') === null ? $a['bertingkat'] : old('bertingkat'))><b>Hukuman bertingkat</b><span>IP yang kembali setelah blokirnya habis diblokir lebih lama: karena serangan 7 hari lalu 30 hari, karena login 6 jam lalu 1 hari. Tidak pernah lebih pendek dari lama blokir yang Anda pilih. Hitungannya kembali ke awal bila IP itu Anda lepas, setelah 90 hari tanpa serangan, atau 7 hari tanpa blokir login.</span></label></div>
+          <div><label><input type="checkbox" name="bertingkat" value="1" @checked(old('mode') === null ? $a['bertingkat'] : old('bertingkat'))><b>Hukuman bertingkat</b><span>IP yang berulah lagi setelah blokirnya habis diblokir lebih lama. Karena serangan: 7 hari pada blokir kedua, lalu 30 hari pada blokir berikutnya. Karena login: 6 jam, lalu 1 hari. Bila Lama blokir yang Anda pilih lebih panjang, pilihan Anda yang berlaku. Hitungan blokir dimulai lagi dari pertama setelah Anda melepas IP itu, atau setelah IP itu tidak diblokir selama 90 hari (untuk login 7 hari).</span></label></div>
         </div>
       </section>
 
       <section class="kartu">
         <div class="kartu-kepala"><h2>Dasbor</h2></div>
+        <div class="kartu-isi isian-dua">
+          <div class="isian"><label class="nama" for="tw-lama-ingat">Lama "Ingat saya"</label><select id="tw-lama-ingat" name="lama_ingat" required>@foreach (Threatwatch\Ingatan::LAMA as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_ingat') === $d)>{{ $n }}</option>@endforeach</select><small>Bila dicentang saat masuk, perangkat itu tidak perlu login lagi selama ini. Mengganti sandi membatalkannya di semua perangkat lain.</small></div>
+        </div>
         <div class="daftar-pilihan">
-          <div><label><input type="checkbox" name="langsung" value="1" @checked(old('mode') === null ? $a['langsung'] : old('langsung'))><b>Angka langsung</b><span>Angka di menu samping, Ringkasan, dan Blokir diperbarui setiap 5 detik tanpa memuat ulang halaman. Berhenti sendiri selama tabnya tidak terlihat.</span></label></div>
+          <div><label><input type="checkbox" name="langsung" value="1" @checked(old('mode') === null ? $a['langsung'] : old('langsung'))><b>Perbarui data otomatis</b><span>Isi Ringkasan, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman. Selama tab dasbor tidak dibuka, pembaruannya dijeda. Daftar di Lalu lintas diatur dengan tombol Jeda di halaman itu.</span></label></div>
         </div>
       </section>
     </form>

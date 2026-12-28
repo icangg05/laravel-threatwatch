@@ -15,8 +15,8 @@ use Threatwatch\Models\Kunjungan;
  */
 final class Penilai
 {
-  /** Serangan yang sama persis baru dihitung lagi setiap sekian kali diulang. */
-  private const ULANG = 10;
+  /** Catatan yang dibaca paling banyak sekian kali batasnya; sebanyak itu pasti sudah cukup untuk memutuskan. */
+  private const BACA = 10;
 
   /**
    * Hukuman bertingkat, dalam detik: blokir kedua, lalu ketiga dan seterusnya. Yang pertama diatur di Pengaturan. Tidak ada yang
@@ -73,21 +73,20 @@ final class Penilai
   private function serangan(Request $request, Catatan $c): void
   {
     $batas = (int) $this->aturan->ambil('serangan');
-    if ($batas > 0 && $this->seranganBerbeda($c, $batas) >= $batas) {
+    if ($batas > 0 && $this->jumlahSerangan($c, $batas) >= $batas) {
       $this->putuskan($request, $c, (string) $c->aturan);
     }
   }
 
   /**
-   * Pengunjung yang memuat ulang satu tautan rusak hanya dihitung sekali, sedangkan yang menghantam satu alamat terus-menerus
-   * tetap sampai ke batasnya. Disamakan di sini, bukan di database, karena MySQL menganggap /old dan /OLD sama. Sebanyak
-   * limit() itu pasti sudah mencapai batasnya, jadi sisanya tidak perlu dibaca.
+   * Setiap serangan dihitung, juga yang sama persis. Kecuali gambar, CSS, dan skrip: peramban memintanya sendiri setiap kali
+   * halaman yang memuatnya dibuka, jadi alamat yang sama cukup dihitung sekali.
    */
-  private function seranganBerbeda(Catatan $c, int $batas): int
+  private function jumlahSerangan(Catatan $c, int $batas): int
   {
-    return (int) $this->terakhir($c, 'serangan')->limit($batas * self::ULANG)->get(['alamat', 'rincian'])
-      ->countBy(fn (Kunjungan $k) => Str::before($k->alamat, '?') . "\n" . $k->rincian)
-      ->sum(fn (int $kali) => ceil($kali / self::ULANG));
+    return $this->terakhir($c, 'serangan')->latest('waktu')->limit($batas * self::BACA)->pluck('alamat')
+      ->map(fn (string $alamat) => Str::before($alamat, '?'))
+      ->unique(fn (string $jalur, int $ke) => preg_match(self::PELENGKAP, $jalur) ? $jalur : $ke)->count();
   }
 
   /**
@@ -101,7 +100,7 @@ final class Penilai
       return;
     }
 
-    $berbeda = $this->terakhir($c, 'tidak_ada', menit: 1)->latest('waktu')->limit($batas * self::ULANG)->pluck('alamat')
+    $berbeda = $this->terakhir($c, 'tidak_ada', menit: 1)->latest('waktu')->limit($batas * self::BACA)->pluck('alamat')
       ->map(fn (string $alamat) => Str::before($alamat, '?'))->reject(fn (string $jalur) => preg_match(self::PELENGKAP, $jalur))
       ->unique()->count();
     if ($berbeda >= $batas) {

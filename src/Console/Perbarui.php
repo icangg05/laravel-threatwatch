@@ -34,7 +34,7 @@ final class Perbarui extends Command
   private function perbarui(Pembaru $pembaru, Pemeriksa $pemeriksa): int
   {
     $jenis = $this->option('threatwatch') ? 'threatwatch' : 'paket';
-    if ($jenis === 'paket' && empty(Pemeriksa::hasil()['luar']['paket']['paket'])) {
+    if ($jenis === 'paket' && empty(Pemeriksa::luar()['paket']['paket'])) {
       $pemeriksa->perbaruiPaket();
     }
     if ($this->ikuti($pembaru->rencana($jenis, 'terminal')) !== self::SUCCESS) {

@@ -228,7 +228,7 @@ class TelegramTest extends TestCase
   {
     $sandi = $this->sebagaiAdmin();
     $this->sambungkan(['pengaturan']);
-    $aturan = ['mode' => 'lindungi', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 10, 'lama_blokir_login' => 86400];
+    $aturan = ['mode' => 'lindungi', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 10, 'lama_blokir_login' => 86400, 'lama_ingat' => 2592000];
     $this->post('/threatwatch/pengaturan', $aturan)->assertSessionHasNoErrors();
     $this->post('/threatwatch/pengaturan', $aturan);
     $this->post('/threatwatch/link');

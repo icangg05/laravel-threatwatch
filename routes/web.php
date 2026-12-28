@@ -8,6 +8,7 @@ use Threatwatch\Http\Controllers\PembaruanController;
 use Threatwatch\Http\Controllers\PemeriksaanController;
 use Threatwatch\Http\Controllers\TelegramController;
 use Threatwatch\Http\Middleware\IzinDasbor;
+use Threatwatch\Pemeriksa;
 use Threatwatch\TautanMasuk;
 
 // Tanpa grup web: font tidak perlu session, dan jawabannya disimpan peramban setahun.
@@ -39,6 +40,7 @@ Route::middleware(IzinDasbor::class)->group(function () {
     Route::get('/', 'tampil')->name('pemeriksaan');
     Route::get('/unduh', 'unduh')->name('pemeriksaan.unduh');
     Route::post('/langkah', 'langkah')->name('pemeriksaan.langkah');
+    Route::post('/versi/{apa}', 'versi')->whereIn('apa', Pemeriksa::VERSI)->name('pemeriksaan.versi');
     Route::post('/terima', 'terima')->name('pemeriksaan.terima');
     Route::post('/aman', 'aman')->name('pemeriksaan.aman');
     Route::post('/hapus', 'hapus')->name('pemeriksaan.hapus');

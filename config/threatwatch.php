@@ -41,7 +41,7 @@ return [
   */
   'aturan' => [
     'mode' => 'pantau',
-    'serangan' => 3,                 // serangan berbeda dalam 1 jam; yang sama persis bertambah satu setiap 10 kali diulang
+    'serangan' => 3,                 // serangan dalam 1 jam; yang sama persis tetap dihitung setiap kali
     'lama_blokir' => 2 * 86400,      // detik; blokir pertama karena serangan atau banyak 404
     'bertingkat' => true,            // IP yang kembali diblokir lebih lama: serangan 7 lalu 30 hari, login 6 jam lalu 1 hari
     'banyak_404' => 30,              // alamat berbeda yang tidak ada dalam 1 menit, selain gambar, CSS, dan skrip
@@ -50,7 +50,8 @@ return [
     'lama_blokir_login' => 3600,     // detik; blokir pertama karena salah sandi atau nama terlarang
     'nama_terlarang' => ['admin', 'administrator', 'root', 'test', 'user', 'webmaster', 'superadmin'],
     'daftar_putih' => [],            // IP atau rentang, mis. '203.0.113.7', '198.51.100.0/24'
-    'langsung' => true,              // angka di dasbor menyegar sendiri setiap 5 detik
+    'langsung' => true,              // data di dasbor diperbarui sendiri setiap 5 detik
+    'lama_ingat' => 30 * 86400,      // detik; berlakunya "Ingat saya" di halaman login dasbor
   ],
 
   /*

@@ -15,7 +15,7 @@ final class IzinDasbor
 {
   public function handle(Request $request, Closure $next): Response
   {
-    abort_unless((bool) Akun::aktif(), 404);
+    abort_unless((bool) Akun::pulihkan(), 404);
 
     return $next($request);
   }

@@ -21,7 +21,7 @@ final class MasukController
   {
     abort_unless(TautanMasuk::cocok($token), 404);
 
-    return Akun::aktif()
+    return Akun::pulihkan()
       ? redirect()->route('threatwatch.ringkasan')
       : response()->view('threatwatch::masuk')->header('Cache-Control', 'no-store, private');
   }
@@ -33,7 +33,7 @@ final class MasukController
       'username.required' => 'Tulis username.', 'password.required' => 'Tulis kata sandi.',
     ]);
 
-    $ulang = fn (string $pesan) => back()->withInput(['username' => $data['username']])->withErrors(['username' => $pesan]);
+    $ulang = fn (string $pesan) => back()->withInput(['username' => $data['username'], 'ingat' => $request->boolean('ingat')])->withErrors(['username' => $pesan]);
     $kunci = Penahan::kunci(AlamatIp::jaring(AlamatIp::dari($request)));
     $akunAda = Admin::where('username', $data['username'])->exists();
     // Nama terlarang tidak ikut menunggu: percobaannya diteruskan supaya IP-nya langsung diblokir (Penilai).
@@ -41,7 +41,7 @@ final class MasukController
       return $ulang(Penahan::pesan($sisa));
     }
 
-    if (! Akun::masuk($data['username'], $data['password'])) {
+    if (! Akun::masuk($data['username'], $data['password'], $request->boolean('ingat'))) {
       Penahan::salah($kunci);
       Catatan::milik($request)?->loginGagal($data['username'], $akunAda, Kunjungan::LOGIN_DASBOR);
 

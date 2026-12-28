@@ -107,9 +107,9 @@ final class PemeriksaKesehatan
     $tinggi = count(array_filter($paket['paket'] ?? [], fn ($p) => $p['tingkat'] === 3));
     $n = count($paket['paket'] ?? []);
     match (true) {
-      $paket === null => $tambah('paket', 'tanya', 'Paket PHP', self::belum($s, 'paket', 'packagist.org tidak bisa dihubungi dari server ini.')),
-      $n === 0 => $tambah('paket', 'baik', 'Paket PHP', "Tidak ada celah yang diumumkan untuk {$paket['diperiksa']} paket yang terpasang."),
-      default => $tambah('paket', $tinggi ? 'buruk' : 'ingat', 'Paket PHP', "$n dari {$paket['diperiksa']} paket punya celah yang sudah diumumkan" . ($tinggi ? ", $tinggi di antaranya tingkat tinggi." : '.')),
+      $paket === null => $tambah('paket', 'tanya', 'Laravel dan paket PHP', self::belum($s, 'paket', 'packagist.org tidak bisa dihubungi dari server ini.')),
+      $n === 0 => $tambah('paket', 'baik', 'Laravel dan paket PHP', "Tidak ada celah yang diumumkan untuk {$paket['diperiksa']} paket yang terpasang."),
+      default => $tambah('paket', $tinggi ? 'buruk' : 'ingat', 'Laravel dan paket PHP', "$n dari {$paket['diperiksa']} paket punya celah yang sudah diumumkan" . ($tinggi ? ", $tinggi di antaranya tingkat tinggi." : '.')),
     };
 
     $situs = $s['situs'] ?? null;

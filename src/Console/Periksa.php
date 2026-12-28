@@ -9,7 +9,7 @@ use Threatwatch\Pemeriksa;
 use Threatwatch\PemeriksaBerkas;
 use Threatwatch\PemeriksaKesehatan;
 
-/** Sama dengan tombol "Periksa sekarang" di dasbor. Berakhir dengan kode 1 bila ada yang berbahaya, supaya bisa dipakai di cron. */
+/** Memeriksa berkas, celah paket, dan versi Threatwatch sekaligus. Berakhir dengan kode 1 bila ada yang berbahaya, supaya bisa dipakai di cron. */
 final class Periksa extends Command
 {
   protected $signature = 'threatwatch:scan {--terima : Setujui semua kode yang berubah, mis. setelah mengunggah pembaruan}';
@@ -47,7 +47,7 @@ final class Periksa extends Command
     foreach (array_slice($h['berubah'], 0, 20) as [$berkas, $apa]) {
       $this->components->twoColumnDetail("  $berkas", $apa);
     }
-    foreach (PemeriksaKesehatan::daftar($h['luar']) as $k) {
+    foreach (PemeriksaKesehatan::daftar(Pemeriksa::luar()) as $k) {
       $k['keadaan'] === 'baik' || $this->components->twoColumnDetail($k['judul'], $k['isi']);
     }
 

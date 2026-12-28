@@ -468,6 +468,7 @@ class DasborTest extends TestCase
     $potongan = fn (string $halaman) => preg_match_all('/data-angka="([\w-]+)"/', $this->get("/threatwatch/angka?halaman=$halaman")->assertOk()->assertDontSee('<html', false)->getContent(), $m) ? $m[1] : [];
     $menu = ['nadi', 'menu-blokir', 'menu-pemeriksaan'];
     $this->assertSame($menu, $potongan('pengaturan'));
+    $this->get('/threatwatch/angka')->assertSee('data-tanda="' . session()->token() . '"', false);
     $this->assertSame([...$menu, 'strip', 'status', 'grafik', 'tabel', 'teratas'], $potongan('ringkasan'));
     $this->assertSame([...$menu, 'blokir'], $potongan('blokir'));
 
@@ -508,12 +509,12 @@ class DasborTest extends TestCase
     app(DaftarBlokir::class)->blokir('36.85.9.9', null, 'x');
     $this->sebagaiAdmin();
     $isi = ['mode' => 'lindungi', 'serangan' => 5, 'lama_blokir' => 86400, 'banyak_404' => 50, 'permintaan_per_menit' => 300,
-      'gagal_login' => 6, 'lama_blokir_login' => 3600, 'nama_terlarang' => "admin\r\nroot", 'daftar_putih' => '36.85.9.0/24'];
+      'gagal_login' => 6, 'lama_blokir_login' => 3600, 'nama_terlarang' => "admin\r\nroot", 'daftar_putih' => '36.85.9.0/24', 'lama_ingat' => 604800];
     $this->post('/threatwatch/pengaturan', $isi)->assertSessionHasNoErrors();
 
     $aturan = $this->app->make(Pengaturan::class);
     $this->assertTrue($aturan->melindungi());
-    $this->assertSame([5, ['admin', 'root'], ['36.85.9.0/24']], [$aturan->ambil('serangan'), $aturan->ambil('nama_terlarang'), $aturan->ambil('daftar_putih')]);
+    $this->assertSame([5, 604800, ['admin', 'root'], ['36.85.9.0/24']], [$aturan->ambil('serangan'), $aturan->ambil('lama_ingat'), $aturan->ambil('nama_terlarang'), $aturan->ambil('daftar_putih')]);
     $this->assertSame(0, Blokir::aktif()->count(), 'IP di daftar putih dibebaskan');
     $this->assertSame([false, false], [$aturan->ambil('bertingkat'), $aturan->ambil('langsung')], 'kotak yang tidak dicentang berarti mati');
     $this->post('/threatwatch/pengaturan', ['bertingkat' => '1', 'langsung' => '1'] + $isi)->assertSessionHasNoErrors();
@@ -523,6 +524,7 @@ class DasborTest extends TestCase
     foreach (['bukan-ip', '1.2.3.4/99', '0.0.0.0/0'] as $salah) {
       $this->post('/threatwatch/pengaturan', ['daftar_putih' => $salah] + $isi)->assertSessionHasErrors('daftar_putih');
     }
+    $this->post('/threatwatch/pengaturan', ['lama_ingat' => 999 * 86400] + $isi)->assertSessionHasErrors('lama_ingat');
   }
 
   public function test_pemilik_ip(): void

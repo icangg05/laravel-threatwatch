@@ -27,7 +27,23 @@ final class Akun
     return hash_equals(self::sidik($admin), $sesi['sidik']) ? $admin : null;
   }
 
-  public static function masuk(string $username, string $sandi): bool
+  /**
+   * Admin yang sedang masuk, atau yang diingat perangkat ini (Ingatan) dan session-nya sudah habis. Hanya untuk halaman dasbor:
+   * cookie-nya memang tidak dikirim ke halaman lain.
+   */
+  public static function pulihkan(): ?Admin
+  {
+    $admin = self::aktif();
+    if ($admin || ! $admin = Ingatan::akun()) {
+      return $admin;
+    }
+    request()->session()->regenerate();
+    self::ingat($admin);
+
+    return $admin;
+  }
+
+  public static function masuk(string $username, string $sandi, bool $ingat = false): bool
   {
     $admin = Admin::where('username', $username)->first();
     if (! $admin || ! password_verify($sandi, $admin->password)) {
@@ -37,6 +53,7 @@ final class Akun
     $admin->update(['masuk_pada' => now()]);
     request()->session()->regenerate();
     self::ingat($admin);
+    $ingat ? Ingatan::buat($admin) : Ingatan::hapus();
 
     return true;
   }
@@ -44,6 +61,7 @@ final class Akun
   public static function keluar(): void
   {
     request()->session()->forget(self::SESI);
+    Ingatan::hapus();
   }
 
   /** Aplikasi akan mengeluarkan penggunanya (event Logout), biasanya disusul session()->invalidate(). */
@@ -78,9 +96,11 @@ final class Akun
   public static function gantiSandi(Admin $admin, ?string $sandi = null): string
   {
     $baru = $sandi ?? self::acak();
+    $diingat = $sandi !== null && Ingatan::akun() !== null; // diperiksa dulu: sandi baru melupakan semua perangkat
     $admin->update(['password' => password_hash($baru, PASSWORD_DEFAULT), 'sandi_awal' => $sandi === null]);
     if ($sandi !== null) {
       self::ingat($admin);
+      $diingat && Ingatan::buat($admin);
     }
 
     return $baru;
@@ -96,7 +116,8 @@ final class Akun
     request()->session()->put(self::SESI, ['id' => $admin->id, 'sidik' => self::sidik($admin)]);
   }
 
-  private static function sidik(Admin $admin): string
+  /** Berubah bila sandinya diganti. */
+  public static function sidik(Admin $admin): string
   {
     return hash('sha256', $admin->password);
   }

@@ -49,7 +49,7 @@ final class Pembaru
       return $this->mulai('rencana', $jenis, $oleh, ['paket' => [['nama' => self::PAKET, 'versi' => Threatwatch::VERSI, 'aman' => $rilis['versi']]], 'rilis' => $rilis]);
     }
 
-    $periksa = Pemeriksa::hasil()['luar']['paket'] ?? null;
+    $periksa = Pemeriksa::luar()['paket'] ?? null;
     if (empty($periksa['paket'])) {
       return $periksa === null ? 'Daftar celahnya belum bisa diambil dari packagist.org. Coba lagi sebentar.' : 'Tidak ada paket bercelah.';
     }

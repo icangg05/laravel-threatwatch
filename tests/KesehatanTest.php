@@ -216,6 +216,54 @@ class KesehatanTest extends TestCase
     $this->assertSame('Belum diperiksa.', $this->daftar([])['paket']['isi']);
   }
 
+  public function test_paket_dan_rilis_diperiksa_sendiri_tanpa_berkas(): void
+  {
+    $alamat = '/threatwatch/pemeriksaan/versi';
+    $this->post("$alamat/paket")->assertNotFound();
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertSee('Periksa celah')->assertSee('Periksa versi');
+    $this->post("$alamat/situs")->assertNotFound();
+
+    $jumlah = count(PaketRentan::terpasang());
+    $this->post("$alamat/paket")->assertSessionHas('threatwatch', "Laravel dan paket PHP: tidak ada celah yang diumumkan untuk $jumlah paket yang terpasang.");
+    $this->assertSame([['paket', 'paket_waktu'], null], [array_keys(Pemeriksa::luar()), Pemeriksa::hasil()], 'berkasnya tidak ikut diperiksa');
+    $this->post("$alamat/rilis")->assertSessionHas('threatwatch', 'Threatwatch ' . Threatwatch::VERSI . ': versi 1.10.2 sudah tersedia.');
+    $this->get('/threatwatch/pemeriksaan')->assertSee('Belum pernah diperiksa')->assertSee('Versi 1.10.2 sudah tersedia.');
+
+    // Sumbernya putus: hasil dan jam yang lama tetap tampil.
+    $lama = Pemeriksa::luar();
+    $this->travel(5)->minutes();
+    $this->putus = true;
+    foreach (['paket' => 'packagist.org', 'rilis' => 'github.com'] as $apa => $sumber) {
+      $this->post("$alamat/$apa")->assertSessionHasErrors(['versi' => "$sumber tidak bisa dihubungi dari server ini. Coba lagi sebentar lagi."]);
+    }
+    $this->assertSame($lama, Pemeriksa::luar());
+
+    // Tombol Periksa berkas tidak menanyakan paket dan rilis; yang terjadwal menanyakan semuanya.
+    $this->putus = false;
+    $luar = fn () => Http::recorded(fn ($r) => in_array(parse_url($r->url(), PHP_URL_HOST), ['packagist.org', 'github.com'], true))->count();
+    $sebelum = $luar();
+    while (! $this->post('/threatwatch/pemeriksaan/langkah')->assertOk()->json('selesai'));
+    $this->assertSame([$sebelum, $lama['paket_waktu']], [$luar(), Pemeriksa::luar()['paket_waktu']]);
+    $this->assertSame('baik', $this->daftar(Pemeriksa::luar())['rahasia']['keadaan']);
+    $this->periksa();
+    $this->assertSame([$sebelum + 2, now()->getTimestamp()], [$luar(), Pemeriksa::luar()['paket_waktu']]);
+  }
+
+  public function test_hasil_dari_versi_sebelumnya_tetap_terbaca(): void
+  {
+    $this->periksa();
+    File::delete(Threatwatch::folder('pemeriksaan/versi.json'));
+    $berkas = Threatwatch::folder('pemeriksaan/hasil.json');
+    $h = json_decode(File::get($berkas), true);
+    File::put($berkas, json_encode(['luar' => ['paket' => ['diperiksa' => 7, 'paket' => []], 'rilis' => '1.10.2'] + $h['luar']] + $h));
+
+    $this->sebagaiAdmin();
+    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertSee('untuk 7 paket yang terpasang')->assertSee('Versi 1.10.2 sudah tersedia.');
+    while (! $this->post('/threatwatch/pemeriksaan/langkah')->json('selesai'));
+    $this->get('/threatwatch/pemeriksaan')->assertSee('untuk 7 paket yang terpasang');
+  }
+
   public function test_setelan_aplikasi(): void
   {
     config(['app.debug' => true, 'app.url' => 'http://localhost']);
@@ -289,7 +337,7 @@ class KesehatanTest extends TestCase
     while (! app(Pemeriksa::class)->langkah(30)['selesai']);
     app(\Threatwatch\Notifikasi::class)->kirim();
 
-    return $this->daftar(Pemeriksa::hasil()['luar']);
+    return $this->daftar(Pemeriksa::luar());
   }
 
   private function daftar(array $luar, ?string $host = null): array

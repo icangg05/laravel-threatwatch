@@ -5,7 +5,7 @@
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
 - **Lalu lintas langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
-- **Angka langsung**: angka di menu samping, Ringkasan, dan Blokir diperbarui setiap 5 detik tanpa memuat ulang halaman, dan berhenti selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan.
+- **Data diperbarui otomatis**: isi Ringkasan, angka di halaman Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
@@ -77,6 +77,8 @@ event(new \Illuminate\Auth\Events\Failed('web', $pengguna /* atau null */, ['ema
 Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `/threatwatch` dan semua alamat di bawahnya menjawab 404, sama seperti halaman yang memang tidak ada. Setelah masuk, dasbornya dibuka di alamat biasa.
 
 - Simpan linknya di bookmark. Bila sesi Anda habis, buka lagi lewat link itu.
+- **Ingat saya** di halaman login membuat perangkat itu tetap masuk selama 30 hari. Lamanya bisa diubah menjadi 1, 7, 30, atau 90 hari di **Pengaturan → Dasbor**. Jangan dicentang di komputer bersama.
+- Tombol **Keluar** hanya melupakan perangkat yang sedang dipakai. Mengganti sandi melupakan semua perangkat lain.
 - Keluar dari aplikasi tidak ikut mengeluarkan Anda dari dasbor. Di komputer bersama, pakai juga tombol **Keluar** di dasbor.
 - Mengganti link: **Pengaturan → Link login → Buat link baru**, atau `php artisan threatwatch:link --baru`. Link lama langsung tidak berlaku.
 - Lupa link: `php artisan threatwatch:link`.
@@ -103,29 +105,29 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | | Pantau (awal) | Lindungi |
 |---|---|---|
 | Pola serangan | dicatat | ditolak (403) |
-| 3 serangan berbeda dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
+| 3 serangan dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | 30 alamat berbeda yang tidak ada (404) dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | langsung diblokir 1 jam, lalu bertingkat | langsung diblokir 1 jam, lalu bertingkat |
 
-Serangan yang sama persis (alamat dan isinya) dihitung sekali, lalu bertambah satu setiap 10 kali diulang. Orang yang memuat ulang satu tautan rusak tidak ikut diblokir, sedangkan yang menghantam satu alamat terus-menerus tetap kena.
+Setiap serangan dihitung, juga yang sama dan berulang. Yang dihitung sekali hanya gambar, CSS, dan skrip di alamat yang sama, karena peramban memintanya sendiri setiap kali halamannya dibuka.
 
 Di mode Lindungi serangan dinilai sebelum dijawab, jadi permintaan sesudah serangan ketiga langsung ditolak. Yang dikirim pemindai tepat bersamaan masih bisa tercatat lebih dari tiga, karena semuanya sudah masuk sebelum hitungannya sampai.
 
 Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yang diminta berulang dihitung sekali. Orang yang membuka halaman dengan banyak gambar rusak tidak ikut diblokir.
 
-**Hukuman bertingkat.** IP yang kembali setelah blokirnya habis diblokir lebih lama:
+**Hukuman bertingkat.** IP yang berulah lagi setelah blokirnya habis diblokir lebih lama:
 
 | | Pertama | Kedua | Ketiga dan seterusnya |
 |---|---|---|---|
 | Serangan dan banyak 404 | 2 hari | 7 hari | 30 hari |
 | Salah sandi dan nama terlarang | 1 jam | 6 jam | 1 hari |
 
-- Blokir pertama selama yang dipilih di **Pengaturan**, dan yang berikutnya tidak pernah lebih pendek dari itu. Bila lama blokir login diatur 2 hari, semuanya 2 hari.
+- Blokir pertama selama yang dipilih di **Pengaturan**. Bila pilihan itu lebih panjang dari angka di tabel, pilihan itu yang berlaku. Contohnya, lama blokir login 2 hari membuat semuanya 2 hari.
 - Tidak ada yang otomatis permanen, karena IP bisa berpindah ke orang lain. Yang terus kembali terlihat dari alasannya, misalnya "Blokir ke-3: Cari webshell", dan bisa dipermanenkan dari halaman Blokir.
 - Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; blokir manual ikut hitungan serangan.
-- Hitungannya kembali ke awal bila IP itu dilepas atau usulannya diabaikan, setelah 90 hari tanpa serangan, atau 7 hari tanpa blokir login.
+- Hitungan blokir dimulai lagi dari pertama setelah IP itu dilepas, usulannya diabaikan, atau IP itu tidak diblokir selama 90 hari (untuk login 7 hari).
 - Hukuman login lebih ringan karena satu kantor sering memakai satu IP.
 - Bisa dimatikan di **Pengaturan → Serangan**. Setelah itu setiap blokir selama yang dipilih di Pengaturan.
 
@@ -137,7 +139,7 @@ Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendir
 
 ## Pemeriksaan
 
-Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang diperiksa seluruh folder proyek (termasuk `vendor`), folder website, dan folder unggahan, tanpa `node_modules`, `.git`, dan isi `storage` lainnya. Jalan sendiri setiap 6 jam tanpa cron: menumpang kunjungan setelah halamannya terkirim, paling lama 1 detik per kunjungan. Bisa juga kapan saja lewat tombol **Periksa sekarang** atau `php artisan threatwatch:scan`. Setelah pemeriksaan pertama, hanya berkas yang berubah yang dibaca ulang.
+Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang diperiksa seluruh folder proyek (termasuk `vendor`), folder website, dan folder unggahan, tanpa `node_modules`, `.git`, dan isi `storage` lainnya. Jalan sendiri setiap 6 jam tanpa cron: menumpang kunjungan setelah halamannya terkirim, paling lama 1 detik per kunjungan. Bisa juga kapan saja lewat tombol **Periksa berkas** atau `php artisan threatwatch:scan`. Setelah pemeriksaan pertama, hanya berkas yang berubah yang dibaca ulang.
 
 | Yang dicari | Contoh |
 |---|---|
@@ -152,7 +154,7 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 
 - **Setelah mengunggah pembaruan**, berkas yang berubah tampil sebagai satu kelompok. Tekan **Ini pembaruan saya**, atau jalankan `php artisan threatwatch:scan --terima`.
 - **Berkas yang memang sah** cukup ditekan **Tandai aman**. Bila isinya berubah, berkas itu muncul lagi.
-- **Berkas yang bukan milik Anda** bisa langsung dihapus dengan tombol **Hapus**. Salinannya disimpan 30 hari di `storage/framework/threatwatch/terhapus` sebagai bukti. Bila ternyata salah hapus, tekan **Kembalikan** di bawah daftarnya.
+- **Berkas yang bukan milik Anda** bisa langsung dihapus dengan tombol **Hapus**. Salinannya disimpan 30 hari di `storage/framework/threatwatch/terhapus` sebagai bukti. Bila ternyata salah hapus, buka **Kembalikan ke semula** di bagian bawah halaman, lalu tekan **Kembalikan berkasnya**.
 - **Banyak sekaligus**: centang barisnya, atau cari nama foldernya lalu **Pilih semua**. Konfirmasinya menyebut jumlah berkas per folder. Pastikan foldernya bukan milik situs lain yang masih dipakai. Yang berciri webshell hanya bisa ditandai aman satu per satu.
 - **Kode aplikasi yang disusupi tidak punya tombol Hapus**, karena menghapusnya membuat situs galat. Unggah lagi berkas aslinya.
 - **Threatwatch tidak pernah menghapus atau mengubah berkas sendiri.** Yang ditampilkan letak, alasan, waktu berubah, dan potongan kodenya. Isi `.env` tidak pernah ditampilkan.
@@ -162,7 +164,14 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 
 **Batasnya.** Pemeriksaan pertama menjadikan kode yang ada saat itu sebagai patokan. Kode yang sudah disusupi sebelumnya hanya ketahuan bila cocok dengan salah satu ciri di atas, jadi pasang di atas kode yang Anda yakini bersih. Pemeriksaan ini juga tidak membaca isi database.
 
-**Kesehatan** membuka situs Anda sendiri untuk memastikan `.env`, `.git`, dan log tidak bisa dibuka dari luar, lalu menanyakan celah paket ke packagist.org dan versi terbaru Threatwatch ke GitHub. Yang dikirim hanya nama paket yang memang berasal dari Packagist, tanpa nama situs. Bila layanannya tidak bisa dihubungi, tertulis "belum bisa diperiksa".
+**Kesehatan** membuka situs Anda sendiri untuk memastikan `.env`, `.git`, dan log tidak bisa dibuka dari luar. Ini diperiksa bersama berkas.
+
+**Pembaruan** diperiksa terpisah, masing-masing dengan tombolnya sendiri, jadi tidak perlu menunggu pemeriksaan berkas:
+
+- **Periksa celah** menanyakan celah Laravel dan paket PHP ke packagist.org. Yang dikirim hanya nama paket yang memang berasal dari Packagist, tanpa nama situs.
+- **Periksa versi** menanyakan versi terbaru Threatwatch ke GitHub.
+
+Pemeriksaan otomatis setiap 6 jam dan `threatwatch:scan` tetap mencakup semuanya. Bila packagist.org atau GitHub tidak bisa dihubungi, hasil terakhir tetap ditampilkan bersama jam pemeriksaannya.
 
 ### Kunci folder unggahan
 
@@ -180,7 +189,7 @@ location ~* ^/(.+/)?(storage|uploads?)/.+(\.(php\d*|phtml|phar|pht)([./]|$)|\.(c
 
 ## Memperbarui paket
 
-Bila ada paket bercelah, menu **Pemeriksaan** menampilkan tombol **Perbarui paket**. Tombol yang sama untuk Threatwatch muncul di **Kesehatan** saat ada rilis baru. Tidak perlu composer di server, dan tidak ada yang diperbarui tanpa Anda tekan.
+Bila ada paket bercelah, menu **Pemeriksaan** menampilkan tombol **Perbarui paket**. Bila ada rilis baru Threatwatch, tombol **Perbarui Threatwatch** muncul di kartu **Pembaruan**. Keduanya dipasang terpisah: memperbarui yang satu tidak mengubah yang lain. Tidak perlu composer di server, dan tidak ada yang diperbarui tanpa Anda tekan.
 
 1. Tekan tombolnya. Threatwatch menentukan versinya dulu, tanpa menyentuh situs.
 2. Baca daftar versinya, lalu salin **link darurat**. Link ini hanya untuk berjaga-jaga bila situsnya galat setelah diperbarui.
@@ -203,7 +212,7 @@ Composer milik server dipakai bila ada dan versinya 2.7 ke atas. Bila tidak, sat
 
 **Mengembalikan paket yang lama**
 
-- **Tombol Kembalikan** di Pemeriksaan, selama cadangannya ada. Satu cadangan terakhir disimpan 30 hari. Setelah hasilnya ditutup, tombolnya tinggal satu baris di bawah halaman.
+- **Kembalikan ke semula** di bagian bawah halaman Pemeriksaan, lalu tekan **Kembalikan versinya**. Satu cadangan terakhir disimpan 30 hari; setelah itu tombolnya hilang.
 - **Link darurat**, untuk situs yang galat setelah diperbarui. Link ini tetap bekerja walaupun Laravel tidak bisa jalan sama sekali, dan meminta konfirmasi sebelum mengubah apa pun. Begitu dasbornya terbuka dengan paket yang baru, link ini tidak berlaku lagi; bila dasbornya tidak pernah dibuka, paling lama 24 jam. Simpan seperti kata sandi.
 - **Terminal**: `php artisan threatwatch:update --kembalikan`. Bila artisan pun tidak jalan:
 

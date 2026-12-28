@@ -1,7 +1,7 @@
 (() => {
-  // Isi [data-angka] seperti yang dikirim server, sebelum diubah skrip di bawah; dipakai "Angka langsung".
+  // Isi [data-angka] seperti yang dikirim server, sebelum diubah skrip di bawah; dipakai "Perbarui data otomatis".
   const angkaServer = new Map([...document.querySelectorAll('[data-angka]')].map((e) => [e, e.cloneNode(true)]))
-  let tunda = 0 // angka langsung menunggu sampai waktu ini
+  let tunda = 0 // pembaruan otomatis menunggu sampai waktu ini
 
   // Ponsel: sidebar dibuka dari tombol menu, ditutup dengan tombolnya, tirai, atau Esc.
   const bukaMenu = document.querySelector('[data-buka-menu]')
@@ -218,10 +218,10 @@
     }
     cari.addEventListener('input', saring)
     saringan.addEventListener('click', (e) => {
-      const tombol = e.target.closest('button')
+      const tombol = e.target.closest('.saring button') // tombol Buka semua ada di bilah yang sama
       if (!tombol) return
       jenis = tombol.value
-      saringan.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === tombol))
+      saringan.querySelectorAll('.saring button').forEach((b) => b.setAttribute('aria-pressed', b === tombol))
       saring()
     })
   }
@@ -292,16 +292,23 @@
     baris.querySelector('[data-rincian]').setAttribute('aria-expanded', buka)
   }
   const bukaSemua = document.querySelector('[data-semua-rincian]')
-  document.addEventListener('click', (e) => {
-    const baris = e.target.closest('[data-rincian]')?.closest('tr')
-    if (baris) rincian(baris, !baris.classList.contains('buka'))
-  })
-  // Di dalam kartu (halaman Blokir) hanya membuka baris kartu itu.
-  document.querySelectorAll('[data-semua-rincian]').forEach((tombol) => tombol.addEventListener('click', () => {
-    const buka = tombol.getAttribute('aria-pressed') !== 'true'
+  const tombolSemua = [...document.querySelectorAll('[data-semua-rincian]')]
+  const lingkup = (tombol) => tombol.closest('.kartu') ?? document // di halaman Blokir hanya baris di kartunya sendiri
+  const tandai = (tombol, buka) => {
     tombol.setAttribute('aria-pressed', buka)
     tombol.querySelector('span').textContent = buka ? 'Tutup semua' : 'Buka semua'
-    ;(tombol.closest('.kartu') ?? document).querySelectorAll('[data-rincian]').forEach((b) => rincian(b.closest('tr'), buka))
+  }
+  document.addEventListener('click', (e) => {
+    const baris = e.target.closest('[data-rincian]')?.closest('tr')
+    if (!baris) return
+    rincian(baris, !baris.classList.contains('buka'))
+    // Semua barisnya sudah ditutup satu per satu: tidak ada lagi yang bisa ditutup.
+    tombolSemua.forEach((t) => lingkup(t).querySelector('tr.buka') || tandai(t, false))
+  })
+  tombolSemua.forEach((tombol) => tombol.addEventListener('click', () => {
+    const buka = tombol.getAttribute('aria-pressed') !== 'true'
+    tandai(tombol, buka)
+    lingkup(tombol).querySelectorAll('[data-rincian]').forEach((b) => rincian(b.closest('tr'), buka))
   }))
 
   // Arti status code: dari tombolnya, atau dari kode di sebuah baris (langsung ke kode itu).
@@ -390,6 +397,13 @@
       threatwatchToast.galat('Pemeriksaan terhenti', galat instanceof TypeError ? 'Sambungan terputus. Coba lagi.' : galat.message)
     }
   })
+
+  // Pertanyaan ke packagist.org atau GitHub bisa beberapa detik: tombolnya berputar, dan tidak bisa ditekan dua kali.
+  document.querySelectorAll('[data-sekali]').forEach((f) => f.addEventListener('submit', () => {
+    const tombol = f.querySelector('button')
+    tombol.classList.add('sibuk')
+    setTimeout(() => { tombol.disabled = true }) // setelah formulirnya terkirim
+  }))
 
   // Selama paketnya diperbarui atau dikembalikan, dan selama pemeriksaan, tindakan lain di halaman ini dimatikan, dan
   // peramban meminta konfirmasi sebelum halamannya dimuat ulang atau ditinggalkan. Mengembalikan fungsi yang membukanya lagi.
@@ -483,7 +497,7 @@
     ikuti(kotak, lepas)
   }))
 
-  // Angka langsung (Pengaturan): server hanya mengirim potongan [data-angka] milik halaman ini. Yang diganti hanya yang
+  // Perbarui data otomatis (Pengaturan): server hanya mengirim potongan [data-angka] milik halaman ini. Yang diganti hanya yang
   // berbeda dari kiriman sebelumnya, jadi balon grafik, tabel yang dibuka, dan pilihan di layar tidak terganggu.
   const samakan = (kini, lama, baru) => {
     if (lama.isEqualNode(baru)) return
@@ -532,6 +546,9 @@
           samakan(kotak, lama, baru)
           angkaServer.set(kotak, baru)
         }
+        // Session-nya mungkin baru dibuat lagi oleh "Ingat saya": formulir yang sudah terbuka ikut memakai token yang baru.
+        const tanda = kiriman.content.querySelector('[data-tanda]')?.dataset.tanda
+        if (tanda) document.querySelectorAll('[name=_token]').forEach((i) => { i.value = tanda })
         if (daftarBlokir) document.querySelector('[data-daftar-baru]').hidden = daftarBlokir.dataset.daftar === daftarSemula
         kabarkan()
       } catch {

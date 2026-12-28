@@ -6,6 +6,7 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Threatwatch\Akun;
 use Threatwatch\Models\Admin;
@@ -152,6 +153,85 @@ class MasukTest extends TestCase
     $this->withSession(['threatwatch_admin' => $perangkatLain])->get('/threatwatch')->assertNotFound();
     $this->masuk($lama)->assertSessionHasErrors('username');
     $this->masuk($baru)->assertRedirect('/threatwatch');
+  }
+
+  /** Masuk dengan "Ingat saya"; mengembalikan cookie-nya. */
+  private function diingat(string $sandi): \Symfony\Component\HttpFoundation\Cookie
+  {
+    $jawab = $this->post(TautanMasuk::alamat(), ['username' => Akun::USERNAME, 'password' => $sandi, 'ingat' => '1'])->assertRedirect('/threatwatch');
+
+    return $jawab->getCookie('threatwatch_ingat');
+  }
+
+  public function test_ingat_saya_membuka_dasbor_setelah_session_habis(): void
+  {
+    $sandi = Akun::buat();
+    $this->get(TautanMasuk::alamat())->assertSee('Ingat saya selama 30 hari')->assertDontSee('name="ingat" value="1" checked', false);
+    $this->masuk($sandi)->assertCookieMissing('threatwatch_ingat');
+    $this->flushSession();
+
+    $c = $this->diingat($sandi);
+    $this->assertSame(['/threatwatch', null, true, 'lax'], [$c->getPath(), $c->getDomain(), $c->isHttpOnly(), $c->getSameSite()], 'hanya untuk alamat dasbor');
+    $this->assertEqualsWithDelta(now()->addDays(30)->getTimestamp(), $c->getExpiresTime(), 5);
+    $this->assertStringNotContainsString($c->getValue(), DB::table('threatwatch_pengaturan')->pluck('nilai')->implode(''), 'yang disimpan hanya sidiknya');
+
+    $this->flushSession();
+    $this->get('/threatwatch')->assertNotFound();
+    $this->withCookie('threatwatch_ingat', $c->getValue());
+    $lama = session()->getId();
+    $this->get('/threatwatch')->assertOk();
+    $this->assertNotSame($lama, session()->getId());
+    $this->flushSession();
+    $this->get(TautanMasuk::alamat())->assertRedirect('/threatwatch');
+    $this->assertSame(2, Kunjungan::where('jenis', 'login_berhasil')->count(), 'dilanjutkan, bukan login baru');
+
+    $this->flushSession();
+    $this->travel(30)->days();
+    $this->get('/threatwatch')->assertNotFound();
+  }
+
+  public function test_ingat_saya_mengikuti_lama_di_pengaturan(): void
+  {
+    $c = $this->diingat(Akun::buat());
+    app(\Threatwatch\Pengaturan::class)->simpan(['lama_ingat' => 86400]);
+    $this->withCookie('threatwatch_ingat', $c->getValue());
+    $this->flushSession();
+    $this->get('/threatwatch')->assertOk();
+    $this->flushSession();
+    $this->travel(25)->hours();
+    $this->get('/threatwatch')->assertNotFound();
+    $this->get(TautanMasuk::alamat())->assertOk()->assertSee('Ingat saya selama 1 hari');
+  }
+
+  public function test_keluar_hanya_melupakan_perangkat_itu(): void
+  {
+    $sandi = Akun::buat();
+    $ponsel = $this->diingat($sandi)->getValue();
+    $laptop = $this->diingat($sandi)->getValue();
+
+    $this->withCookie('threatwatch_ingat', $ponsel)->post('/threatwatch/keluar')->assertCookieExpired('threatwatch_ingat');
+    $this->get('/threatwatch')->assertNotFound();
+    $this->withCookie('threatwatch_ingat', $laptop)->get('/threatwatch')->assertOk();
+    $this->flushSession();
+    $this->withCookie('threatwatch_ingat', 'karangan')->get('/threatwatch')->assertNotFound();
+  }
+
+  public function test_ganti_sandi_melupakan_perangkat_lain(): void
+  {
+    $sandi = Akun::buat();
+    $lain = $this->diingat($sandi)->getValue();
+    $ini = $this->diingat($sandi)->getValue();
+    $baru = 'sandi-baru-yang-panjang';
+    $c = $this->withCookie('threatwatch_ingat', $ini)->post('/threatwatch/sandi', ['sandi_sekarang' => $sandi, 'sandi_baru' => $baru, 'sandi_baru_confirmation' => $baru])
+      ->assertSessionHasNoErrors()->getCookie('threatwatch_ingat');
+
+    foreach ([$lain => 404, $ini => 404, $c->getValue() => 200] as $token => $status) {
+      $this->flushSession();
+      $this->withCookie('threatwatch_ingat', $token)->get('/threatwatch')->assertStatus($status);
+    }
+    $this->artisan('threatwatch:password')->assertSuccessful()->run();
+    $this->flushSession();
+    $this->get('/threatwatch')->assertNotFound();
   }
 
   public function test_halaman_login_hanya_terbuka_dengan_tokennya(): void

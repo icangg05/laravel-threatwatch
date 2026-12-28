@@ -13,10 +13,10 @@ use Throwable;
 final class Pengaturan
 {
   /**
-   * Kunci yang mungkin tidak ada di config proyek: telegram memang bukan aturan pemblokiran, sedangkan bertingkat (1.3) dan
-   * langsung (1.5.8) menyusul, dan config yang sudah disalin ke proyek tidak ikut diperbarui.
+   * Kunci yang mungkin tidak ada di config proyek: telegram memang bukan aturan pemblokiran, sedangkan bertingkat (1.3),
+   * langsung (1.5.8), dan lama_ingat (1.5.10) menyusul, dan config yang sudah disalin ke proyek tidak ikut diperbarui.
    */
-  private const LAIN = ['telegram' => [], 'bertingkat' => true, 'langsung' => true];
+  private const LAIN = ['telegram' => [], 'bertingkat' => true, 'langsung' => true, 'lama_ingat' => 30 * 86400];
 
   private ?array $nilai = null;
 

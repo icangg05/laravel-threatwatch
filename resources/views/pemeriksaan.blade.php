@@ -13,7 +13,9 @@
   $urutan = ['buruk' => 0, 'ingat' => 1, 'tanya' => 2, 'baik' => 3];
   $kesehatan = collect($kesehatan)->sortBy(fn ($k) => $urutan[$k['keadaan']]);
   $lokal = app()->environment('local');
-  $bisaPerbarui = ! $halangan && ! ($pembaruan && in_array($pembaruan['selesai'], [null, 'siap'], true)); // satu pembaruan pada satu waktu
+  $menunggu = $pembaruan && in_array($pembaruan['selesai'], [null, 'siap'], true); // satu pembaruan pada satu waktu
+  $bisaPerbarui = ! $halangan && ! $menunggu;
+  $bisaKembali = $cadangan && ! $menunggu;
   // Alamat yang panjang dipotong setelah garis miring, bukan di tengah nama berkasnya.
   $alamat = fn (string $berkas) => new \Illuminate\Support\HtmlString(str_replace('/', '/<wbr>', e($berkas)));
   $jumlahBahaya = Pemeriksa::jumlahBahaya($hasil);
@@ -22,7 +24,7 @@
 @endphp
 
 @section('aksi')
-  <form method="post" action="{{ route('threatwatch.pemeriksaan.langkah') }}" data-periksa-situs>@csrf<button class="utama">@include('threatwatch::ikon', ['nama' => 'pemeriksaan'])<span>Periksa<span class="panjang"> sekarang</span></span></button></form>
+  <form method="post" action="{{ route('threatwatch.pemeriksaan.langkah') }}" data-periksa-situs>@csrf<button class="utama">@include('threatwatch::ikon', ['nama' => 'pemeriksaan'])<span>Periksa berkas</span></button></form>
 @endsection
 
 @section('isi')
@@ -42,7 +44,7 @@
           @if ($bahaya)<a class="tombol" href="{{ route('threatwatch.pemeriksaan.unduh') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh JSON</a>@endif
           @if (count($bahaya) > 1)<span class="berikon cari-blokir">@include('threatwatch::ikon', ['nama' => 'cari'])<input type="search" data-cari-temuan placeholder="Cari berkas atau folder" aria-label="Cari di daftar temuan"></span>@endif</div>
         @if (! $hasil)
-          <p class="kosong">@include('threatwatch::ikon', ['nama' => 'pemeriksaan'])<b>Belum pernah diperiksa</b>Tekan Periksa sekarang. Kode yang ada sekarang menjadi patokan untuk mengenali perubahan berikutnya.</p>
+          <p class="kosong">@include('threatwatch::ikon', ['nama' => 'pemeriksaan'])<b>Belum pernah diperiksa</b>Tekan Periksa berkas. Kode yang ada sekarang menjadi patokan untuk mengenali perubahan berikutnya.</p>
         @elseif (! $bahaya)
           <p class="kosong">@include('threatwatch::ikon', ['nama' => 'perisai'])<b>Tidak ada berkas berbahaya</b>Diperiksa lagi sendiri setiap beberapa jam. Temuan baru dikabarkan ke Telegram.</p>
         @else
@@ -82,9 +84,6 @@
             </form>
           @endif
           <p class="redup kecil catatan dilewati">Bila bukan milik Anda, ganti juga sandi hosting dan sandi admin.@if (collect($bahaya)->contains(fn ($b) => ! ($b['hapus'] ?? false))) Yang tanpa tombol Hapus adalah bagian dari situsnya: unggah lagi berkas aslinya.@endif</p>
-        @endif
-        @if ($terhapus)
-          <form class="redup kecil catatan dilewati" method="post" action="{{ route('threatwatch.pemeriksaan.pulihkan') }}" data-yakin="Kembalikan {{ $n($terhapus['jumlah']) }} berkas?" data-tombol="Kembalikan" data-warna="utama" data-catatan="Berkasnya ditaruh lagi di tempat semula dan bisa dibuka seperti sebelumnya. Lakukan hanya bila ternyata salah hapus.">@csrf<input type="hidden" name="id" value="{{ $terhapus['id'] }}">{{ $n($terhapus['jumlah']) }} berkas dihapus {{ $jam($terhapus['waktu']) }}. <button class="tautan">Kembalikan</button></form>
         @endif
         @if ($hasil['situs'] ?? [])<p class="redup kecil catatan dilewati">Situs lain, hanya dicari ciri jahat dan perubahannya: @foreach ($hasil['situs'] as [$folder, $sebab])<span class="mono">{{ $folder }}</span> ({{ $sebab }}){{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
         @if ($hasil['dilewati'] ?? [])<p class="redup kecil catatan dilewati">Tidak diperiksa: @foreach ($hasil['dilewati'] as [$folder, $sebab])<span class="mono">{{ $folder }}</span> ({{ $sebab }}){{ $loop->last ? '.' : ', ' }}@endforeach</p>@endif
@@ -132,28 +131,55 @@
           @endif
         </section>
       @endif
-      {{-- Hasilnya sudah ditutup: cukup sebaris, selama versi sebelumnya masih disimpan. --}}
-      @if (! $pembaruan && $cadangan)
-        <section class="kartu" id="pembaruan"><p class="redup kecil catatan dilewati">{{ $cadangan['jenis'] === 'threatwatch' ? 'Threatwatch' : 'Paket' }} diperbarui {{ $jam($cadangan['waktu']) }}. Versi sebelumnya bisa dikembalikan sampai {{ Tampilan::tanggal(\Illuminate\Support\Carbon::createFromTimestamp($cadangan['waktu'])->addDays(Threatwatch\Pembaru::SIMPAN_HARI)) }}. <button type="button" class="tautan" data-dialog="dialog-kembalikan">Kembalikan</button></p></section>
-      @endif
     </div>
 
     <div><section class="kartu">
-      <div class="kartu-kepala"><div class="arti"><h2>Kesehatan</h2><p class="redup kecil">Setelan yang membuat situs mudah ditembus.</p></div></div>
+      <div class="kartu-kepala"><div class="arti"><h2>Pembaruan</h2><p class="redup kecil">Masing-masing diperiksa dan dipasang terpisah.</p></div></div>
+      <ul class="status tegak">
+        @foreach ($versi as $kunci => $k)
+          <li class="{{ $k['keadaan'] }}"><span class="bulat">@include('threatwatch::ikon', ['nama' => ['baik' => 'centang', 'tanya' => 'tanya-saja'][$k['keadaan']] ?? 'seru'])</span>
+            <div><b>{{ $k['judul'] }}</b><p>{{ $k['isi'] }} @if ($kunci === 'paket' && $paket)<a href="#paket">Lihat paketnya</a>@elseif ($kunci === 'rilis' && $k['keadaan'] === 'ingat')<a href="https://github.com/icangg05/laravel-threatwatch#memperbarui" target="_blank" rel="noopener noreferrer">Cara memperbarui</a>@endif</p>
+              @if ($k['waktu'])<p class="kecil">Diperiksa {{ $jam($k['waktu']) }}</p>@endif
+              <div class="aksi">
+                <form method="post" action="{{ route('threatwatch.pemeriksaan.versi', $kunci) }}" data-sekali>@csrf<button class="mini">@include('threatwatch::ikon', ['nama' => 'segarkan']){{ $kunci === 'paket' ? 'Periksa celah' : 'Periksa versi' }}</button></form>
+                @if ($kunci === 'rilis' && $k['keadaan'] === 'ingat' && $bisaPerbarui)
+                  <form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-proses>@csrf<input type="hidden" name="jenis" value="threatwatch"><button class="mini utama">Perbarui Threatwatch</button></form>
+                @endif
+              </div></div></li>
+        @endforeach
+      </ul>
+    </section>
+
+    <section class="kartu">
+      <div class="kartu-kepala"><div class="arti"><h2>Kesehatan</h2><p class="redup kecil">Setelan yang membuat situs mudah ditembus. Diperiksa bersama berkas.</p></div></div>
       <ul class="status tegak">
         @foreach ($kesehatan as $k)
           <li class="{{ $k['keadaan'] }}"><span class="bulat">@include('threatwatch::ikon', ['nama' => ['baik' => 'centang', 'tanya' => 'tanya-saja'][$k['keadaan']] ?? 'seru'])</span>
-            <div><b>{{ $k['judul'] }}</b><p>{{ $k['isi'] }} @if ($k['kunci'] === 'paket' && $paket)<a href="#paket">Lihat paketnya</a>@elseif ($k['kunci'] === 'rilis' && $k['keadaan'] === 'ingat')<a href="https://github.com/icangg05/laravel-threatwatch#memperbarui" target="_blank" rel="noopener noreferrer">Cara memperbarui</a>@endif</p>
-              @if ($k['kunci'] === 'rilis' && $k['keadaan'] === 'ingat' && $bisaPerbarui)
-                <form method="post" action="{{ route('threatwatch.pembaruan.rencana') }}" data-proses>@csrf<input type="hidden" name="jenis" value="threatwatch"><button class="mini">Perbarui Threatwatch</button></form>
-              @endif
+            <div><b>{{ $k['judul'] }}</b><p>{{ $k['isi'] }}</p>
               @if ($k['kunci'] === 'unggahan' && $k['keadaan'] === 'ingat')
                 @if ($apache)<form method="post" action="{{ route('threatwatch.htaccess') }}">@csrf<button class="mini">Kunci sekarang</button></form>
                 @else<p><a href="https://github.com/icangg05/laravel-threatwatch#nginx" target="_blank" rel="noopener noreferrer">Aturan untuk nginx</a></p>@endif
               @endif</div></li>
         @endforeach
       </ul>
-    </section></div>
+    </section>
+
+    {{-- Jarang dipakai, jadi dilipat. --}}
+    @if ($bisaKembali || $terhapus)
+      <details class="kartu semula">
+        <summary>Kembalikan ke semula</summary>
+        @if ($bisaKembali)
+          <div><p>{{ $cadangan['jenis'] === 'threatwatch' ? 'Threatwatch' : 'Paket' }} diperbarui {{ $jam($cadangan['waktu']) }}. <span class="redup">Versi sebelumnya disimpan sampai {{ Tampilan::tanggal(\Illuminate\Support\Carbon::createFromTimestamp($cadangan['waktu'])->addDays(Threatwatch\Pembaru::SIMPAN_HARI)) }}.</span></p>
+            <button type="button" class="mini" data-dialog="dialog-kembalikan">Kembalikan versinya</button></div>
+        @endif
+        @if ($terhapus)
+          <form method="post" action="{{ route('threatwatch.pemeriksaan.pulihkan') }}" data-yakin="Kembalikan {{ $n($terhapus['jumlah']) }} berkas?" data-tombol="Kembalikan" data-warna="utama" data-catatan="Berkasnya ditaruh lagi di tempat semula dan bisa dibuka seperti sebelumnya. Lakukan hanya bila ternyata salah hapus.">@csrf<input type="hidden" name="id" value="{{ $terhapus['id'] }}">
+            <p>{{ $n($terhapus['jumlah']) }} berkas dihapus {{ $jam($terhapus['waktu']) }}. <span class="redup">Salinannya disimpan sampai {{ Tampilan::tanggal(\Illuminate\Support\Carbon::createFromTimestamp($terhapus['waktu'])->addDays(Pemeriksa::SIMPAN_HARI)) }}.</span></p>
+            <button class="mini">Kembalikan berkasnya</button></form>
+        @endif
+      </details>
+    @endif
+    </div>
   </div>
 @endsection
 

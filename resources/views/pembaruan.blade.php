@@ -5,14 +5,13 @@
   $selesai = $p['selesai'];
   $ubah = $p['ubah'] ?? $cadangan['ubah'] ?? [];
   $jenis = ($p['jenis'] ?? $cadangan['jenis'] ?? null) === 'threatwatch' ? 'Threatwatch' : 'paket';
-  $bisaKembali = $cadangan && in_array($selesai, ['baik', 'gagal'], true);
   [$judul, $isi] = match (true) {
     $selesai === null => [$p['kerja'] === 'kembalikan' ? 'Mengembalikan paket' : ($p['kerja'] === 'rencana' ? 'Menyiapkan pembaruan' : "Memperbarui $jenis"), 'Halaman ini boleh ditutup, prosesnya tetap berjalan.'],
     $selesai === 'siap' => ['Siap diperbarui', "Situsnya belum diubah. Memakai $p[composer]."],
     $selesai === 'gagal' => ['Belum diperbarui', $p['galat']],
     $selesai === 'kembali' && $p['galat'] !== null => ['Gagal, paket lama dikembalikan', $p['galat']],
     $selesai === 'kembali' => ['Paket lama dikembalikan', "Situsnya memakai lagi versi yang lama sejak {$jam($p['waktu'])}."],
-    default => [ucfirst($jenis) . ' sudah diperbarui', 'Dipasang ' . $jam($p['waktu'] ?? $cadangan['waktu']) . '. Yang diperiksa otomatis hanya halaman depan dan halaman login, jadi coba juga panel admin dan unggah berkas.'],
+    default => [ucfirst($jenis) . ' sudah diperbarui', 'Dipasang ' . $jam($p['waktu'] ?? $cadangan['waktu']) . '. Yang diperiksa otomatis hanya halaman depan dan halaman login, jadi coba juga panel admin dan unggah berkas.' . ($cadangan ? ' Bila ada yang bermasalah, buka Kembalikan ke semula di halaman ini.' : '')],
   };
 @endphp
 <section class="kartu pembaruan" id="pembaruan">
@@ -51,14 +50,14 @@
         @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'otomatis' => 'current-password', 'catatan' => 'Pengunjung melihat "Situs sedang diperbarui" selama beberapa detik saat paketnya ditukar.'])
         <div class="aksi"><button class="polos" type="submit" formaction="{{ route('threatwatch.pembaruan.tutup') }}" formnovalidate>Batal</button><button class="utama">Pasang sekarang</button></div>
       </form>
-    @elseif ($bisaKembali)
+    @elseif ($selesai === 'baik' && $cadangan)
       <div class="kartu-isi terakhir">
         @if ($lokal = Threatwatch\AlamatIp::komputerSendiri(request()->getHost()))
           <p class="redup kecil"><code>composer.lock</code> di proyek ini sudah ikut berubah, tinggal di-commit. Ke server, unggah <code>vendor</code>, <code>composer.json</code>, dan <code>composer.lock</code> bersama-sama.</p>
         @else
           <p class="redup kecil">Yang berubah baru di server ini. Taruh composer.lock ini di proyek di komputer Anda, lalu jalankan <code>composer install</code>. Tanpa itu, unggahan berikutnya membawa kembali versi lama.</p>
         @endif
-        <div class="aksi">@unless ($lokal)<a class="tombol" href="{{ route('threatwatch.pembaruan.lock') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh composer.lock</a>@endunless<button type="button" data-dialog="dialog-kembalikan">Kembalikan</button></div>
+        @unless ($lokal)<div class="aksi"><a class="tombol" href="{{ route('threatwatch.pembaruan.lock') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh composer.lock</a></div>@endunless
       </div>
     @endif
   @endif

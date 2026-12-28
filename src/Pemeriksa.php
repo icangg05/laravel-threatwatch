@@ -9,7 +9,8 @@ use Illuminate\Support\Str;
 /**
  * Menjalankan pemeriksaan berkas dan kesehatan sedikit demi sedikit: menumpang kunjungan setelah halamannya terkirim, dari
  * tombol di dasbor, atau dari terminal. Tidak perlu cron. Keadaannya di storage/framework/threatwatch/pemeriksaan:
- * jalan.json dan daftar.json (yang sedang berjalan), sidik.json (catatan tiap berkas), hasil.json (yang ditampilkan).
+ * jalan.json dan daftar.json (yang sedang berjalan), sidik.json (catatan tiap berkas), hasil.json (yang ditampilkan), dan
+ * versi.json (paket bercelah dan rilis Threatwatch, yang di dasbor diperiksa sendiri-sendiri).
  */
 final class Pemeriksa
 {
@@ -22,6 +23,9 @@ final class Pemeriksa
     'paket' => ['Mencocokkan paket PHP', 94],
     'rilis' => ['Mencari versi baru', 98],
   ];
+
+  /** Yang di dasbor punya tombol sendiri: tidak menunggu pemeriksaan berkas, dan tidak ikut diperiksa olehnya. */
+  public const VERSI = ['paket', 'rilis'];
 
   /** Jeda antarcicilan saat menumpang kunjungan, dan lama satu cicilan (detik). */
   private const JEDA = 3;
@@ -61,6 +65,25 @@ final class Pemeriksa
     return self::baca('hasil');
   }
 
+  /** Yang ditanyakan ke luar: situs dan halaman, serta paket dan rilis (dengan paket_waktu dan rilis_waktu). Tidak ada = belum pernah. */
+  public static function luar(): array
+  {
+    return (self::baca('versi') ?? []) + (self::hasil()['luar'] ?? []);
+  }
+
+  /**
+   * Periksa paket atau rilisnya saja, sekarang juga.
+   *
+   * @return bool false = sumbernya tidak bisa dihubungi; hasil yang lama, bila ada, tetap dipakai
+   */
+  public function versi(string $apa): bool
+  {
+    $isi = $apa === 'paket' ? PaketRentan::periksa() : PemeriksaKesehatan::rilis()['versi'] ?? null;
+    $this->terkunci(fn () => self::catatVersi([$apa => $isi]));
+
+    return $isi !== null;
+  }
+
   /** Semua temuan berbahaya, termasuk yang tidak muat di hasil.json. */
   public static function jumlahBahaya(?array $h): int
   {
@@ -89,20 +112,21 @@ final class Pemeriksa
     }
 
     return self::jumlahBahaya($h) + ($h['jumlah_berubah'] > 0 ? 1 : 0)
-      + count(array_filter(PemeriksaKesehatan::daftar($h['luar']), fn ($k) => $k['keadaan'] === 'buruk'));
+      + count(array_filter(PemeriksaKesehatan::daftar(self::luar()), fn ($k) => $k['keadaan'] === 'buruk'));
   }
 
   /**
    * Kerjakan satu cicilan; memulai pemeriksaan baru bila tidak ada yang sedang berjalan.
    *
    * @param  string|null  $web  folder yang dibuka pengunjung; null = yang terakhir diketahui
+   * @param  bool  $versi  bila memulai yang baru: periksa juga paket dan rilisnya
    * @return array{selesai: bool, persen: ?int, kerja: string}|null null = sedang dikerjakan proses lain
    */
-  public function langkah(float $detik, ?string $web = null, bool $tunggu = true): ?array
+  public function langkah(float $detik, ?string $web = null, bool $tunggu = true, bool $versi = true): ?array
   {
-    return $this->terkunci(function () use ($detik, $web) {
+    return $this->terkunci(function () use ($detik, $web, $versi) {
       $batas = microtime(true) + $detik;
-      $s = $this->jalan() ?? $this->mulai($web ?? self::hasil()['web'] ?? public_path());
+      $s = $this->jalan() ?? $this->mulai($web ?? self::hasil()['web'] ?? public_path(), $versi);
       if (++$s['gagal'] > self::MAKS_GAGAL) {
         return $this->batalkan($s);
       }
@@ -113,10 +137,10 @@ final class Pemeriksa
         $beres = match ($tahap) {
           'daftar' => $this->daftar($s, $batas),
           'berkas' => $this->berkas($s, $batas),
-          default => $this->luar($s, $tahap),
+          default => $this->tanyaLuar($s, $tahap),
         };
         if ($beres) {
-          $urutan = array_keys(self::TAHAP);
+          $urutan = array_diff(array_keys(self::TAHAP), $s['versi'] ?? true ? [] : self::VERSI);
           $s['tahap'] = $urutan[array_search($tahap, $urutan, true) + 1] ?? null;
         }
       } while ($s['tahap'] !== null && microtime(true) < $batas);
@@ -345,11 +369,10 @@ final class Pemeriksa
   public function perbaruiPaket(): void
   {
     $this->terkunci(function () {
-      if ($h = self::hasil()) {
-        $h['luar']['paket'] = PaketRentan::periksa();
-        $h['luar']['rilis'] = PemeriksaKesehatan::rilis()['versi'] ?? $h['luar']['rilis'] ?? null;
-        self::tulis('hasil', $h);
-        @touch(self::jalur('hasil'), $h['luar']['paket'] === null ? 1 : $h['waktu']); // 1 = kunjungan berikutnya langsung memeriksa lagi
+      self::catatVersi(['rilis' => PemeriksaKesehatan::rilis()['versi'] ?? null]);
+      self::catatVersi(['paket' => $paket = PaketRentan::periksa()], paksa: true);
+      if ($paket === null && self::hasil()) {
+        @touch(self::jalur('hasil'), 1); // kunjungan berikutnya langsung memeriksa lagi
       }
     });
   }
@@ -368,13 +391,13 @@ final class Pemeriksa
 
   // --- tahap
 
-  private function mulai(string $web): array
+  private function mulai(string $web, bool $versi): array
   {
     $sidik = self::baca('sidik');
     self::tulis('daftar', []);
 
     return [
-      'tahap' => 'daftar', 'posisi' => 0, 'banyak' => 0, 'gagal' => 0, 'mulai' => time(), 'web' => $web, 'luar' => [],
+      'tahap' => 'daftar', 'posisi' => 0, 'banyak' => 0, 'gagal' => 0, 'mulai' => time(), 'web' => $web, 'luar' => [], 'versi' => $versi,
       'tumpukan' => (new PemeriksaBerkas($web))->akar(),
       // Di komputer lokal kodenya memang berubah terus, jadi yang ada sekarang selalu dianggap sah.
       'sah' => $sidik === null || app()->environment('local'),
@@ -428,13 +451,13 @@ final class Pemeriksa
     return $beres;
   }
 
-  private function luar(array &$s, string $tahap): bool
+  private function tanyaLuar(array &$s, string $tahap): bool
   {
-    $s['luar'][$tahap] = match ($tahap) {
-      'situs' => $this->kesehatan->situs(),
-      'halaman' => $this->kesehatan->halamanDepan(),
-      'paket' => PaketRentan::periksa(),
-      'rilis' => PemeriksaKesehatan::rilis()['versi'] ?? null,
+    match ($tahap) {
+      'situs' => $s['luar']['situs'] = $this->kesehatan->situs(),
+      'halaman' => $s['luar']['halaman'] = $this->kesehatan->halamanDepan(),
+      'paket' => self::catatVersi(['paket' => PaketRentan::periksa()]),
+      'rilis' => self::catatVersi(['rilis' => PemeriksaKesehatan::rilis()['versi'] ?? null]),
     };
 
     return true;
@@ -444,7 +467,7 @@ final class Pemeriksa
   {
     $lama = self::hasil();
     $sidik = self::baca('sidik') ?? ['versi' => '', 'berkas' => []];
-    $h = ['waktu' => time(), 'lama' => time() - $s['mulai'], 'banyak' => $s['banyak'], 'web' => $s['web'], 'luar' => $s['luar'], 'galat' => null]
+    $h = ['waktu' => time(), 'lama' => time() - $s['mulai'], 'banyak' => $s['banyak'], 'web' => $s['web'], 'luar' => $s['luar'] + ($lama['luar'] ?? []), 'galat' => null]
       + array_intersect_key($lama ?? [], ['halaman_aman' => 1]);
 
     // Sekali per temuan: k menyimpan sidik jari yang sudah dikabarkan.
@@ -462,8 +485,8 @@ final class Pemeriksa
     if ($halaman !== null && $halaman !== ($h['halaman_aman'] ?? null) && $halaman !== self::tandaHalaman($lama['luar'] ?? [])) {
       $baru['bahaya'][] = self::temuanHalaman($s['luar']['halaman']);
     }
-    $tinggi = fn (?array $luar) => array_column(array_filter($luar['paket']['paket'] ?? [], fn ($p) => $p['tingkat'] === 3), 'nama');
-    $h['paket_dikabarkan'] = isset($s['luar']['paket']) ? $tinggi($s['luar']) : ($lama['paket_dikabarkan'] ?? []);
+    $paket = self::luar()['paket'] ?? null;
+    $h['paket_dikabarkan'] = $paket ? array_column(array_filter($paket['paket'], fn ($p) => $p['tingkat'] === 3), 'nama') : ($lama['paket_dikabarkan'] ?? []);
     $baru['paket'] = array_values(array_diff($h['paket_dikabarkan'], $lama['paket_dikabarkan'] ?? []));
 
     usort($baru['bahaya'], fn ($a, $b) => self::kegawatan($a['jenis']) <=> self::kegawatan($b['jenis'])); // pesannya hanya memuat beberapa yang pertama
@@ -655,6 +678,20 @@ final class Pemeriksa
   private static function tulis(string $nama, array $isi): void
   {
     File::replace(self::jalur($nama), self::json($isi));
+  }
+
+  /**
+   * Simpan jawaban dan waktunya. Yang tidak terjawab (null) tidak menimpa hasil yang lama, kecuali $paksa: setelah paketnya
+   * diperbarui, daftar yang lama sudah tidak benar.
+   */
+  private static function catatVersi(array $isi, bool $paksa = false): void
+  {
+    $lama = self::luar();
+    foreach ($isi as $apa => $jawab) {
+      if ($jawab !== null || $paksa || ! isset($lama[$apa])) {
+        self::tulis('versi', [$apa => $jawab, "{$apa}_waktu" => now()->getTimestamp()] + (self::baca('versi') ?? []));
+      }
+    }
   }
 
   private static function json(array $isi): string

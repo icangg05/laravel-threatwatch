@@ -25,12 +25,15 @@ final class PemeriksaanController
   public function tampil(Request $request, DasborController $dasbor)
   {
     $h = Pemeriksa::hasil();
+    $luar = Pemeriksa::luar();
+    $kesehatan = collect(PemeriksaKesehatan::daftar($luar, $request->getHost()))->keyBy('kunci');
 
     return $dasbor->tampil('pemeriksaan', [
       'hasil' => $h,
       'apache' => Htaccess::letak($request)['apache'],
-      'kesehatan' => PemeriksaKesehatan::daftar($h['luar'] ?? [], $request->getHost()),
-      'paket' => $h['luar']['paket']['paket'] ?? [],
+      'kesehatan' => $kesehatan->except(Pemeriksa::VERSI),
+      'versi' => $kesehatan->only(Pemeriksa::VERSI)->map(fn (array $k) => $k + ['waktu' => $luar["$k[kunci]_waktu"] ?? null]),
+      'paket' => $luar['paket']['paket'] ?? [],
       'pembaruan' => Pembaru::keadaan(),
       'cadangan' => Pembaru::cadangan(),
       'halangan' => Pembaru::halangan(),
@@ -47,10 +50,22 @@ final class PemeriksaanController
     return $ekspor->unduhan($ekspor->berbahaya($h, $this->pemeriksa->semuaBahaya()), 'berkas-berbahaya-' . Ekspor::hari($h['waktu']));
   }
 
+  /** Berkas, halaman depan, dan setelannya. Paket dan rilis Threatwatch punya tombol sendiri: versi(). */
   public function langkah(Request $request): JsonResponse
   {
-    return response()->json($this->pemeriksa->langkah(self::LANGKAH, Htaccess::letak($request)['folder'])
+    return response()->json($this->pemeriksa->langkah(self::LANGKAH, Htaccess::letak($request)['folder'], versi: false)
       ?? ['galat' => 'Folder storage/framework/threatwatch tidak bisa ditulis.']);
+  }
+
+  /** Periksa celah paket atau rilis Threatwatch saja, tanpa memeriksa berkas. */
+  public function versi(string $apa): RedirectResponse
+  {
+    if (! $this->pemeriksa->versi($apa)) {
+      return back()->withErrors(['versi' => ($apa === 'paket' ? 'packagist.org' : 'github.com') . ' tidak bisa dihubungi dari server ini. Coba lagi sebentar lagi.']);
+    }
+    $k = array_column(PemeriksaKesehatan::daftar(Pemeriksa::luar()), null, 'kunci')[$apa];
+
+    return back()->with('threatwatch', "$k[judul]: " . lcfirst($k['isi']));
   }
 
   public function terima(Request $request): RedirectResponse

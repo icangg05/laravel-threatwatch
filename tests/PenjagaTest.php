@@ -122,7 +122,7 @@ class PenjagaTest extends TestCase
     $this->assertEqualsWithDelta(48, now()->diffInHours($b->sampai), 0.1);
   }
 
-  /** Tiga serangan berbeda, lalu blokir yang dihasilkannya: [lamanya dalam jam (null = permanen), alasannya]. */
+  /** Tiga serangan, lalu blokir yang dihasilkannya: [lamanya dalam jam (null = permanen), alasannya]. */
   private function hukumanBerikutnya(string $ip = self::TAMU): array
   {
     $this->get("/cari?q=1'+OR+'1'='1")->assertForbidden();
@@ -308,30 +308,41 @@ class PenjagaTest extends TestCase
     $this->assertFalse($this->app->make(Pengaturan::class)->ambil('bertingkat'));
   }
 
-  public function test_serangan_yang_sama_persis_dihitung_sekali_per_sepuluh_kali(): void
+  public function test_serangan_yang_sama_persis_tetap_dihitung(): void
   {
     $this->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
     $this->lindungi();
-    for ($i = 1; $i <= 20; $i++) {
-      $this->get("/wp-login.php?ulang=$i")->assertNotFound();
+    foreach ([404, 404, 403] as $status) {
+      $this->get('/wp-login.php')->assertStatus($status);
     }
-    $this->get('/')->assertOk();
-    $this->get('/wp-login.php')->assertForbidden();
     $this->get('/')->assertForbidden();
+    $this->assertSame('Cari celah WordPress', Blokir::sole()->alasan);
 
     $this->dari('36.85.1.3');
-    foreach (['/old' => 404, '/Old' => 404, '/OLD' => 403] as $alamat => $status) {
-      $this->get($alamat)->assertStatus($status);
+    foreach (range(1, 3) as $_) {
+      $this->post('/kontak', ['isi' => "1' OR '1'='1"])->assertForbidden();
     }
     $this->get('/')->assertForbidden();
 
+    // Hitungannya satu jam terakhir.
     $this->dari('36.85.1.4');
-    foreach ([1, 1, 1, 2] as $isi) {
-      $this->post('/kontak', ['isi' => "$isi' OR '1'='1"])->assertForbidden();
+    foreach ([0, 0, 61, 0] as $menit) {
+      $this->travel($menit)->minutes();
+      $this->get('/xmlrpc.php')->assertNotFound();
     }
+    $this->get('/xmlrpc.php')->assertForbidden();
+  }
+
+  public function test_gambar_yang_diminta_ulang_oleh_peramban_dihitung_sekali(): void
+  {
+    $this->lindungi();
+    foreach (range(1, 6) as $i) {
+      $this->get("/wp-content/themes/lama/images/besar.png?v=$i")->assertNotFound();
+    }
+    $this->assertSame(6, Kunjungan::where('jenis', 'serangan')->count());
     $this->get('/')->assertOk();
-    $this->post('/kontak', ['isi' => "3' OR '1'='1"]);
-    $this->get('/')->assertForbidden();
+    $this->get('/wp-content/themes/lama/style.css')->assertNotFound();
+    $this->get('/wp-login.php')->assertForbidden();
   }
 
   public function test_kiriman_tamu_diperiksa_kiriman_admin_tidak(): void
