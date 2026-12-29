@@ -3,8 +3,9 @@
 namespace Threatwatch\Http\Controllers;
 
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Threatwatch\Tampilan;
 
-/** Font dasbor, dikirim dari paket ini sendiri: tanpa CDN, dan tanpa berkas yang perlu di-publish. */
+/** Font dan bendera dasbor, dikirim dari paket ini sendiri: tanpa CDN, dan tanpa berkas yang perlu di-publish. */
 final class AsetController
 {
   public function __invoke(string $nama): BinaryFileResponse
@@ -15,5 +16,13 @@ final class AsetController
       'Content-Type' => 'font/woff2',
       'Cache-Control' => 'public, max-age=31536000, immutable',
     ]);
+  }
+
+  /** Untuk negara yang baru dipilih di Pengaturan; di daftar lain benderanya sudah ditanam di halamannya. */
+  public function bendera(string $kode): BinaryFileResponse
+  {
+    abort_unless(Tampilan::negara($kode) !== null, 404);
+
+    return response()->file(dirname(__DIR__, 3) . "/resources/bendera/$kode.svg", ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, max-age=86400']);
   }
 }

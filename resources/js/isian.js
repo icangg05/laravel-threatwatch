@@ -118,6 +118,32 @@
   pasangPilihan()
   window.threatwatchPilihan = pasangPilihan // untuk isi yang diganti tanpa memuat ulang (dasbor.js)
 
+  // Negara yang dikecualikan di Pengaturan: yang dipilih menjadi keping, dan baru berlaku setelah disimpan.
+  const negara = document.querySelector('[data-negara]')
+  if (negara) {
+    const pilihan = document.querySelector('[data-tambah-negara]')
+    const tombolPilih = pilihan.parentNode.querySelector('.pilih-tombol')
+    pilihan.addEventListener('change', () => {
+      const [kode, nama] = [pilihan.value, pilihan.selectedOptions[0].textContent]
+      if (!kode) return
+      pilihan.value = ''
+      pilihan.dispatchEvent(new Event('change'))
+      const ada = negara.querySelector(`input[value="${kode}"]`)?.parentNode
+      if (ada) return ada.animate([{ background: 'var(--cincin)' }, {}], 600)
+      const hapus = buat('button', { type: 'button', className: 'polos', 'data-hapus-negara': '', 'aria-label': `Hapus ${nama}`, title: 'Hapus' }, ikon('M6 6l12 12M18 6 6 18'))
+      const bendera = buat('img', { className: 'bendera', src: negara.dataset.bendera.replace(/XX$/, kode), alt: '', width: 20, height: 14 })
+      negara.append(buat('li', {}, buat('input', { type: 'hidden', name: 'negara_kecuali[]', value: kode }), bendera, buat('span', { textContent: nama }), hapus))
+    })
+    negara.addEventListener('click', (e) => {
+      const tombol = e.target.closest('[data-hapus-negara]')
+      if (!tombol) return
+      const baris = tombol.parentNode
+      const tuju = (baris.nextElementSibling ?? baris.previousElementSibling)?.querySelector('button') ?? tombolPilih
+      baris.remove()
+      tuju.focus()
+    })
+  }
+
   // Menu kecil di sebuah tombol [data-menu="id"], isinya tautan dan boleh satu formulir.
   document.querySelectorAll('[data-menu]').forEach((tombol) => {
     const kotak = document.getElementById(tombol.dataset.menu)

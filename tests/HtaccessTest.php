@@ -261,6 +261,27 @@ class HtaccessTest extends TestCase
     $this->assertNull($htaccess->sebab());
   }
 
+  /** Server yang IP keluarnya berganti-ganti, dan hanya sebagian yang ditolak pihak lain. */
+  public function test_jawaban_403_dicoba_lagi_sebelum_menyerah(): void
+  {
+    [, $web] = $this->terpisah();
+    $kali = 0;
+    $sisa = 5;
+    $this->tolak = function () use (&$kali, &$sisa) {
+      $kali++;
+
+      return $sisa-- > 0;
+    };
+    $this->assertSame($web, app(Htaccess::class)->tanya(kali: 1)['folder']);
+    $this->assertSame(6, $kali);
+
+    [$kali, $sisa] = [0, INF];
+    $htaccess = app(Htaccess::class);
+    $this->assertNull($htaccess->tanya(kali: 1));
+    $this->assertSame('dijawab 403', $htaccess->sebab());
+    $this->assertSame(0, $kali % 6, 'enam kali di setiap jalan');
+  }
+
   public function test_dasbor_memperingatkan_dan_memasang(): void
   {
     [, $web] = $this->terpisah();
@@ -303,6 +324,9 @@ class HtaccessTest extends TestCase
 
   /** Sekian jawaban pertama masih dari kode lama, yang belum mengenal pertanyaannya. */
   private int $basi = 0;
+
+  /** Permintaan ini ditolak pihak lain sebelum sampai ke Apache? */
+  private ?\Closure $tolak = null;
 
   /** Dijalankan setiap kali situsnya dibuka. */
   private ?\Closure $sebelum = null;
@@ -349,6 +373,9 @@ class HtaccessTest extends TestCase
       $this->sebelum && ($this->sebelum)();
       if ($this->mati) {
         throw new ConnectionException('ditolak');
+      }
+      if ($this->tolak && ($this->tolak)()) {
+        return Http::response('ditolak pihak lain', 403);
       }
       if ($this->basi-- > 0) {
         return Http::response('tidak ada', 404);

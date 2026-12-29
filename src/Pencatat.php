@@ -26,14 +26,13 @@ final class Pencatat
     }
 
     $dasbor = trim((string) config('threatwatch.alamat'), '/');
-    $negara = (string) $request->headers->get('CF-IPCountry');
     $alamat = $request->is("$dasbor/*") ? TautanMasuk::samarkan($request->getRequestUri()) : $request->getRequestUri();
 
     $kunjungan = Kunjungan::create([
       'waktu' => now(),
       'ip' => $catatan->ip,
       'jaring' => $catatan->jaring,
-      'negara' => preg_match('/^[A-Z]{2}$/', $negara) && ! in_array($negara, ['XX', 'T1'], true) ? $negara : null,
+      'negara' => $catatan->negara === 'T1' ? null : $catatan->negara,
       'metode' => substr($request->getRealMethod(), 0, 10),
       'alamat' => $this->potong(preg_replace(self::RAHASIA, '$1***', $alamat), 500),
       'asal' => $this->potong($this->asal($request, $dasbor), 255),

@@ -46,6 +46,12 @@ final class Pekerja
   /** Situsnya dibuka paling banyak sekian kali sebelum dianggap tidak bisa dibuka dari sini. */
   private const COBA = 3;
 
+  /** Sekali membuka situsnya, jawaban 403 diulang sampai sekian kali. */
+  private const ULANG_403 = 6;
+
+  /** Folder sementara Composer; ikut terhapus bersama folder rumah-nya. */
+  private const SEMENTARA = 'rumah/sementara';
+
   /** Isi proyek yang tidak ikut ditautkan ke folder "baru". */
   private const TIDAK_DITAUTKAN = ['.', '..', 'vendor', 'storage', 'node_modules', '.git', 'composer.json', 'composer.lock', 'auth.json'];
 
@@ -121,7 +127,7 @@ final class Pekerja
       }
     }
     if ($hasil['kode'] !== 0) {
-      throw new Berhenti('Composer tidak menemukan susunan versi yang cocok dengan composer.json.', self::akhir($hasil['isi']));
+      throw new Berhenti(self::sebabComposer($hasil['isi']), self::akhir($hasil['isi']));
     }
 
     $kini = json_decode((string) file_get_contents("$this->baru/composer.lock"));
@@ -200,7 +206,7 @@ final class Pekerja
    */
   private function composer(): array
   {
-    $php = [$this->k['php'], '-d', 'allow_url_fopen=1', '-d', 'memory_limit=-1'];
+    $php = [$this->k['php'], '-d', 'allow_url_fopen=1', '-d', 'memory_limit=-1', '-d', "sys_temp_dir=$this->folder/" . self::SEMENTARA];
     $tempat = array_filter([...explode(PATH_SEPARATOR, (string) getenv('PATH')), '/usr/local/bin', '/usr/bin', '/opt/cpanel/composer/bin']);
     $kandidat = array_unique([...array_map(fn ($f) => rtrim($f, '/') . '/composer', $tempat), dirname($this->k['tempat']['vendor']) . '/composer.phar']);
     foreach ($kandidat as $berkas) {
@@ -543,8 +549,21 @@ final class Pekerja
     return $hasil;
   }
 
-  /** @return array{status: int, kepala: array<string, string>, isi: string}|null null = tidak ada jawaban; kenapanya di $sebab */
+  /**
+   * Yang dijawab 403 dibuka lagi dengan sambungan baru: server yang IP keluarnya berganti-ganti bisa ditolak di salah satunya saja.
+   *
+   * @return array{status: int, kepala: array<string, string>, isi: string}|null null = tidak ada jawaban; kenapanya di $sebab
+   */
   private function buka(string $alamat, string $kunci = '', array $kepala = []): ?array
+  {
+    for ($kali = 1; ($jawab = $this->bukaSekali($alamat, $kunci, $kepala)) && $jawab['status'] === 403 && $kali < self::ULANG_403; $kali++) {
+      usleep(200000);
+    }
+
+    return $jawab;
+  }
+
+  private function bukaSekali(string $alamat, string $kunci, array $kepala): ?array
   {
     $c = curl_init(rtrim($this->k['situs'], '/') . $alamat);
     $jawab = [];
@@ -581,6 +600,17 @@ final class Pekerja
       $status === 403 => 'dijawab 403, mungkin IP server ini sedang diblokir',
       $status === 200 => 'dijawab, tetapi bukan oleh aplikasi ini',
       default => "dijawab $status",
+    };
+  }
+
+  /** Kenapa Composer tidak bisa menentukan versinya, dari tulisannya sendiri. */
+  private static function sebabComposer(string $isi): string
+  {
+    return match (true) {
+      preg_match('~temp(orary)? (directory|file)|No space left on device~i', $isi) === 1 => 'Composer tidak bisa menulis berkas sementaranya di server ini.',
+      preg_match('~could not be resolved to an installable set~i', $isi) === 1 => 'Composer tidak menemukan susunan versi yang cocok dengan composer.json.',
+      preg_match('~curl error|could not resolve host|could not be (fully loaded|downloaded)|failed to (download|open stream)|timed out~i', $isi) === 1 => 'Composer tidak bisa mengambil daftar paket dari packagist.org.',
+      default => 'Composer berhenti sebelum versinya ditentukan.',
     };
   }
 
@@ -765,10 +795,14 @@ final class Pekerja
     return $this->jalan([$this->k['php'], dirname($this->k['tempat']['vendor']) . '/artisan', ...$perintah, '--no-interaction', '--no-ansi'], $batas);
   }
 
+  /** Berkas sementaranya di folder ini juga: /tmp di hosting bisa penuh, atau tidak bisa ditulis oleh proses situs webnya. */
   private function composerJalan(array $perintah, array $lingkungan = [], int $batas = 600): array
   {
+    $sementara = "$this->folder/" . self::SEMENTARA;
+    is_dir($sementara) || mkdir($sementara, 0700, true);
+
     return $this->jalan($perintah, $batas, is_dir($this->baru) ? $this->baru : $this->folder, $lingkungan + [
-      'COMPOSER_HOME' => "$this->folder/rumah", 'COMPOSER_CACHE_DIR' => "$this->folder/rumah/cache", 'COMPOSER_ALLOW_SUPERUSER' => '1',
+      'TMPDIR' => $sementara, 'COMPOSER_HOME' => "$this->folder/rumah", 'COMPOSER_CACHE_DIR' => "$this->folder/rumah/cache", 'COMPOSER_ALLOW_SUPERUSER' => '1',
       'COMPOSER_VENDOR_DIR' => false, 'COMPOSER_BIN_DIR' => false, 'COMPOSER' => false, 'COMPOSER_NO_DEV' => false, 'COMPOSER_ROOT_VERSION' => false,
     ]);
   }

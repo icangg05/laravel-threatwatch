@@ -15,6 +15,7 @@ use Threatwatch\TautanMasuk;
 Route::get('/font/{nama}', AsetController::class)->withoutMiddleware('web')->name('font');
 
 Route::middleware(IzinDasbor::class)->group(function () {
+  Route::get('/bendera/{kode}', [AsetController::class, 'bendera'])->where('kode', '[A-Z]{2}')->name('bendera');
   Route::post('/keluar', [MasukController::class, 'keluar'])->name('keluar');
   Route::post('/sandi', [MasukController::class, 'gantiSandi'])->name('sandi');
   Route::post('/link', [MasukController::class, 'gantiLink'])->name('link');

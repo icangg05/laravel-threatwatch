@@ -109,9 +109,11 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | Pola serangan | dicatat | ditolak (403) |
 | 3 serangan dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Membuka [link terlarang](#link-terlarang), bila daftarnya diisi | langsung diusulkan untuk diblokir | langsung diblokir 1 hari, lalu bertingkat |
+| Satu serangan dari [luar negeri](#luar-negeri), bila aturannya dinyalakan | langsung diusulkan untuk diblokir | langsung diblokir 1 hari, lalu bertingkat |
 | 30 alamat berbeda yang tidak ada (404) dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
+| Satu kali gagal login dari [luar negeri](#luar-negeri), bila aturannya dinyalakan | langsung diblokir 1 hari, lalu bertingkat | langsung diblokir 1 hari, lalu bertingkat |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | langsung diblokir 1 jam, lalu bertingkat | langsung diblokir 1 jam, lalu bertingkat |
 
 Setiap serangan dihitung, juga yang sama dan berulang. Yang dihitung sekali hanya gambar, CSS, skrip, dan `/config.json` di alamat yang sama, karena peramban memintanya sendiri setiap kali halamannya dibuka.
@@ -125,12 +127,12 @@ Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yan
 | | Pertama | Kedua | Ketiga dan seterusnya |
 |---|---|---|---|
 | Serangan dan banyak 404 | 2 hari | 7 hari | 30 hari |
-| Link terlarang | 1 hari | 7 hari | 30 hari |
+| Link terlarang dan luar negeri | 1 hari | 7 hari | 30 hari |
 | Salah sandi dan nama terlarang | 1 jam | 6 jam | 1 hari |
 
 - Blokir pertama selama yang dipilih di **Pengaturan**. Bila pilihan itu lebih panjang dari angka di tabel, pilihan itu yang berlaku. Contohnya, lama blokir login 2 hari membuat semuanya 2 hari.
 - Tidak ada yang otomatis permanen, karena IP bisa berpindah ke orang lain. Yang terus kembali terlihat dari alasannya, misalnya "Blokir ke-3: Cari webshell", dan bisa dipermanenkan dari halaman Blokir.
-- Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; link terlarang dan blokir manual ikut hitungan serangan.
+- Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; link terlarang, luar negeri, dan blokir manual ikut hitungan serangan.
 - Hitungan blokir dimulai lagi dari pertama setelah IP itu dilepas, usulannya diabaikan, atau IP itu tidak diblokir selama 90 hari (untuk login 7 hari).
 - Hukuman login lebih ringan karena satu kantor sering memakai satu IP.
 - Bisa dimatikan di **Pengaturan → Serangan**. Setelah itu setiap blokir selama yang dipilih di Pengaturan.
@@ -175,6 +177,22 @@ Yang tidak langsung diblokir:
 - Jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan. Satu kantor sering memakai satu IP, dan satu bookmark lama tidak boleh menutup akses semuanya. Batas serangan biasa tetap berlaku.
 
 Mencobanya paling mudah dari ponsel dengan data seluler, lalu lepas blokirnya di halaman Blokir.
+
+### Luar negeri
+
+Untuk situs yang penggunanya hampir semua dari satu negara. Nyalakan di **Pengaturan → Luar negeri**, lalu pilih negara yang dikecualikan. Awalnya mati, dan yang dikecualikan hanya Indonesia.
+
+IP dari negara lain diblokir sejak kejadian pertama: satu serangan, atau satu kali gagal login di aplikasi maupun di dasbor. Kunjungan biasa dan 404 biasa dari luar negeri tidak berubah.
+
+Yang tetap memakai batas biasa:
+
+- Gambar, CSS, skrip, dan `/config.json` yang tidak ada. Pembuat pratinjau link di media sosial memintanya sendiri.
+- Jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan.
+- Pengunjung yang negaranya tidak diketahui. Jaringan Tor dihitung luar negeri.
+
+Negara dibaca dari Cloudflare (header `CF-IPCountry`, dari pilihan **IP Geolocation** yang biasanya sudah menyala), jadi aturan ini tidak bekerja di situs yang tidak lewat sana. Yang membuka servernya langsung bisa mengarang negaranya, tetapi paling jauh mendapat batas biasa.
+
+Sebelum ada pegawai yang bekerja dari luar negeri, tambahkan dulu negaranya: satu kali salah sandi di sana sudah memblokir. Saat disimpan, negara Anda sendiri harus ada di daftar.
 
 ## Pemeriksaan
 
@@ -247,7 +265,7 @@ Dari terminal: `php artisan threatwatch:update`, atau `php artisan threatwatch:u
 | Menukar | Pengunjung melihat "Situs sedang diperbarui" sekitar 6 detik | dikembalikan otomatis |
 | Membuka situs dari luar | Hasilnya dibandingkan lagi dengan sebelum diperbarui | dikembalikan otomatis |
 
-Composer milik server dipakai bila ada dan versinya 2.7 ke atas. Bila tidak, satu berkas resminya diunduh sekali dari getcomposer.org (atau GitHub) dan dicocokkan sidik jarinya. Skrip dan plugin composer tidak dijalankan.
+Composer milik server dipakai bila ada dan versinya 2.7 ke atas. Bila tidak, satu berkas resminya diunduh sekali dari getcomposer.org (atau GitHub) dan dicocokkan sidik jarinya. Skrip dan plugin composer tidak dijalankan. Berkas sementaranya ditulis di folder Threatwatch sendiri, jadi `/tmp` server yang penuh atau terkunci tidak menghalangi.
 
 **Mengembalikan paket yang lama**
 
@@ -261,7 +279,7 @@ php storage/framework/threatwatch/pembaruan/pembaru.php --kembalikan
 
 **Syarat dan batasnya**
 
-- `proc_open` aktif untuk situs web dan terminal, PHP terminal punya ekstensi curl dan zip, `composer.json` dan `composer.lock` ada di server **dan seiring dengan `vendor`-nya** (unggah ketiganya bersama), folder proyek bisa ditulis, dan situsnya bisa dibuka dari servernya sendiri (dicoba sampai tiga kali; bila tetap tidak bisa, pembaruannya dibatalkan sebelum apa pun diubah, dan sebabnya ditulis). Bila ada yang kurang, dasbor menuliskan sebabnya dan memberi perintah untuk dijalankan di komputer Anda.
+- `proc_open` aktif untuk situs web dan terminal, PHP terminal punya ekstensi curl dan zip, `composer.json` dan `composer.lock` ada di server **dan seiring dengan `vendor`-nya** (unggah ketiganya bersama), folder proyek bisa ditulis, dan situsnya bisa dibuka dari servernya sendiri (dicoba sampai tiga kali, dan setiap jawaban 403 diulang dengan sambungan baru karena IP keluar server bisa berganti-ganti; bila tetap tidak bisa, pembaruannya dibatalkan sebelum apa pun diubah, dan sebabnya ditulis). Bila ada yang kurang, dasbor menuliskan sebabnya dan memberi perintah untuk dijalankan di komputer Anda.
 - `public/index.php` harus memuat `storage/framework/maintenance.php` seperti bawaan Laravel. Ini dipastikan sebelum apa pun ditukar.
 - Yang diuji otomatis hanya halaman depan dan rute bernama `login`.
 - Paket JavaScript, versi PHP, dan berkas yang diterbitkan paket ke folder `public` tidak ikut diperbarui.

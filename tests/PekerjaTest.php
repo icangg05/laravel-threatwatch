@@ -20,6 +20,8 @@ class PekerjaTest extends Dasar
     // Tiruan: menaikkan versi menurut tiruan.json.
     $tuju = json_decode(file_get_contents(__DIR__ . '/tiruan.json'), true);
     if (in_array('--version', $argv)) { exit("Composer version {$tuju['composer']} 2026-01-01\n"); }
+    file_put_contents(__DIR__ . '/sementara.log', "$argv[1] " . sys_get_temp_dir() . ' ' . getenv('TMPDIR') . ' ' . (file_put_contents(sys_get_temp_dir() . '/uji', 'x') ? 'bisa' : 'tidak') . "\n", FILE_APPEND);
+    if (isset($tuju['galat'])) { echo $tuju['galat']; exit(2); }
     file_put_contents(__DIR__ . "/composer-$argv[1].log", implode(' ', array_slice($argv, 2)) . "\n" . file_get_contents('composer.json') . file_get_contents('composer.lock'));
     $lock = json_decode(file_get_contents('composer.lock'));
     if ($argv[1] === 'update') {
@@ -68,6 +70,8 @@ class PekerjaTest extends Dasar
 
   /** @var resource|null */
   private $server = null;
+
+  private array $lingkungan = [];
 
   protected function setUp(): void
   {
@@ -221,17 +225,64 @@ class PekerjaTest extends Dasar
   {
     $this->nyalakan();
     $awal = $this->sidik();
-    $this->tulis("{$this->dasar}/simpanan/tolak", '3');
+    $this->tulis("{$this->dasar}/simpanan/tolak", '18');
     $s = $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']]);
 
     $this->assertSame(['gagal', 'Situs ini tidak bisa dibuka dari servernya sendiri setelah 3 kali dicoba (dijawab 403, mungkin IP server ini sedang diblokir), jadi hasil pembaruannya tidak bisa dipastikan. Situsnya tidak berubah.'], [$s['selesai'], $s['galat']]);
     $this->assertSame($awal, $this->sidik());
     $this->assertFileDoesNotExist("{$this->dasar}/simpanan/framework/maintenance.php", 'situsnya tidak pernah ditutup');
 
-    $this->tulis("{$this->dasar}/simpanan/tolak", '2');
+    $this->tulis("{$this->dasar}/simpanan/tolak", '17');
     $s = $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']]);
-    $this->assertSame(['baik', null], [$s['selesai'], $s['galat']], 'terbuka pada percobaan ketiga');
+    $this->assertSame(['baik', null], [$s['selesai'], $s['galat']], 'terbuka pada percobaan ketiga, permintaan keenam');
     $this->assertSame([], glob("{$this->dasar}/simpanan/framework/threatwatch/letak-*"));
+  }
+
+  /** Server yang IP keluarnya berganti-ganti, dan salah satunya ditolak: sebelum paketnya ditukar, dan sesudahnya. */
+  public function test_sebagian_sambungan_yang_ditolak_tidak_membatalkan(): void
+  {
+    $this->nyalakan();
+    $indeks = "{$this->proyek}/public/index.php";
+    $this->tulis($indeks, str_replace("<?php\n", "<?php\nfile_put_contents(\$n = '{$this->dasar}/simpanan/urut', \$u = (int) @file_get_contents(\$n) + 1);\nif (\$u % 5 < 3) { http_response_code(403); exit; }\n", file_get_contents($indeks), $kali));
+    $this->assertSame(1, $kali);
+    $s = $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']]);
+
+    $this->assertSame(['baik', null], [$s['selesai'], $s['galat']]);
+    $this->assertSame("<?php return '1.1.0';", file_get_contents("{$this->proyek}/vendor/contoh/paket/versi.php"));
+  }
+
+  public static function galatComposer(): array
+  {
+    return [
+      'folder sementara' => ["PHP temp directory (/tmp) does not exist or is not writable to Composer.\n  curl_multi_exec(): Unable to create temporary file, Check permissions in te", 'Composer tidak bisa menulis berkas sementaranya di server ini.'],
+      'disk penuh' => ["Loading composer repositories\n  Write of 516096 bytes failed with errno=28 No space left on device", 'Composer tidak bisa menulis berkas sementaranya di server ini.'],
+      'versi' => ["Your requirements could not be resolved to an installable set of packages.\n  Problem 1", 'Composer tidak menemukan susunan versi yang cocok dengan composer.json.'],
+      'sambungan' => ['The "https://repo.packagist.org/packages.json" file could not be downloaded: curl error 6: Could not resolve host', 'Composer tidak bisa mengambil daftar paket dari packagist.org.'],
+      'lain' => ['Fatal error: apa saja', 'Composer berhenti sebelum versinya ditentukan.'],
+    ];
+  }
+
+  #[DataProvider('galatComposer')]
+  public function test_sebab_composer_gagal_ditulis_apa_adanya(string $tulisan, string $judul): void
+  {
+    $this->tulis("{$this->proyek}/tiruan.json", json_encode(['composer' => '2.8.1', 'paket' => [], 'galat' => $tulisan]));
+    $s = $this->jalankan('rencana');
+
+    $this->assertSame(['gagal', "$judul Situsnya tidak berubah."], [$s['selesai'], $s['galat']]);
+    $this->assertSame($tulisan, $s['rinci']);
+  }
+
+  public function test_berkas_sementara_composer_di_folder_sendiri(): void
+  {
+    // php.ini server yang menetapkan foldernya sendiri mengalahkan TMPDIR.
+    $this->tulis("{$this->dasar}/ini/hosting.ini", "sys_temp_dir=/tidak-ada\n");
+    $this->lingkungan = ['PHP_INI_SCAN_DIR' => ":{$this->dasar}/ini"];
+    $this->nyalakan();
+    $this->assertSame('baik', $this->jalankan('pasang', ['rencana' => $this->jalankan('rencana')['id']])['selesai']);
+
+    $tempat = "{$this->folder}/rumah/sementara";
+    $this->assertSame(["update $tempat $tempat bisa", "install $tempat $tempat bisa"], file("{$this->proyek}/sementara.log", FILE_IGNORE_NEW_LINES));
+    $this->assertDirectoryDoesNotExist("{$this->folder}/rumah");
   }
 
   public function test_situs_yang_mati_ditulis_sebabnya(): void
@@ -369,7 +420,7 @@ class PekerjaTest extends Dasar
     $id = bin2hex(random_bytes(4));
     $this->tulis("{$this->folder}/kerja.json", json_encode($lain + ['id' => $id, 'kerja' => $kerja, 'jenis' => 'paket', 'oleh' => 'admin', 'php' => PHP_BINARY, 'tempat' => $this->tempat(),
       'situs' => $this->situs ?? 'http://127.0.0.1:9', 'alamat' => 'threatwatch', 'sambung' => null, 'zona' => 'Asia/Makassar', 'paket' => [['nama' => 'contoh/paket', 'versi' => '1.0.0', 'aman' => '1.1.0'], ['nama' => 'kantor/lain', 'versi' => '1.0.0', 'aman' => null]]]));
-    $proses = proc_open([PHP_BINARY, "{$this->folder}/pembaru.php", $id], [1 => ['file', "{$this->dasar}/keluaran.txt", 'w'], 2 => ['file', "{$this->dasar}/keluaran.txt", 'a']], $pipa, null, ['PATH' => "{$this->dasar}/alat:/usr/bin:/bin"]);
+    $proses = proc_open([PHP_BINARY, "{$this->folder}/pembaru.php", $id], [1 => ['file', "{$this->dasar}/keluaran.txt", 'w'], 2 => ['file', "{$this->dasar}/keluaran.txt", 'a']], $pipa, null, $this->lingkungan + ['PATH' => "{$this->dasar}/alat:/usr/bin:/bin"]);
     proc_close($proses);
     $s = json_decode((string) @file_get_contents("{$this->folder}/keadaan.json"), true);
     $this->assertSame($id, $s['id'] ?? null, (string) file_get_contents("{$this->dasar}/keluaran.txt"));

@@ -39,6 +39,9 @@ final class Htaccess
   /** Rahasia sekali pakai untuk bertanya, paling lama berlaku segini detik. */
   private const UMUR = 120;
 
+  /** tanya() mengulang jawaban 403 sampai sekian kali di tiap jalan. */
+  private const ULANG_403 = 6;
+
   /** terbukti() membuka situsnya paling banyak sekian kali. */
   private const UJI = 10;
 
@@ -120,7 +123,10 @@ final class Htaccess
         $i > 0 && Sleep::for(2)->seconds();
         $dijawab = false;
         foreach ($this->jalan === null ? $this->jalanMungkin() : [$this->jalan] as $jalan) {
-          $jawab = $this->buka($jalan);
+          // IP keluar server bisa berganti-ganti, dan hanya salah satunya yang ditolak.
+          for ($ulang = 1; ($jawab = $this->buka($jalan))?->status() === 403 && $ulang < self::ULANG_403; $ulang++) {
+            Sleep::for(200)->milliseconds();
+          }
           if ($letak = $this->sah($jawab)) {
             [$this->jalan, $this->sebab] = [$jalan, null];
 

@@ -46,6 +46,9 @@ return [
     'bertingkat' => true,            // IP yang kembali diblokir lebih lama: serangan 7 lalu 30 hari, login 6 jam lalu 1 hari
     'link_terlarang' => [],          // diblokir sejak percobaan pertama bila halamannya tidak ada, mis. '*/wp-login*'; * = apa saja
     'lama_blokir_link' => 86400,     // detik; blokir pertama karena link terlarang
+    'luar_negeri' => false,          // serangan atau gagal login dari negara lain diblokir sejak kejadian pertama (perlu Cloudflare)
+    'negara_kecuali' => ['ID'],      // kode negara yang tetap memakai batas biasa
+    'lama_blokir_luar' => 86400,     // detik; blokir pertama karena aturan luar negeri
     'banyak_404' => 30,              // alamat berbeda yang tidak ada dalam 1 menit, selain gambar, CSS, dan skrip
     'permintaan_per_menit' => 240,
     'gagal_login' => 6,              // kali salah sandi dalam 1 jam

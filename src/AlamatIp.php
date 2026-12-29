@@ -33,6 +33,17 @@ final class AlamatIp
     return self::cloudflare($ip) ? self::baku((string) $request->headers->get('CF-Connecting-IP')) ?? $ip : $ip;
   }
 
+  /**
+   * Kode negara pengirimnya menurut Cloudflare, atau "T1" untuk jaringan Tor; null = tidak diketahui. Yang membuka server ini
+   * tanpa lewat Cloudflare bisa mengarangnya, jadi hanya dipakai untuk memperketat, tidak pernah untuk melonggarkan.
+   */
+  public static function negara(Request $request): ?string
+  {
+    $kode = (string) $request->headers->get('CF-IPCountry');
+
+    return preg_match('/^([A-Z]{2}|T1)$/', $kode) && $kode !== 'XX' ? $kode : null;
+  }
+
   /** Penulisan baku (IPv6 ringkas, IPv4 di dalam IPv6 menjadi IPv4), atau null bila bukan IP. */
   public static function baku(string $ip): ?string
   {

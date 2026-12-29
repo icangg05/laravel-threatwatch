@@ -3,6 +3,9 @@
 @php
   $isi = fn ($k) => old($k, is_array($a[$k]) ? implode("\n", $a[$k]) : $a[$k]);
   $pilihLama = array_filter($lama, fn ($d) => $d > 0, ARRAY_FILTER_USE_KEY);
+  $kecuali = old('mode') === null ? $a['negara_kecuali'] : (array) old('negara_kecuali');
+  $negara = Threatwatch\Tampilan::semuaNegara();
+  asort($negara);
 @endphp
 
 @section('aksi')
@@ -49,6 +52,28 @@
           <label class="isian lebar"><span class="nama">Daftar link</span><textarea class="mono" name="link_terlarang" rows="6" spellcheck="false" placeholder="Contoh: */wp-admin*">{{ $isi('link_terlarang') }}</textarea><small>Satu link per baris. Tanda * berarti apa saja: /wp-admin* untuk semua yang berawalan itu, */wp-admin* juga di dalam folder lain. Hanya berlaku bila halamannya memang tidak ada. Selama daftarnya kosong, aturan ini tidak aktif.</small></label>
           <div class="isian"><label class="nama" for="tw-lama-link">Lama blokir</label><select id="tw-lama-link" name="lama_blokir_link" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_link') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama. Berikutnya mengikuti Hukuman bertingkat.</small></div>
           <div class="isian"><span class="nama">Tetap memakai batas Serangan</span><small>Jaringan yang pernah berhasil login, supaya satu kantor tidak tertutup karena satu bookmark lama. Begitu juga gambar, CSS, skrip, dan dokumen di wp-content/uploads, kecuali akhirannya ditulis di daftar.</small></div>
+        </div>
+      </section>
+
+      <section class="kartu" id="luar-negeri">
+        <div class="kartu-kepala"><h2>Luar negeri</h2><span class="redup kecil">{{ $negaraAnda ? 'Anda terbaca dari ' . (Threatwatch\Tampilan::negara($negaraAnda) ?? 'jaringan Tor') : 'Negara tidak terbaca' }}</span></div>
+        @unless ($negaraAnda)<div class="kartu-isi"><p class="kabar">Negara pengunjung dibaca dari Cloudflare, dan Anda tidak datang lewat sana. Aturan ini hanya bekerja untuk pengunjung yang lewat Cloudflare.</p></div>@endunless
+        <div class="daftar-pilihan">
+          <div><label><input type="checkbox" name="luar_negeri" value="1" @checked(old('mode') === null ? $a['luar_negeri'] : old('luar_negeri'))><b>Blokir sejak kejadian pertama</b><span>Bila bukan dari negara yang dikecualikan di bawah, satu serangan atau satu kali gagal login sudah cukup untuk memblokir IP-nya. Kunjungan biasa dari luar negeri tetap boleh, dan perayap asli seperti Google dan Bing tidak diblokir.</span></label></div>
+        </div>
+        <div class="kartu-isi isian-dua">
+          <div class="isian lebar">
+            <span class="nama" id="tw-negara-judul">Negara yang dikecualikan</span>
+            <ul class="keping-negara" data-negara aria-labelledby="tw-negara-judul" data-bendera="{{ route('threatwatch.bendera', 'XX') }}">
+              @foreach ($kecuali as $kode)
+                @continue(! isset($negara[$kode]))
+                <li><input type="hidden" name="negara_kecuali[]" value="{{ $kode }}">{{ Threatwatch\Tampilan::bendera($kode) }}<span>{{ $negara[$kode] }}</span><button type="button" class="polos" data-hapus-negara aria-label="Hapus {{ $negara[$kode] }}" title="Hapus">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></li>
+              @endforeach
+            </ul>
+            <small>Tetap memakai batas Login dan Serangan di atas. Bila ada pegawai yang ke luar negeri, tambahkan dulu negaranya.</small>
+          </div>
+          <div class="isian"><label class="nama" for="tw-negara">Tambah negara</label><select id="tw-negara" name="negara_tambah" data-judul="Pilih negara" data-tambah-negara><option value=""></option>@foreach ($negara as $kode => $nama)<option value="{{ $kode }}">{{ $nama }}</option>@endforeach</select></div>
+          <div class="isian"><label class="nama" for="tw-lama-luar">Lama blokir</label><select id="tw-lama-luar" name="lama_blokir_luar" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_luar') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama. Berikutnya mengikuti Hukuman bertingkat.</small></div>
         </div>
       </section>
 

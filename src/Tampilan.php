@@ -53,7 +53,7 @@ final class Tampilan
   }
 
   /** @return array<string, string> kode => nama */
-  private static function semuaNegara(): array
+  public static function semuaNegara(): array
   {
     static $negara = null;
 

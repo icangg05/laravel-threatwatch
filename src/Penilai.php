@@ -22,12 +22,14 @@ final class Penilai
    * Hukuman bertingkat, dalam detik: blokir kedua, lalu ketiga dan seterusnya. Yang pertama diatur di Pengaturan (LAMA). Tidak
    * ada yang permanen, karena IP bisa berpindah ke orang lain; itu keputusan admin.
    */
-  private const TANGGA = ['serangan' => [7 * 86400, 30 * 86400], 'link' => [7 * 86400, 30 * 86400], 'login' => [6 * 3600, 86400]];
+  private const TANGGA = [
+    'serangan' => [7 * 86400, 30 * 86400], 'link' => [7 * 86400, 30 * 86400], 'luar' => [7 * 86400, 30 * 86400], 'login' => [6 * 3600, 86400],
+  ];
 
-  private const LAMA = ['serangan' => 'lama_blokir', 'link' => 'lama_blokir_link', 'login' => 'lama_blokir_login'];
+  private const LAMA = ['serangan' => 'lama_blokir', 'link' => 'lama_blokir_link', 'luar' => 'lama_blokir_luar', 'login' => 'lama_blokir_login'];
 
   /** Sekian hari tanpa blokir berikutnya mengembalikan hitungannya ke awal. */
-  private const LUPA = ['serangan' => 90, 'link' => 90, 'login' => 7];
+  private const LUPA = ['serangan' => 90, 'link' => 90, 'luar' => 90, 'login' => 7];
 
   /** Berkas yang dimuat sendiri oleh halaman; satu galeri yang gambarnya hilang bisa meminta puluhan sekaligus. */
   public const PELENGKAP = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|css|m?js|map|woff2?|ttf|otf|eot|mp[34]|webm|ogg)$~i';
@@ -55,7 +57,11 @@ final class Penilai
   public function loginGagal(Catatan $c): bool
   {
     $nama = mb_strtolower(trim($c->namaDepan ?? (string) $c->pengguna));
-    if (! $c->akunAda && $this->terlarang($nama)) {
+    $terlarang = ! $c->akunAda && $this->terlarang($nama);
+    if ($this->asing($c) && ! $this->pernahLogin($c)) {
+      return $this->hukum($c, 'luar', $terlarang ? "Coba login nama terlarang: $nama" : 'Gagal login dari luar negeri');
+    }
+    if ($terlarang) {
       return $this->hukum($c, 'login', "Coba login nama terlarang: $nama");
     }
 
@@ -74,8 +80,13 @@ final class Penilai
 
   private function serangan(Request $request, Catatan $c): void
   {
-    if ($c->temuan?->langsung && ! $this->pernahLogin($c)) {
-      $this->putuskan($request, $c, (string) $c->aturan, 'link');
+    $langsung = match (true) {
+      (bool) $c->temuan?->langsung => 'link',
+      $this->asing($c) && ! self::dimuatSendiri($request->getPathInfo()) => 'luar',
+      default => null,
+    };
+    if ($langsung && ! $this->pernahLogin($c)) {
+      $this->putuskan($request, $c, (string) $c->aturan, $langsung);
 
       return;
     }
@@ -86,24 +97,33 @@ final class Penilai
     }
   }
 
+  /** Dari luar negeri menurut Pengaturan. Yang negaranya tidak diketahui dinilai dengan batas biasa. */
+  private function asing(Catatan $c): bool
+  {
+    return $c->negara !== null && $this->aturan->ambil('luar_negeri') && ! in_array($c->negara, (array) $this->aturan->ambil('negara_kecuali'), true);
+  }
+
   /**
-   * Link terlarang tidak langsung memblokir jaringan yang pernah berhasil login, selama catatannya masih ada: satu kantor memakai
-   * satu IP, dan pegawai yang membuka bookmark lama tidak boleh menutup akses kantornya. Batas serangan biasa tetap berlaku.
+   * Jaringan yang pernah berhasil login, selama catatannya masih ada, tidak diblokir sejak kejadian pertama: satu kantor memakai
+   * satu IP, dan satu pegawai yang membuka bookmark lama tidak boleh menutup akses kantornya. Batas biasa tetap berlaku.
    */
   private function pernahLogin(Catatan $c): bool
   {
     return Kunjungan::where('jaring', $c->jaring)->where('jenis', 'login_berhasil')->exists();
   }
 
-  /**
-   * Setiap serangan dihitung, juga yang sama persis. Kecuali gambar, CSS, skrip, dan config.json: peramban memintanya sendiri
-   * setiap kali halaman yang memuatnya dibuka, jadi alamat yang sama cukup dihitung sekali.
-   */
+  /** Gambar, CSS, skrip, dan config.json: diminta peramban atau pembuat pratinjau link sendiri, bukan oleh orangnya. */
+  private static function dimuatSendiri(string $jalur): bool
+  {
+    return preg_match(self::PELENGKAP, $jalur) || strtolower($jalur) === '/config.json';
+  }
+
+  /** Setiap serangan dihitung, juga yang sama persis. Kecuali yang dimuat sendiri oleh halamannya: alamat yang sama cukup dihitung sekali. */
   private function jumlahSerangan(Catatan $c, int $batas): int
   {
     return $this->terakhir($c, 'serangan')->latest('waktu')->limit($batas * self::BACA)->pluck('alamat')
       ->map(fn (string $alamat) => Str::before($alamat, '?'))
-      ->unique(fn (string $jalur, int $ke) => preg_match(self::PELENGKAP, $jalur) || strtolower($jalur) === '/config.json' ? $jalur : $ke)->count();
+      ->unique(fn (string $jalur, int $ke) => self::dimuatSendiri($jalur) ? $jalur : $ke)->count();
   }
 
   /**

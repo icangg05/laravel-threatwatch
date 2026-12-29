@@ -198,7 +198,7 @@ class LinkTerlarangTest extends TestCase
     Route::middleware('web')->get('/data/{id?}', fn () => 'data');
     $this->sebagaiAdmin();
     $isi = ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 6,
-      'lama_blokir_login' => 3600, 'lama_blokir_link' => 432000, 'lama_ingat' => 604800];
+      'lama_blokir_login' => 3600, 'lama_blokir_link' => 432000, 'lama_blokir_luar' => 86400, 'lama_ingat' => 604800];
     $simpan = fn (string $link) => $this->post('/threatwatch/pengaturan', ['link_terlarang' => $link] + $isi);
 
     $this->get('/threatwatch/pengaturan')->assertSee('placeholder="Contoh: */wp-admin*"></textarea>', false)->assertSee('<option value="86400" selected>1 hari', false);

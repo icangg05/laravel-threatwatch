@@ -202,7 +202,7 @@ final class Penjaga
   {
     try {
       $ip = AlamatIp::dari($request);
-      $request->attributes->set(Catatan::class, $catatan = new Catatan($ip, AlamatIp::jaring($ip)));
+      $request->attributes->set(Catatan::class, $catatan = new Catatan($ip, AlamatIp::jaring($ip), AlamatIp::negara($request)));
       $daftar = app(DaftarBlokir::class);
 
       if ($daftar->putih($ip)) {

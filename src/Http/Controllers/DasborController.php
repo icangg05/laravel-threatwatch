@@ -326,7 +326,7 @@ final class DasborController
 
   public function pengaturan()
   {
-    return $this->tampil('pengaturan', ['a' => $this->aturan->semua()]);
+    return $this->tampil('pengaturan', ['a' => $this->aturan->semua(), 'negaraAnda' => AlamatIp::negara(request())]);
   }
 
   public function notifikasi(Telegram $telegram)
@@ -345,7 +345,10 @@ final class DasborController
   public function simpanPengaturan(Request $request): RedirectResponse
   {
     $lama = Rule::in(array_filter(array_keys(self::LAMA)));
-    $data = $request->validate([
+    $negara = Rule::in(array_keys(Tampilan::semuaNegara()));
+    // Tanpa JavaScript, negara yang dipilih belum menjadi keping dan terkirim terpisah.
+    $kecuali = collect([...(array) $request->input('negara_kecuali'), $request->input('negara_tambah')])->filter(fn ($kode) => is_string($kode) && $kode !== '')->unique()->values()->all();
+    $data = $request->merge(['negara_kecuali' => $kecuali])->validate([
       'mode' => 'required|in:pantau,lindungi',
       'serangan' => 'required|integer|between:1,100',
       'lama_blokir' => ['required', $lama],
@@ -363,6 +366,17 @@ final class DasborController
           ($tolak = LinkTerlarang::tolak(LinkTerlarang::baku($link))) && $gagal($tolak);
         }
       }],
+      'lama_blokir_luar' => ['required', $lama],
+      'negara_kecuali.*' => [$negara],
+      'luar_negeri' => ['boolean', function ($isian, $nilai, $gagal) use ($request, $kecuali) {
+        $anda = AlamatIp::negara($request);
+        match (true) {
+          ! $nilai => null,
+          $kecuali === [] => $gagal('Pilih minimal satu negara yang dikecualikan sebelum menyalakan aturan luar negeri.'),
+          $anda !== null && ! in_array($anda, $kecuali, true) => $gagal('Anda sekarang terbaca dari ' . (Tampilan::negara($anda) ?? 'jaringan Tor') . ', jadi negara itu harus ikut dikecualikan.'),
+          default => null,
+        };
+      }],
       'daftar_putih' => ['nullable', 'string', 'max:5000', function ($isian, $nilai, $gagal) {
         foreach ($this->baris($nilai) as $ip) {
           [$alamat, $awalan] = array_pad(explode('/', $ip, 2), 2, null);
@@ -372,16 +386,17 @@ final class DasborController
           }
         }
       }],
-    ]);
+    ], ['negara_kecuali.*.in' => 'Negara yang dipilih tidak dikenal.']);
+    $data['negara_kecuali'] = $kecuali;
 
     foreach (['nama_terlarang', 'daftar_putih'] as $daftar) {
       $data[$daftar] = $this->baris($data[$daftar] ?? '')->all();
     }
     $data['link_terlarang'] = $this->baris($data['link_terlarang'] ?? '')->map(LinkTerlarang::baku(...))->unique()->values()->all();
-    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login', 'lama_blokir_link', 'lama_ingat'] as $angka) {
+    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login', 'lama_blokir_link', 'lama_blokir_luar', 'lama_ingat'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
-    foreach (['bertingkat', 'langsung'] as $kotak) {
+    foreach (['bertingkat', 'langsung', 'luar_negeri'] as $kotak) {
       $data[$kotak] = $request->boolean($kotak); // yang tidak dicentang tidak ikut terkirim
     }
     $modeLama = $this->aturan->ambil('mode');
@@ -542,7 +557,7 @@ final class DasborController
       'jumlahUsulan' => isset($data['usulan']) ? $data['usulan']->count() : $this->usulan()->count(),
       'jumlahTemuan' => Pemeriksa::jumlah(),
       'lama' => self::LAMA,
-      'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Googlebot palsu',
+      'pilihanAlasan' => [...array_values(Detektor::LABEL), 'Tebak password login', 'Coba login nama terlarang', 'Gagal login dari luar negeri', 'Googlebot palsu',
         'Banyak 404, pemindai otomatis', 'Permintaan beruntun berlebihan', 'Menyerang lagi setelah diblokir'],
     ];
   }
