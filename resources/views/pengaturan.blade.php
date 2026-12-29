@@ -44,6 +44,15 @@
       </section>
 
       <section class="kartu">
+        <div class="kartu-kepala"><h2>Link terlarang</h2><span class="redup kecil">Diblokir sejak percobaan pertama</span></div>
+        <div class="kartu-isi isian-dua">
+          <label class="isian lebar"><span class="nama">Daftar link</span><textarea class="mono" name="link_terlarang" rows="6" spellcheck="false" placeholder="Contoh: */wp-admin*">{{ $isi('link_terlarang') }}</textarea><small>Satu link per baris. Tanda * berarti apa saja: /wp-admin* untuk semua yang berawalan itu, */wp-admin* juga di dalam folder lain. Hanya berlaku bila halamannya memang tidak ada. Selama daftarnya kosong, aturan ini tidak aktif.</small></label>
+          <div class="isian"><label class="nama" for="tw-lama-link">Lama blokir</label><select id="tw-lama-link" name="lama_blokir_link" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_link') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama. Berikutnya mengikuti Hukuman bertingkat.</small></div>
+          <div class="isian"><span class="nama">Tetap memakai batas Serangan</span><small>Jaringan yang pernah berhasil login, supaya satu kantor tidak tertutup karena satu bookmark lama. Begitu juga gambar, CSS, skrip, dan dokumen di wp-content/uploads, kecuali akhirannya ditulis di daftar.</small></div>
+        </div>
+      </section>
+
+      <section class="kartu">
         <div class="kartu-kepala"><h2>Dasbor</h2></div>
         <div class="kartu-isi isian-dua">
           <div class="isian"><label class="nama" for="tw-lama-ingat">Lama "Ingat saya"</label><select id="tw-lama-ingat" name="lama_ingat" required>@foreach (Threatwatch\Ingatan::LAMA as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_ingat') === $d)>{{ $n }}</option>@endforeach</select><small>Bila dicentang saat masuk, perangkat itu tidak perlu login lagi selama ini. Mengganti sandi membatalkannya di semua perangkat lain.</small></div>

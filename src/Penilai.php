@@ -19,13 +19,15 @@ final class Penilai
   private const BACA = 10;
 
   /**
-   * Hukuman bertingkat, dalam detik: blokir kedua, lalu ketiga dan seterusnya. Yang pertama diatur di Pengaturan. Tidak ada yang
-   * permanen, karena IP bisa berpindah ke orang lain; itu keputusan admin.
+   * Hukuman bertingkat, dalam detik: blokir kedua, lalu ketiga dan seterusnya. Yang pertama diatur di Pengaturan (LAMA). Tidak
+   * ada yang permanen, karena IP bisa berpindah ke orang lain; itu keputusan admin.
    */
-  private const TANGGA = ['serangan' => [7 * 86400, 30 * 86400], 'login' => [6 * 3600, 86400]];
+  private const TANGGA = ['serangan' => [7 * 86400, 30 * 86400], 'link' => [7 * 86400, 30 * 86400], 'login' => [6 * 3600, 86400]];
+
+  private const LAMA = ['serangan' => 'lama_blokir', 'link' => 'lama_blokir_link', 'login' => 'lama_blokir_login'];
 
   /** Sekian hari tanpa blokir berikutnya mengembalikan hitungannya ke awal. */
-  private const LUPA = ['serangan' => 90, 'login' => 7];
+  private const LUPA = ['serangan' => 90, 'link' => 90, 'login' => 7];
 
   /** Berkas yang dimuat sendiri oleh halaman; satu galeri yang gambarnya hilang bisa meminta puluhan sekaligus. */
   public const PELENGKAP = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|css|m?js|map|woff2?|ttf|otf|eot|mp[34]|webm|ogg)$~i';
@@ -72,10 +74,25 @@ final class Penilai
 
   private function serangan(Request $request, Catatan $c): void
   {
+    if ($c->temuan?->langsung && ! $this->pernahLogin($c)) {
+      $this->putuskan($request, $c, (string) $c->aturan, 'link');
+
+      return;
+    }
+
     $batas = (int) $this->aturan->ambil('serangan');
     if ($batas > 0 && $this->jumlahSerangan($c, $batas) >= $batas) {
       $this->putuskan($request, $c, (string) $c->aturan);
     }
+  }
+
+  /**
+   * Link terlarang tidak langsung memblokir jaringan yang pernah berhasil login, selama catatannya masih ada: satu kantor memakai
+   * satu IP, dan pegawai yang membuka bookmark lama tidak boleh menutup akses kantornya. Batas serangan biasa tetap berlaku.
+   */
+  private function pernahLogin(Catatan $c): bool
+  {
+    return Kunjungan::where('jaring', $c->jaring)->where('jenis', 'login_berhasil')->exists();
   }
 
   /**
@@ -108,7 +125,7 @@ final class Penilai
     }
   }
 
-  private function putuskan(Request $request, Catatan $c, string $alasan): void
+  private function putuskan(Request $request, Catatan $c, string $alasan, string $golongan = 'serangan'): void
   {
     // Pemeriksaan DNS bisa makan waktu, jadi baru dilakukan di sini, saat memang akan memblokir.
     if ($this->bot->asli($c->ip, (string) $request->userAgent())) {
@@ -121,7 +138,7 @@ final class Penilai
       return;
     }
 
-    $this->hukum($c, 'serangan', $alasan);
+    $this->hukum($c, $golongan, $alasan);
   }
 
   /** @return bool IP-nya sekarang diblokir */
@@ -144,7 +161,7 @@ final class Penilai
    */
   private function hukuman(Catatan $c, string $golongan): array
   {
-    $lama = (int) $this->aturan->ambil($golongan === 'login' ? 'lama_blokir_login' : 'lama_blokir');
+    $lama = (int) $this->aturan->ambil(self::LAMA[$golongan]);
     if (! $this->aturan->ambil('bertingkat')) {
       return [$lama, 1];
     }

@@ -25,6 +25,7 @@ final class Detektor
     'rce' => 'Coba jalankan perintah di server',
     'unggahan' => 'Coba unggah berkas skrip',
     'pemindai' => 'Alat pemindai otomatis',
+    'terlarang' => 'Buka link terlarang',
   ];
 
   /** Alamat yang tidak punya alasan baik untuk dibuka. */
@@ -94,6 +95,8 @@ final class Detektor
 
   private const MAKS_PANJANG = 20000;
 
+  public function __construct(private LinkTerlarang $terlarang) {}
+
   /** Alamat, query, dan User-Agent. */
   public function alamat(Request $request): ?Temuan
   {
@@ -101,6 +104,18 @@ final class Detektor
       return null;
     }
 
+    $temuan = $this->pola($request);
+    $jalur = $this->uraikan(explode('?', (string) $request->getRequestUri(), 2)[0]);
+    if ($this->terlarang->kena($jalur)) {
+      $temuan ??= $this->bilaTidakAda('terlarang', $jalur);
+      $temuan->langsung = true;
+    }
+
+    return $temuan;
+  }
+
+  private function pola(Request $request): ?Temuan
+  {
     if ($this->nyala('pemindai') && preg_match(self::PEMINDAI, (string) $request->userAgent(), $m)) {
       return $this->temuan('pemindai', $m[0]);
     }

@@ -11,5 +11,7 @@ final class Temuan
     public readonly string $cuplikan,
     /** Baru dihitung serangan bila halamannya memang tidak ada (mis. /wp-login.php di situs yang bukan WordPress). */
     public readonly bool $bilaTidakAda = false,
+    /** Link terlarang: IP-nya diblokir sejak percobaan pertama. */
+    public bool $langsung = false,
   ) {}
 }

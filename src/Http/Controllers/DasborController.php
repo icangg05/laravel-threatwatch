@@ -21,6 +21,7 @@ use Threatwatch\Detektor;
 use Threatwatch\Ekspor;
 use Threatwatch\Htaccess;
 use Threatwatch\Ingatan;
+use Threatwatch\LinkTerlarang;
 use Threatwatch\Models\Blokir;
 use Threatwatch\Models\Kunjungan;
 use Threatwatch\Notifikasi;
@@ -356,6 +357,12 @@ final class DasborController
       'gagal_login' => 'required|integer|between:3,100',
       'lama_blokir_login' => ['required', $lama],
       'nama_terlarang' => 'nullable|string|max:2000',
+      'lama_blokir_link' => ['required', $lama],
+      'link_terlarang' => ['nullable', 'string', 'max:5000', function ($isian, $nilai, $gagal) {
+        foreach ($this->baris($nilai) as $link) {
+          ($tolak = LinkTerlarang::tolak(LinkTerlarang::baku($link))) && $gagal($tolak);
+        }
+      }],
       'daftar_putih' => ['nullable', 'string', 'max:5000', function ($isian, $nilai, $gagal) {
         foreach ($this->baris($nilai) as $ip) {
           [$alamat, $awalan] = array_pad(explode('/', $ip, 2), 2, null);
@@ -370,7 +377,8 @@ final class DasborController
     foreach (['nama_terlarang', 'daftar_putih'] as $daftar) {
       $data[$daftar] = $this->baris($data[$daftar] ?? '')->all();
     }
-    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login', 'lama_ingat'] as $angka) {
+    $data['link_terlarang'] = $this->baris($data['link_terlarang'] ?? '')->map(LinkTerlarang::baku(...))->unique()->values()->all();
+    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login', 'lama_blokir_link', 'lama_ingat'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
     foreach (['bertingkat', 'langsung'] as $kotak) {

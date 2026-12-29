@@ -108,6 +108,7 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 |---|---|---|
 | Pola serangan | dicatat | ditolak (403) |
 | 3 serangan dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
+| Membuka [link terlarang](#link-terlarang), bila daftarnya diisi | langsung diusulkan untuk diblokir | langsung diblokir 1 hari, lalu bertingkat |
 | 30 alamat berbeda yang tidak ada (404) dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
@@ -124,11 +125,12 @@ Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yan
 | | Pertama | Kedua | Ketiga dan seterusnya |
 |---|---|---|---|
 | Serangan dan banyak 404 | 2 hari | 7 hari | 30 hari |
+| Link terlarang | 1 hari | 7 hari | 30 hari |
 | Salah sandi dan nama terlarang | 1 jam | 6 jam | 1 hari |
 
 - Blokir pertama selama yang dipilih di **Pengaturan**. Bila pilihan itu lebih panjang dari angka di tabel, pilihan itu yang berlaku. Contohnya, lama blokir login 2 hari membuat semuanya 2 hari.
 - Tidak ada yang otomatis permanen, karena IP bisa berpindah ke orang lain. Yang terus kembali terlihat dari alasannya, misalnya "Blokir ke-3: Cari webshell", dan bisa dipermanenkan dari halaman Blokir.
-- Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; blokir manual ikut hitungan serangan.
+- Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; link terlarang dan blokir manual ikut hitungan serangan.
 - Hitungan blokir dimulai lagi dari pertama setelah IP itu dilepas, usulannya diabaikan, atau IP itu tidak diblokir selama 90 hari (untuk login 7 hari).
 - Hukuman login lebih ringan karena satu kantor sering memakai satu IP.
 - Bisa dimatikan di **Pengaturan → Serangan**. Setelah itu setiap blokir selama yang dipilih di Pengaturan.
@@ -138,6 +140,41 @@ Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Log Keamanan → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing asli** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
+
+### Link terlarang
+
+Link yang tidak punya alasan baik untuk dibuka, jadi satu percobaan sudah cukup. Daftarnya di **Pengaturan → Link terlarang**, satu link per baris. Awalnya kosong, dan selama kosong aturan ini tidak aktif.
+
+| Ditulis | Berlaku untuk |
+|---|---|
+| `/wp-admin` | link itu saja |
+| `/wp-admin*` | semua yang berawalan `/wp-admin` |
+| `*/wp-admin*` | sama, juga di dalam folder lain, misalnya `/blog/wp-admin` |
+
+Bila situsnya bukan WordPress, daftar ini mencakup alamat yang paling sering dicari pemindainya. Salin seperlunya:
+
+```
+*/wp-login*
+*/wp-admin*
+*/wp-config*
+*/wp-content/plugins/*
+*/wp-content/*.php
+*/wp-includes/*.php
+*/wp-includes/js/json2.js
+*/wp-json/batch/*
+*/xmlrpc.php
+*/wlwmanifest.xml
+```
+
+Seluruh `wp-json` sengaja tidak dimasukkan, karena aplikasi pembaca berita juga memintanya.
+
+Yang tidak langsung diblokir:
+
+- Halaman yang memang ada. Link yang mengenai halaman situs ini, atau yang terlalu luas seperti `/a*`, ditolak saat disimpan.
+- Gambar, CSS, skrip, dan dokumen di `wp-content/uploads`, karena tautan lamanya masih dibuka pengunjung dan mesin pencari. Bila tetap ingin, tulis akhirannya di daftar, misalnya `*/wp-includes/js/json2.js`.
+- Jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan. Satu kantor sering memakai satu IP, dan satu bookmark lama tidak boleh menutup akses semuanya. Batas serangan biasa tetap berlaku.
+
+Mencobanya paling mudah dari ponsel dengan data seluler, lalu lepas blokirnya di halaman Blokir.
 
 ## Pemeriksaan
 

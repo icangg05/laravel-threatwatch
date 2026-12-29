@@ -14,9 +14,13 @@ final class Pengaturan
 {
   /**
    * Kunci yang mungkin tidak ada di config proyek: telegram memang bukan aturan pemblokiran, sedangkan bertingkat (1.3),
-   * langsung (1.5.8), dan lama_ingat (1.5.10) menyusul, dan config yang sudah disalin ke proyek tidak ikut diperbarui.
+   * langsung (1.5.8), lama_ingat (1.5.10), dan link terlarang (1.5.14) menyusul, dan config yang sudah disalin ke proyek tidak
+   * ikut diperbarui.
    */
-  private const LAIN = ['telegram' => [], 'bertingkat' => true, 'langsung' => true, 'lama_ingat' => 30 * 86400];
+  private const LAIN = [
+    'telegram' => [], 'bertingkat' => true, 'langsung' => true, 'lama_ingat' => 30 * 86400,
+    'link_terlarang' => [], 'lama_blokir_link' => 86400,
+  ];
 
   private ?array $nilai = null;
 
