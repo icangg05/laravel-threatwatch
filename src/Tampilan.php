@@ -30,6 +30,9 @@ final class Tampilan
 
     return $jadi[$kode ?? ''] ??= (function () use ($kode) {
       $negara = self::negara($kode);
+      if ($kode === 'T1') {
+        return new HtmlString("<span class=\"bendera tor\" role=\"img\" aria-label=\"$negara\" title=\"$negara\">Tor</span>");
+      }
       if ($negara === null) {
         return new HtmlString('<span class="bendera" role="img" aria-label="Negara tidak diketahui" title="Negara tidak diketahui">'
           . view('threatwatch::ikon', ['nama' => 'bumi'])->render() . '</span>');
@@ -40,16 +43,16 @@ final class Tampilan
     })();
   }
 
-  /** Nama negara dari kode dua hurufnya, atau null bila tidak dikenal. */
+  /** Nama negara dari kode dua hurufnya, atau null bila tidak dikenal. "T1" (AlamatIp::negara) bukan negara, jadi tidak ada di semuaNegara(). */
   public static function negara(?string $kode): ?string
   {
-    return self::semuaNegara()[$kode ?? ''] ?? null;
+    return $kode === 'T1' ? 'Jaringan Tor' : self::semuaNegara()[$kode ?? ''] ?? null;
   }
 
   /** Kode semua negara yang namanya memuat tulisan ini. @return list<string> */
   public static function kodeNegara(string $cari): array
   {
-    return array_keys(array_filter(self::semuaNegara(), fn (string $nama) => mb_stripos($nama, trim($cari)) !== false));
+    return array_keys(array_filter(self::semuaNegara() + ['T1' => 'Jaringan Tor'], fn (string $nama) => mb_stripos($nama, trim($cari)) !== false));
   }
 
   /** @return array<string, string> kode => nama */

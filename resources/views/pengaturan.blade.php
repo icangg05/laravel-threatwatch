@@ -29,6 +29,8 @@
         <div class="kartu-isi isian-dua">
           <label class="isian"><span class="nama">Salah sandi dalam 1 jam</span><input type="number" name="gagal_login" min="3" max="100" required value="{{ $isi('gagal_login') }}"><small>Setelah sekian kali, IP-nya diblokir di seluruh situs.</small></label>
           <div class="isian"><label class="nama" for="tw-lama-login">Lama blokir</label><select id="tw-lama-login" name="lama_blokir_login" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_login') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama, karena salah sandi atau nama terlarang.</small></div>
+          <label class="isian"><span class="nama">Gagal login ke satu akun dalam 1 jam</span><input type="number" name="gagal_akun" min="0" max="1000" required value="{{ $isi('gagal_akun') }}"><small>Untuk penebak sandi yang berganti-ganti IP. Dihitung bila datang dari minimal {{ Threatwatch\PenjagaAkun::MIN_JARINGAN }} jaringan. 0 = mati.</small></label>
+          <div class="isian"><span class="nama">Selama akunnya ditebak</span><small>Hanya perangkat dan jaringan yang pernah berhasil login yang bisa masuk. Dari perangkat baru, masuk dulu ke dasbor ini, lalu ke aplikasinya.</small></div>
           <label class="isian lebar"><span class="nama">Nama terlarang</span><textarea class="mono" name="nama_terlarang" rows="4" spellcheck="false">{{ $isi('nama_terlarang') }}</textarea><small>Satu nama per baris. Mencoba login dengan nama ini, juga sebagai email seperti admin@gmail.com, langsung diblokir, kecuali memang ada akun yang memakainya.</small></label>
         </div>
       </section>
@@ -56,7 +58,7 @@
       </section>
 
       <section class="kartu" id="luar-negeri">
-        <div class="kartu-kepala"><h2>Luar negeri</h2><span class="redup kecil">{{ $negaraAnda ? 'Anda terbaca dari ' . (Threatwatch\Tampilan::negara($negaraAnda) ?? 'jaringan Tor') : 'Negara tidak terbaca' }}</span></div>
+        <div class="kartu-kepala"><h2>Luar negeri</h2><span class="redup kecil">{{ $negaraAnda ? 'Anda terbaca dari ' . Threatwatch\Tampilan::negara($negaraAnda) : 'Negara tidak terbaca' }}</span></div>
         @unless ($negaraAnda)<div class="kartu-isi"><p class="kabar">Negara pengunjung dibaca dari Cloudflare, dan Anda tidak datang lewat sana. Aturan ini hanya bekerja untuk pengunjung yang lewat Cloudflare.</p></div>@endunless
         <div class="daftar-pilihan">
           <div><label><input type="checkbox" name="luar_negeri" value="1" @checked(old('mode') === null ? $a['luar_negeri'] : old('luar_negeri'))><b>Blokir sejak kejadian pertama</b><span>Bila bukan dari negara yang dikecualikan di bawah, satu serangan atau satu kali gagal login sudah cukup untuk memblokir IP-nya. Kunjungan biasa dari luar negeri tetap boleh, dan perayap asli seperti Google dan Bing tidak diblokir.</span></label></div>

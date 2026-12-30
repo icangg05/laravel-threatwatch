@@ -32,7 +32,7 @@ final class Pencatat
       'waktu' => now(),
       'ip' => $catatan->ip,
       'jaring' => $catatan->jaring,
-      'negara' => $catatan->negara === 'T1' ? null : $catatan->negara,
+      'negara' => $catatan->negara,
       'metode' => substr($request->getRealMethod(), 0, 10),
       'alamat' => $this->potong(preg_replace(self::RAHASIA, '$1***', $alamat), 500),
       'asal' => $this->potong($this->asal($request, $dasbor), 255),

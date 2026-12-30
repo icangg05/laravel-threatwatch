@@ -53,6 +53,7 @@ abstract class TestCase extends Dasar
       'database.default' => 'testing',
       'session.driver' => 'array',
       'cache.default' => 'array',
+      'auth.timebox_duration' => 1, // tanpa ini setiap login gagal menunggu 0,2 detik
       'auth.providers.users.model' => User::class,
     ]);
     User::unguard();

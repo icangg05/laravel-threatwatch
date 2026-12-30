@@ -197,7 +197,7 @@ class LinkTerlarangTest extends TestCase
     Route::middleware('web')->get('/ppid/{jenis}/{slug?}', fn () => 'ppid');
     Route::middleware('web')->get('/data/{id?}', fn () => 'data');
     $this->sebagaiAdmin();
-    $isi = ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 6,
+    $isi = ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 6, 'gagal_akun' => 10,
       'lama_blokir_login' => 3600, 'lama_blokir_link' => 432000, 'lama_blokir_luar' => 86400, 'lama_ingat' => 604800];
     $simpan = fn (string $link) => $this->post('/threatwatch/pengaturan', ['link_terlarang' => $link] + $isi);
 

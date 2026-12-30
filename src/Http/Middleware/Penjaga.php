@@ -18,6 +18,7 @@ use Threatwatch\Notifikasi;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Pencatat;
 use Threatwatch\Pengaturan;
+use Threatwatch\PenjagaAkun;
 use Threatwatch\Penghitung;
 use Threatwatch\Penilai;
 use Threatwatch\Threatwatch;
@@ -139,12 +140,18 @@ final class Penjaga
     return false;
   }
 
-  /** Halaman penolakan bila login yang baru saja gagal ini membuat IP-nya diblokir. */
+  /** Halaman penolakan bila login yang baru saja gagal atau ditahan ini membuat IP-nya diblokir. */
   private function loginGagal(Request $request): ?Response
   {
     $catatan = Catatan::milik($request);
     try {
-      return $catatan?->jenis === 'login_gagal' && app(Penilai::class)->loginGagal($catatan) ? self::tolakBlokir($request) : null;
+      $diblokir = match (true) {
+        $catatan?->jenis === 'login_gagal' => app(Penilai::class)->loginGagal($catatan),
+        $catatan?->jenis === 'dibatasi' && $catatan->aturan === PenjagaAkun::ATURAN => app(Penilai::class)->loginDitahan($catatan),
+        default => false,
+      };
+
+      return $diblokir ? self::tolakBlokir($request) : null;
     } catch (Throwable) {
       return null; // Tabel belum ada atau database mati.
     }

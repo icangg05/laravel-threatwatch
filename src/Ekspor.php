@@ -21,9 +21,10 @@ final class Ekspor
 
   private const TENTANG = [
     'waktu' => 'waktu kejadian, dengan selisih zona waktunya',
-    'jenis' => 'serangan, login_gagal, login_berhasil, tidak_ada (404), diblokir (IP sudah diblokir, ditolak), atau dibatasi (permintaan beruntun)',
+    'jenis' => 'serangan, login_gagal, login_berhasil, tidak_ada (404), diblokir (IP sudah diblokir, ditolak), atau dibatasi (permintaan beruntun, atau login yang ditahan)',
     'aturan' => 'pola yang dikenali, alasan blokirnya, atau keterangan singkat kejadiannya',
     'rincian' => 'potongan isi yang cocok dengan pola itu',
+    'negara' => 'menurut Cloudflare; T1 = jaringan Tor, kosong = tidak diketahui',
     'asal' => 'halaman tempat formnya berada, bila yang dikirim adalah form',
     'pengguna' => 'nama atau email yang dipakai saat login',
     'agen' => 'User-Agent; mudah dikarang, jadi bukan bukti identitas',

@@ -56,19 +56,40 @@ final class Penilai
    */
   public function loginGagal(Catatan $c): bool
   {
-    $nama = mb_strtolower(trim($c->namaDepan ?? (string) $c->pengguna));
-    $terlarang = ! $c->akunAda && $this->terlarang($nama);
-    if ($this->asing($c) && ! $this->pernahLogin($c)) {
-      return $this->hukum($c, 'luar', $terlarang ? "Coba login nama terlarang: $nama" : 'Gagal login dari luar negeri');
-    }
-    if ($terlarang) {
-      return $this->hukum($c, 'login', "Coba login nama terlarang: $nama");
+    if ($hukum = $this->sejakPertama($c)) {
+      return $this->hukum($c, ...$hukum);
     }
 
     $batas = (int) $this->aturan->ambil('gagal_login');
     $kali = $this->terakhir($c, 'login_gagal')->count() + 1;
 
     return $batas > 0 && $kali >= $batas && $this->hukum($c, 'login', "Salah sandi $kali kali dalam 1 jam");
+  }
+
+  /**
+   * Login yang ditolak PenjagaAkun sebelum sandinya diperiksa. Tidak ikut dihitung sebagai salah sandi, tetapi yang memang
+   * diblokir sejak kejadian pertama tetap diblokir.
+   *
+   * @return bool IP-nya sekarang diblokir
+   */
+  public function loginDitahan(Catatan $c): bool
+  {
+    $hukum = $this->sejakPertama($c);
+
+    return $hukum !== null && $this->hukum($c, ...$hukum);
+  }
+
+  /** @return array{string, string}|null golongan dan alasannya, bila satu kali gagal login sudah cukup untuk memblokir */
+  private function sejakPertama(Catatan $c): ?array
+  {
+    $nama = mb_strtolower(trim($c->namaDepan ?? (string) $c->pengguna));
+    $terlarang = ! $c->akunAda && $this->terlarang($nama) ? "Coba login nama terlarang: $nama" : null;
+
+    return match (true) {
+      $this->asing($c) && ! $this->pernahLogin($c) => ['luar', $terlarang ?? 'Gagal login dari luar negeri'],
+      $terlarang !== null => ['login', $terlarang],
+      default => null,
+    };
   }
 
   public function terlarang(string $nama): bool
@@ -107,7 +128,7 @@ final class Penilai
    * Jaringan yang pernah berhasil login, selama catatannya masih ada, tidak diblokir sejak kejadian pertama: satu IP bisa
    * dipakai banyak orang, dan satu bookmark lama tidak boleh menutup akses semuanya. Batas biasa tetap berlaku.
    */
-  private function pernahLogin(Catatan $c): bool
+  public function pernahLogin(Catatan $c): bool
   {
     return Kunjungan::where('jaring', $c->jaring)->where('jenis', 'login_berhasil')->exists();
   }

@@ -393,11 +393,35 @@ class TelegramTest extends TestCase
     $this->assertStringNotContainsString(basename(TautanMasuk::alamat()), implode($this->terkirim()));
   }
 
+  public function test_akun_yang_ditebak_dikabarkan_sekali_saja(): void
+  {
+    $this->sambungkan(['login']);
+    $this->akun();
+    $tebak = function (string $email, int $kali) {
+      foreach (range(1, $kali) as $ke) {
+        $this->dari("36.90.1.$ke")->post('/login', ['email' => $email, 'password' => 'salah']);
+      }
+    };
+    $tebak('tidakada@contoh.go.id', 14);
+    $tebak('budi@contoh.go.id', 10);
+    $this->assertSame([], $this->terkirim());
+    $tebak('budi@contoh.go.id', 14);
+    $this->assertCount(1, $this->terkirim());
+    $this->assertStringContainsString("Akun sedang ditebak</b> · Laravel (lokal)\n🌐 localhost\n\nAkun: <code>budi@contoh.go.id</code>\nGagal login: <b>10 kali dari 10 IP</b> dalam 1 jam\n\nUntuk sementara", $this->terkirim()[0]);
+
+    $this->travel(5)->hours();
+    $tebak('budi@contoh.go.id', 12);
+    $this->assertCount(1, $this->terkirim());
+    $this->travel(2)->hours();
+    $tebak('budi@contoh.go.id', 12);
+    $this->assertCount(2, $this->terkirim());
+  }
+
   public function test_perubahan_pengaturan_dan_pemindahan_dikabarkan(): void
   {
     $sandi = $this->sebagaiAdmin();
     $this->sambungkan(['pengaturan']);
-    $aturan = ['mode' => 'lindungi', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 10, 'lama_blokir_login' => 86400, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'lama_ingat' => 2592000];
+    $aturan = ['mode' => 'lindungi', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 10, 'gagal_akun' => 10, 'lama_blokir_login' => 86400, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'lama_ingat' => 2592000];
     $this->post('/threatwatch/pengaturan', $aturan)->assertSessionHasNoErrors();
     $this->post('/threatwatch/pengaturan', $aturan);
     $this->post('/threatwatch/link');

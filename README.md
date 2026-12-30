@@ -99,9 +99,31 @@ Sebelum menahan, Threatwatch memeriksa dulu apakah aplikasinya **sudah menahan s
 INFO  app/Http/Controllers/LoginController.php belum menahan salah sandi. Sekarang 3 kali salah sandi menahan login 60 detik.
 ```
 
-`tahan_login` di `config/threatwatch.php` mengaturnya: `'otomatis'` (awal), `true` (selalu), atau `false` (tidak pernah). Ini berlaku untuk login yang memakai `Auth::attempt()`. Login yang memakai `Auth::validate()` atau memeriksa sandi sendiri tidak bisa ditahan dari luar; tambahkan `throttle:5,1` di rutenya.
+`tahan_login` di `config/threatwatch.php` mengaturnya: `'otomatis'` (awal), `true` (selalu), atau `false` (tidak pernah). Ini berlaku untuk login yang memakai `Auth::attempt()`. Login yang memakai `Auth::validate()` atau memeriksa sandi sendiri tidak bisa ditahan dari luar, kecuali aplikasinya mengumumkan percobaannya sebelum memeriksa sandi:
+
+```php
+event(new \Illuminate\Auth\Events\Attempting('web', ['email' => $email, 'password' => $sandi], false));
+```
 
 Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
+
+### Akun yang ditebak dari banyak IP
+
+Batas per IP tidak menahan penebak yang terus berganti IP, karena setiap IP baru mendapat jatah baru. Karena itu kegagalan satu nama dari semua IP juga dihitung. Setelah 10 kali gagal dari minimal 5 jaringan berbeda dalam 1 jam, percobaan ke nama itu ditolak sebelum sandinya diperiksa, kecuali dari:
+
+- perangkat yang pernah berhasil login ke akun itu dalam 180 hari terakhir, dikenali dari cookie;
+- jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan;
+- IP di daftar putih.
+
+Pemilik akun yang memakai perangkat baru saat itu bisa masuk dulu ke dasbor Threatwatch. Setelah itu jaringannya dikenal, dan login aplikasinya terbuka. Login dasbor sendiri tidak ikut aturan ini.
+
+- Pembatasannya lepas sendiri setelah kegagalan dalam 1 jam terakhir kembali di bawah batas. Penebaknya jadi hanya mendapat sekitar 10 percobaan per jam, dari berapa pun IP yang dipakai.
+- Nama yang tidak ada akunnya diperlakukan sama, dan jawabannya sama, jadi penebak tidak tahu nama mana yang benar.
+- Percobaan yang ditolak tidak dihitung sebagai gagal login. IP dari luar negeri dan nama terlarang tetap diblokir menurut aturannya masing-masing.
+- Bila akunnya memang ada, Telegram mengabarkannya sekali per 6 jam.
+- Angkanya diatur di **Pengaturan → Login**. 0 mematikannya.
+
+Aturan ini memakai event login Laravel, jadi berlaku untuk `Auth::attempt()`, Fortify, Breeze, dan Filament. Untuk `Auth::validate()`, lihat contoh di atas.
 
 ## Dua mode
 
@@ -115,6 +137,7 @@ Login ke dasbor Threatwatch selalu ditahan dengan aturan yang sama.
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
 | Satu kali gagal login dari [luar negeri](#luar-negeri), bila aturannya dinyalakan | langsung diblokir 1 hari, lalu bertingkat | langsung diblokir 1 hari, lalu bertingkat |
+| Satu akun gagal login 10 kali [dari minimal 5 jaringan](#akun-yang-ditebak-dari-banyak-ip) dalam 1 jam | hanya perangkat dan jaringan yang dikenal yang bisa login | hanya perangkat dan jaringan yang dikenal yang bisa login |
 | Login dengan nama terlarang (`admin`, `root`, …) yang tidak ada akunnya, di aplikasi atau di dasbor | langsung diblokir 1 jam, lalu bertingkat | langsung diblokir 1 jam, lalu bertingkat |
 
 Setiap serangan dihitung, juga yang sama dan berulang. Yang dihitung sekali hanya gambar, CSS, skrip, dan `/config.json` di alamat yang sama, karena peramban memintanya sendiri setiap kali halamannya dibuka.
@@ -192,6 +215,8 @@ Yang tetap memakai batas biasa:
 - Pengunjung yang negaranya tidak diketahui. Jaringan Tor dihitung luar negeri.
 
 Negara dibaca dari Cloudflare (header `CF-IPCountry`, dari pilihan **IP Geolocation** yang biasanya sudah menyala), jadi aturan ini tidak bekerja di situs yang tidak lewat sana. Yang membuka servernya langsung bisa mengarang negaranya, tetapi paling jauh mendapat batas biasa.
+
+**Tutup jalan langsung ke server.** Bila server menjawab siapa pun yang tahu IP-nya, penyerang bisa melewati Cloudflare dan tidak terkena aturan ini. Tandanya: banyak kejadian yang negaranya tidak diketahui, sementara pengunjung lain terbaca. IP server sering terbaca dari subdomain yang tidak lewat Cloudflare, misalnya `www` atau `mail`. Izinkan hanya [jaringan Cloudflare](https://www.cloudflare.com/ips/) ke situs ini, di firewall atau di pengaturan web server. IP pengirimnya ada di `CONN_REMOTE_ADDR` pada Apache, juga bila `mod_remoteip` menyala.
 
 Sebelum ada pengguna yang login dari luar negeri, tambahkan dulu negaranya: satu kali salah sandi di sana sudah memblokir. Saat disimpan, negara Anda sendiri harus ada di daftar.
 

@@ -19,7 +19,7 @@ final class PenahanAplikasi
 {
   private const TANDA = '~RateLimit|Throttl|tooManyAttempts~i';
 
-  private const LOGIN = '~(Auth::|auth\([^)]*\)->|guard->)(guard\([^)]*\)->)?(attempt|attemptWhen|once)\(|use AuthenticatesUsers|new Failed\(~';
+  private const LOGIN = '~(Auth::|auth\([^)]*\)->|guard->)(guard\([^)]*\)->)?(attempt|once)\(|->attemptWhen\(|use AuthenticatesUsers|new Failed\(~';
 
   /** Batas rute yang masih pantas disebut penahan login; throttle umum situs biasanya puluhan sampai ratusan. */
   private const BATAS_LOGIN = 10;

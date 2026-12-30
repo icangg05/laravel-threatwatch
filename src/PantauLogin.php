@@ -20,18 +20,25 @@ use Throwable;
 final class PantauLogin
 {
   /**
-   * Sebelum sandinya diperiksa: tolak bila nama ini baru saja tiga kali salah dari jaringan yang sama. Hanya bila
-   * aplikasinya belum menahan sendiri, kecuali config tahan_login dipaksa true atau false.
+   * Sebelum sandinya diperiksa: tolak bila akunnya sedang ditebak dari banyak IP (PenjagaAkun), atau bila nama ini baru saja
+   * tiga kali salah dari jaringan yang sama. Yang kedua hanya bila aplikasinya belum menahan sendiri, kecuali config
+   * tahan_login dipaksa true atau false.
    */
   public function mencoba(Attempting $kejadian): void
   {
-    $catatan = Catatan::milik(request());
-    $atur = config('threatwatch.tahan_login', 'otomatis');
-    if (! $catatan || $atur === false || ($atur !== true && PenahanAplikasi::berjalan())) {
+    if (! $catatan = Catatan::milik(request())) {
       return;
     }
 
     $isian = self::isian($kejadian->credentials);
+    $catatan->namaLogin = reset($isian) ?: null;
+    $this->jagaAkun($catatan, $kejadian->guard, $isian);
+
+    $atur = config('threatwatch.tahan_login', 'otomatis');
+    if ($atur === false || ($atur !== true && PenahanAplikasi::berjalan())) {
+      return;
+    }
+
     $catatan->kunciTahan = Penahan::kunci($catatan->jaring, (string) reset($isian));
     if ($sisa = Penahan::sisa($catatan->kunciTahan)) {
       $catatan->tandai('dibatasi', 'Login ditahan ' . Penahan::LAMA . ' detik');
@@ -67,6 +74,31 @@ final class PantauLogin
       (string) ($user->email ?? $user->username ?? $user->name ?? $user->getAuthIdentifier()),
       $kejadian->remember ? 'Ingat saya' : null,
     );
+    $catatan && app(PenjagaAkun::class)->kenali(request(), $catatan->namaLogin, $user->email ?? null, $user->username ?? null);
+  }
+
+  /** @param  array<string, string>  $isian */
+  private function jagaAkun(Catatan $catatan, ?string $guard, array $isian): void
+  {
+    $nama = (string) reset($isian);
+    $ditahan = false;
+    try {
+      if (! $ditahan = app(PenjagaAkun::class)->menahan(request(), $catatan, $nama)) {
+        return;
+      }
+
+      $catatan->tandai('dibatasi', PenjagaAkun::ATURAN);
+      $catatan->pengguna = $nama;
+      $catatan->namaDepan = self::namaDepan($guard, (string) key($isian), $nama);
+      $catatan->akunAda = app(Penilai::class)->terlarang($nama) && self::adaAkun($guard, [(string) key($isian) => $nama]);
+    } catch (Throwable) {
+      if (! $ditahan) {
+        return; // Tabel belum ada atau database mati: loginnya diteruskan seperti biasa.
+      }
+    }
+    event(new Lockout(request()));
+
+    throw ValidationException::withMessages([self::kolom((string) key($isian)) => PenjagaAkun::PESAN])->status(429);
   }
 
   /**
@@ -96,15 +128,18 @@ final class PantauLogin
       return null;
     }
 
-    try {
-      $adaAkun = Auth::guard($guard)->getProvider()->retrieveByCredentials([
-        $kolom => fn ($kueri) => $kueri->where(fn ($q) => $q->where($kolom, $depan)->orWhere($kolom, 'like', "$depan@%")),
-      ]);
-    } catch (Throwable) {
-      return null;
-    }
+    $cocok = fn ($kueri) => $kueri->where(fn ($q) => $q->where($kolom, $depan)->orWhere($kolom, 'like', "$depan@%"));
 
-    return $adaAkun ? null : $depan;
+    return self::adaAkun($guard, [$kolom => $cocok]) ? null : $depan;
+  }
+
+  private static function adaAkun(?string $guard, array $syarat): bool
+  {
+    try {
+      return Auth::guard($guard)->getProvider()->retrieveByCredentials($syarat) !== null;
+    } catch (Throwable) {
+      return true;
+    }
   }
 
   /** Isian login tanpa sandi: nama kolom => isinya. */

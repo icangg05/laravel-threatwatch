@@ -52,6 +52,7 @@ return [
     'banyak_404' => 30,              // alamat berbeda yang tidak ada dalam 1 menit, selain gambar, CSS, dan skrip
     'permintaan_per_menit' => 240,
     'gagal_login' => 6,              // kali salah sandi dalam 1 jam
+    'gagal_akun' => 10,              // gagal login ke satu akun dalam 1 jam, dari minimal 5 jaringan; sesudahnya hanya perangkat yang dikenal. 0 = mati
     'lama_blokir_login' => 3600,     // detik; blokir pertama karena salah sandi atau nama terlarang
     'nama_terlarang' => ['admin', 'administrator', 'root', 'test', 'user', 'webmaster', 'superadmin'],
     'daftar_putih' => [],            // IP atau rentang, mis. '203.0.113.7', '198.51.100.0/24'

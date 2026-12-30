@@ -8,6 +8,9 @@ use Threatwatch\Models\Kunjungan;
 /** Apa yang diketahui tentang permintaan yang sedang berjalan; biasanya ditulis ke database setelah respons terkirim. */
 final class Catatan
 {
+  /** Isi kolom aturan untuk login gagal yang namanya memang milik sebuah akun. */
+  public const SANDI_SALAH = 'Sandi salah';
+
   public ?string $jenis = null;
 
   public ?string $aturan = null;
@@ -33,6 +36,9 @@ final class Catatan
   /** Kunci Penahan untuk login yang sedang dicoba; null bila aplikasinya sudah menahan sendiri. */
   public ?string $kunciTahan = null;
 
+  /** Nama yang diketik di form login, bila aplikasinya mengumumkan percobaannya. */
+  public ?string $namaLogin = null;
+
   /** @param  string|null  $negara  AlamatIp::negara() */
   public function __construct(public readonly string $ip, public readonly string $jaring, public readonly ?string $negara = null) {}
 
@@ -44,7 +50,7 @@ final class Catatan
   /** Sandinya tidak pernah ikut ke sini. */
   public function loginGagal(?string $pengguna, bool $akunAda, ?string $aturan = null): void
   {
-    $this->tandai('login_gagal', $aturan ?? ($akunAda ? 'Sandi salah' : 'Akun tidak ada'));
+    $this->tandai('login_gagal', $aturan ?? ($akunAda ? self::SANDI_SALAH : 'Akun tidak ada'));
     [$this->pengguna, $this->akunAda] = [$pengguna, $akunAda];
   }
 

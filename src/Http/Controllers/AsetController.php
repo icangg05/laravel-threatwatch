@@ -21,7 +21,7 @@ final class AsetController
   /** Untuk negara yang baru dipilih di Pengaturan; di daftar lain benderanya sudah ditanam di halamannya. */
   public function bendera(string $kode): BinaryFileResponse
   {
-    abort_unless(Tampilan::negara($kode) !== null, 404);
+    abort_unless(isset(Tampilan::semuaNegara()[$kode]), 404);
 
     return response()->file(dirname(__DIR__, 3) . "/resources/bendera/$kode.svg", ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, max-age=86400']);
   }

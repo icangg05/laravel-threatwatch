@@ -29,6 +29,7 @@ use Threatwatch\PemilikIp;
 use Threatwatch\Pembaru;
 use Threatwatch\Pemeriksa;
 use Threatwatch\Pengaturan;
+use Threatwatch\PenjagaAkun;
 use Threatwatch\Tampilan;
 use Threatwatch\Telegram;
 use Threatwatch\Threatwatch;
@@ -358,6 +359,9 @@ final class DasborController
       'banyak_404' => 'required|integer|between:10,1000',
       'permintaan_per_menit' => 'required|integer|between:60,10000',
       'gagal_login' => 'required|integer|between:3,100',
+      'gagal_akun' => ['required', 'integer', 'between:0,1000', function ($isian, $nilai, $gagal) {
+        $nilai > 0 && $nilai < PenjagaAkun::MIN_JARINGAN && $gagal('Gagal login ke satu akun minimal ' . PenjagaAkun::MIN_JARINGAN . ', atau 0 untuk mematikannya.');
+      }],
       'lama_blokir_login' => ['required', $lama],
       'nama_terlarang' => 'nullable|string|max:2000',
       'lama_blokir_link' => ['required', $lama],
@@ -373,7 +377,7 @@ final class DasborController
         match (true) {
           ! $nilai => null,
           $kecuali === [] => $gagal('Pilih minimal satu negara yang dikecualikan sebelum menyalakan aturan luar negeri.'),
-          $anda !== null && ! in_array($anda, $kecuali, true) => $gagal('Anda sekarang terbaca dari ' . (Tampilan::negara($anda) ?? 'jaringan Tor') . ', jadi negara itu harus ikut dikecualikan.'),
+          $anda !== null && ! in_array($anda, $kecuali, true) => $gagal('Anda sekarang terbaca dari ' . Tampilan::negara($anda) . ', jadi negara itu harus ikut dikecualikan.'),
           default => null,
         };
       }],
@@ -393,7 +397,7 @@ final class DasborController
       $data[$daftar] = $this->baris($data[$daftar] ?? '')->all();
     }
     $data['link_terlarang'] = $this->baris($data['link_terlarang'] ?? '')->map(LinkTerlarang::baku(...))->unique()->values()->all();
-    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'lama_blokir_login', 'lama_blokir_link', 'lama_blokir_luar', 'lama_ingat'] as $angka) {
+    foreach (['serangan', 'lama_blokir', 'banyak_404', 'permintaan_per_menit', 'gagal_login', 'gagal_akun', 'lama_blokir_login', 'lama_blokir_link', 'lama_blokir_luar', 'lama_ingat'] as $angka) {
       $data[$angka] = (int) $data[$angka];
     }
     foreach (['bertingkat', 'langsung', 'luar_negeri'] as $kotak) {

@@ -60,6 +60,19 @@ final class Notifikasi
     }
   }
 
+  /** Sebuah akun sedang ditebak dari banyak IP (PenjagaAkun). Hanya untuk nama yang memang ada akunnya. */
+  public function akun(string $nama, int $kali, int $jaringan): void
+  {
+    if ($this->telegram->mau('login')) {
+      $this->pesan[] = self::baris(
+        '🎯 <b>Akun sedang ditebak</b> · ' . self::situs() . "\n",
+        'Akun: ' . self::kode($nama),
+        "Gagal login: <b>$kali kali dari $jaringan IP</b> dalam 1 jam",
+        "\nUntuk sementara akun ini hanya bisa dibuka dari perangkat atau jaringan yang pernah berhasil login. <b>Pastikan sandinya kuat</b> dan tidak dipakai di tempat lain.",
+      );
+    }
+  }
+
   /** Pengaturan keamanan berubah. $oleh: "threatwatch dari 203.0.113.7", atau "terminal server". */
   public function pengaturan(string $judul, string $isi, string $oleh): void
   {

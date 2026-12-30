@@ -122,6 +122,7 @@ class TahanLoginTest extends TestCase
     try {
       $lapor('Auth::attempt($data)')->expectsOutputToContain('LoginUji.php belum menahan salah sandi')->assertSuccessful()->run();
       $lapor('RateLimiter::hit(1); Auth::attempt($data)')->expectsOutputToContain('Login sudah ditahan oleh aplikasinya sendiri')->assertSuccessful()->run();
+      $lapor('RateLimiter::hit(1); $panel->login()->attemptWhen($data)')->expectsOutputToContain('Login sudah ditahan oleh aplikasinya sendiri')->assertSuccessful()->run();
     } finally {
       unlink($berkas);
       @unlink(config_path('threatwatch.php'));
