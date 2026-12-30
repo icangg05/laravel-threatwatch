@@ -27,8 +27,8 @@ final class TelegramController
     ], [
       'token.required' => 'Isi token bot dari @BotFather.',
       'token.regex' => 'Bentuk token botnya tidak benar. Contohnya 123456789:AAE… (salin seluruhnya dari @BotFather).',
-      'tujuan.required' => 'Isi Chat ID tujuannya.',
-      'tujuan.regex' => 'Bentuk Chat ID tidak benar. Contohnya -1001234567890, atau @namachannel untuk channel publik.',
+      'tujuan.required' => 'Isi link grup atau Chat ID tujuannya.',
+      'tujuan.regex' => 'Bentuknya tidak benar. Tempel link satu pesan di grup itu, seperti https://t.me/c/1234567890/5, bukan link undangannya. Chat ID seperti -1001234567890 juga bisa.',
     ]);
     if ($periksa->fails()) {
       return back()->withErrors($periksa)->withInput($request->only('tujuan', 'jenis')); // token tidak ikut disimpan di session
@@ -36,10 +36,12 @@ final class TelegramController
 
     $baru = [
       'token' => trim((string) $request->input('token')) ?: $lama['token'],
-      'tujuan' => trim((string) $request->input('tujuan')),
       'jenis' => array_values((array) $request->input('jenis')),
-    ];
-    $ganti = $baru['token'] !== $lama['token'] || $baru['tujuan'] !== $lama['tujuan'];
+    ] + Telegram::baca((string) $request->input('tujuan'));
+    if ($baru['tujuan'] === $lama['tujuan']) {
+      $baru['topik'] ??= $lama['topik'];
+    }
+    $ganti = [$baru['token'], $baru['tujuan'], $baru['topik']] !== [$lama['token'], $lama['tujuan'], $lama['topik']];
     if ($ganti) {
       $this->pamit($lama, 'Notifikasi dipindahkan', 'Mulai sekarang notifikasi situs ini dikirim ke tujuan lain.');
     }
@@ -57,13 +59,14 @@ final class TelegramController
   {
     $jenis = $request->validate(['jenis' => ['nullable', Rule::in(array_keys(Telegram::JENIS))]])['jenis'] ?? null;
     if (! $this->telegram->siap()) {
-      return back()->withErrors(['token' => 'Simpan dulu token bot dan Chat ID-nya.']);
+      return back()->withErrors(['token' => 'Simpan dulu token bot dan tujuannya.']);
     }
 
     return $this->hasil(
       $jenis ? Notifikasi::contoh($jenis) : Notifikasi::tersambung(),
       $jenis ? 'Contoh "' . Telegram::JENIS[$jenis][0] . '" terkirim ke' : 'Pesan uji terkirim ke',
       'Belum terkirim.',
+      in_array($jenis, Telegram::SENYAP, true),
     );
   }
 
@@ -73,17 +76,20 @@ final class TelegramController
     $this->telegram->simpan(null);
     $this->notifikasi->mulaiUlang();
 
-    return back()->with('threatwatch', 'Telegram diputuskan. Token dan Chat ID-nya sudah dihapus.');
+    return back()->with('threatwatch', 'Telegram diputuskan. Token dan tujuannya sudah dihapus.');
   }
 
-  private function hasil(string $teks, string $baik, string $buruk): RedirectResponse
+  private function hasil(string $teks, string $baik, string $buruk, bool $senyap = false): RedirectResponse
   {
-    $hasil = $this->telegram->kirim($teks);
+    $topik = $this->telegram->siapkanTopik();
+    $hasil = $this->telegram->kirim($teks, senyap: $senyap);
     $this->notifikasi->ingat($hasil);
 
-    return $hasil['galat'] === null
-      ? back()->with('threatwatch', "$baik {$hasil['nama']}.")
-      : back()->withErrors(['tujuan' => "$buruk {$hasil['galat']}"]);
+    return match (true) {
+      $hasil['galat'] !== null => back()->withErrors(['tujuan' => "$buruk {$hasil['galat']}"]),
+      $topik !== null => back()->withErrors(['tujuan' => "$baik {$hasil['nama']}. $topik"]),
+      default => back()->with('threatwatch', "$baik {$hasil['nama']}."),
+    };
   }
 
   /** Kabar terakhir ke tujuan lama, supaya notifikasi tidak bisa dibelokkan atau dimatikan diam-diam. */

@@ -28,7 +28,7 @@ final class Notifikasi
   /** @var list<array{jenis: string, ip: string, alasan: string, lama: ?string}> */
   private array $ip = [];
 
-  /** @var list<string> */
+  /** @var list<string> yang penting, jadi berbunyi */
   private array $pesan = [];
 
   public function __construct(private Telegram $telegram) {}
@@ -98,14 +98,14 @@ final class Notifikasi
       foreach ($ip as $satu) {
         if ($s['tunda'] === [] && count($s['langsung']) < self::LANGSUNG) {
           $s['langsung'][] = $kini;
-          $s['antre'][] = self::tulisIp($satu, $k);
+          $s['antre'][] = self::senyap(self::tulisIp($satu, $k));
         } else {
           $s['tunda_sejak'] = $s['tunda'] === [] ? $kini : $s['tunda_sejak'];
           $s['tunda'] = array_slice([...$s['tunda'], $satu], -500);
         }
       }
       if ($s['tunda'] !== [] && $kini - $s['tunda_sejak'] >= self::JEDA) {
-        array_push($s['antre'], ...self::tulisGabungan($s['tunda'], $s['tunda_sejak']));
+        array_push($s['antre'], ...array_map(self::senyap(...), self::tulisGabungan($s['tunda'], $s['tunda_sejak'])));
         $s['tunda'] = [];
       }
       if ($this->waktunyaRingkasan($s)) {
@@ -117,10 +117,11 @@ final class Notifikasi
     }) ?? [];
 
     if ($harian) {
-      $ambil[] = $this->ringkasan();
+      $ambil[] = self::senyap($this->ringkasan());
     }
-    foreach ($ambil as $i => $teks) {
-      if ($this->ingat($this->telegram->kirim($teks), array_slice($ambil, $i))) {
+    foreach ($ambil as $i => $satu) {
+      $hasil = is_array($satu) ? $this->telegram->kirim($satu['teks'], senyap: true) : $this->telegram->kirim($satu);
+      if ($this->ingat($hasil, array_slice($ambil, $i))) {
         break;
       }
     }
@@ -130,7 +131,7 @@ final class Notifikasi
    * Catat hasil sebuah kiriman untuk ditampilkan di dasbor.
    *
    * @param  array{galat: ?string, ulang: bool, nama: ?string}  $hasil
-   * @param  list<string>  $sisa  pesan yang dikembalikan ke antrean bila gangguannya sementara
+   * @param  list<string|array{teks: string}>  $sisa  pesan yang dikembalikan ke antrean bila gangguannya sementara
    * @return bool gangguannya sementara
    */
   public function ingat(array $hasil, array $sisa = []): bool
@@ -183,6 +184,12 @@ final class Notifikasi
       'harian' => self::tulisRingkasan(now(config('threatwatch.zona_waktu'))->subDay(), ['serangan' => 24, 'login_gagal' => 6, 'tidak_ada' => 118], 3, 2, [new Kunjungan(['ip' => $k->ip, 'negara' => 'SG', 'n' => 17])]),
       'pemeriksaan' => self::tulisPemeriksaan([['berkas' => 'storage/app/public/foto/gambar.php', 'jenis' => 'unggahan']], 4, ['contoh/paket']),
     };
+  }
+
+  /** Di antrean, pesan yang berbunyi cukup teksnya saja; yang tanpa bunyi dibungkus. @return array{teks: string} */
+  private static function senyap(string $teks): array
+  {
+    return ['teks' => $teks];
   }
 
   // --- waktu dan keadaan
@@ -361,12 +368,10 @@ final class Notifikasi
   private static function situs(): string
   {
     $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-    $lokal = AlamatIp::komputerSendiri($host);
+    $domain = Threatwatch::domain();
 
-    $port = parse_url((string) config('app.url'), PHP_URL_PORT);
-
-    return self::teks((string) config('threatwatch.tampilan.nama')) . ($lokal ? ' (lokal)' : '')
-      . ($host === '' ? '' : "\n🌐 " . self::teks($host . ($port ? ":$port" : '')));
+    return self::teks((string) config('threatwatch.tampilan.nama')) . (AlamatIp::komputerSendiri($host) ? ' (lokal)' : '')
+      . ($domain === '' ? '' : "\n🌐 " . self::teks($domain));
   }
 
   /** "<b>2 hari</b>, sampai 29 Des 14.20 WITA". */

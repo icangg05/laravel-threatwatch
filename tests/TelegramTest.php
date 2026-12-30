@@ -28,6 +28,11 @@ class TelegramTest extends TestCase
   /** Jawaban Telegram berikutnya: [status, isi], [0] = tidak tersambung, atau null = berhasil. */
   private ?array $jawab = null;
 
+  /** Grup bertopik tiruan: nomor topik => namanya. null = channel, yang tidak punya topik. */
+  private ?array $topik = null;
+
+  private bool $bolehKelola = true;
+
   protected function setUp(): void
   {
     parent::setUp();
@@ -35,11 +40,36 @@ class TelegramTest extends TestCase
     $this->travelTo(now()->setTimezone('Asia/Makassar')->setTime(10, 0));
     $this->http = new Factory;
     $this->http->fake(fn (Request $r) => match (true) {
-      $this->jawab === null => $this->http->response(['ok' => true, 'result' => ['chat' => ['title' => 'Kanal Uji']]]),
+      $this->jawab === null => $this->telegram(basename($r->url()), $r->data()),
       $this->jawab === [0] => throw new ConnectionException('cURL error 6 for ' . $r->url()),
       default => $this->http->response(['ok' => false] + $this->jawab[1], $this->jawab[0]),
     });
     $this->app->bind(Telegram::class, fn ($app) => new Telegram($app->make(Pengaturan::class), $this->http));
+  }
+
+  private function telegram(string $metode, array $isi)
+  {
+    $tolak = fn (string $sebab) => $this->http->response(['ok' => false, 'description' => "Bad Request: $sebab"], 400);
+    $terima = fn (array $hasil) => $this->http->response(['ok' => true, 'result' => $hasil]);
+    if ($metode === 'getChat') {
+      return $terima(['title' => 'Kanal Uji'] + ($this->topik === null ? [] : ['is_forum' => true]));
+    }
+    if ($metode === 'createForumTopic') {
+      if (! $this->bolehKelola) {
+        return $tolak('not enough rights to create a topic');
+      }
+      $this->topik[$nomor = max([10, ...array_keys($this->topik)]) + 1] = $isi['name'];
+
+      return $terima(['message_thread_id' => $nomor, 'name' => $isi['name']]);
+    }
+
+    return isset($isi['message_thread_id']) && ! isset($this->topik[$isi['message_thread_id']]) ? $tolak('message thread not found') : $terima(['chat' => ['title' => 'Kanal Uji']]);
+  }
+
+  /** @return list<array> isi permintaan ke satu metode Bot API */
+  private function diminta(string $metode): array
+  {
+    return $this->http->recorded()->map(fn ($r) => $r[0])->filter(fn (Request $r) => basename($r->url()) === $metode)->map(fn (Request $r) => $r->data())->values()->all();
   }
 
   private function sambungkan(array $jenis = ['blokir', 'usulan', 'login', 'pengaturan', 'harian']): void
@@ -51,7 +81,7 @@ class TelegramTest extends TestCase
   /** @return list<string> isi semua pesan yang dikirim sejauh ini */
   private function terkirim(): array
   {
-    return $this->http->recorded()->map(fn ($r) => $r[0]['text'])->all();
+    return array_column($this->diminta('sendMessage'), 'text');
   }
 
   public function test_menyimpan_mengirim_uji_dan_token_tidak_pernah_terbaca(): void
@@ -63,7 +93,7 @@ class TelegramTest extends TestCase
 
     $this->post('/threatwatch/notifikasi', ['token' => ' ' . self::TOKEN . ' ', 'tujuan' => ' ' . self::TUJUAN, 'jenis' => ['blokir', 'harian']])
       ->assertSessionHas('threatwatch', 'Tersambung. Pesan uji sudah masuk ke Kanal Uji.');
-    $kirim = $this->http->recorded()[0][0];
+    $kirim = $this->http->recorded()->last()[0];
     $this->assertSame('https://api.telegram.org/bot' . self::TOKEN . '/sendMessage', $kirim->url());
     $this->assertSame([self::TUJUAN, 'HTML'], [$kirim['chat_id'], $kirim['parse_mode']]);
 
@@ -73,7 +103,7 @@ class TelegramTest extends TestCase
 
     // Hanya pilihannya yang diubah: token lama dipakai terus, dan tidak ada pesan uji lagi.
     $this->post('/threatwatch/notifikasi', ['token' => '', 'tujuan' => self::TUJUAN, 'jenis' => ['usulan']])->assertSessionHas('threatwatch', 'Pilihan notifikasi disimpan.');
-    $this->assertSame(['token' => self::TOKEN, 'tujuan' => self::TUJUAN, 'jenis' => ['usulan']], app(Telegram::class)->atur());
+    $this->assertSame(['token' => self::TOKEN, 'tujuan' => self::TUJUAN, 'topik' => null, 'jenis' => ['usulan']], app(Telegram::class)->atur());
     $this->assertCount(1, $this->terkirim());
   }
 
@@ -125,6 +155,145 @@ class TelegramTest extends TestCase
     $telegram = new Telegram(app(Pengaturan::class), $http);
     $this->assertNull($telegram->kirim('halo')['galat']);
     $this->assertSame('-100999888777', $telegram->atur()['tujuan']);
+    $this->assertNull($telegram->atur()['topik']);
+  }
+
+  public function test_grup_biasa_yang_dinyalakan_topiknya_langsung_mendapat_topik(): void
+  {
+    $this->sambungkan();
+    $http = new Factory;
+    $http->fake(fn (Request $r) => match (true) {
+      $r['chat_id'] !== '-100999888777' => $http->response(['ok' => false, 'description' => 'upgraded', 'parameters' => ['migrate_to_chat_id' => -100999888777]], 400),
+      str_ends_with($r->url(), 'getChat') => $http->response(['ok' => true, 'result' => ['is_forum' => true]]),
+      str_ends_with($r->url(), 'createForumTopic') => $http->response(['ok' => true, 'result' => ['message_thread_id' => 8]]),
+      default => $http->response(['ok' => true, 'result' => ['chat' => ['title' => 'Grup']]]),
+    });
+    $telegram = new Telegram(app(Pengaturan::class), $http);
+    $this->assertSame('Grup, di topik situs ini', $telegram->kirim('halo')['nama']);
+    $this->assertSame(['-100999888777', 8], [$telegram->atur()['tujuan'], $telegram->atur()['topik']]);
+    $this->assertSame(8, $http->recorded()->last()[0]['message_thread_id']);
+  }
+
+  public function test_link_telegram_dibaca(): void
+  {
+    foreach ([
+      '-1001234567890' => ['-1001234567890', null], ' @kanal_uji ' => ['@kanal_uji', null],
+      'https://t.me/c/1234567890/15' => ['-1001234567890', 15], 't.me/c/1234567890/15/?single' => ['-1001234567890', 15],
+      'https://t.me/c/1234567890/15/99' => ['-1001234567890', null], 'https://t.me/c/1234567890/1' => ['-1001234567890', null],
+      'https://t.me/c/1234567890' => ['-1001234567890', null], 'http://t.me/grup_uji/7' => ['@grup_uji', 7],
+    ] as $isian => [$tujuan, $topik]) {
+      $this->assertMatchesRegularExpression('~^\s*(' . Telegram::POLA_TUJUAN . ')\s*$~', $isian);
+      $this->assertSame(['tujuan' => $tujuan, 'topik' => $topik], Telegram::baca($isian), $isian);
+    }
+    foreach (['https://t.me/+AbCdEf123456', 'https://t.me/joinchat/AbCdEf', 'https://contoh.test/c/1234567890/5', 'https://t.me/c/123/4/5/6', '123'] as $isian) {
+      $this->assertDoesNotMatchRegularExpression('~^\s*(' . Telegram::POLA_TUJUAN . ')\s*$~', $isian);
+    }
+  }
+
+  public function test_tiap_situs_mendapat_topiknya_sendiri_di_satu_grup(): void
+  {
+    $this->sebagaiAdmin();
+    $this->topik = [];
+    $isian = ['token' => self::TOKEN, 'tujuan' => 'https://t.me/c/1234567890/1/5', 'jenis' => ['blokir', 'pengaturan']];
+    config(['app.url' => 'https://satu.contoh.id']);
+    $this->post('/threatwatch/notifikasi', $isian)->assertSessionHas('threatwatch', 'Tersambung. Pesan uji sudah masuk ke Kanal Uji, di topik situs ini.');
+    $this->assertSame([11 => 'satu.contoh.id'], $this->topik);
+    $this->get('/threatwatch/notifikasi')->assertSee('value="' . self::TUJUAN . '"', false)->assertSee('Kanal Uji, di topik situs ini');
+
+    // Disimpan lagi, ganti token, dan notifikasi biasa: topiknya tetap yang itu.
+    $this->post('/threatwatch/notifikasi', ['token' => '', 'tujuan' => self::TUJUAN] + $isian)->assertSessionHas('threatwatch', 'Pilihan notifikasi disimpan.');
+    $this->post('/threatwatch/notifikasi', ['token' => self::TOKEN . '-baru', 'tujuan' => self::TUJUAN] + $isian)->assertSessionHasNoErrors();
+    $this->post('/threatwatch/notifikasi/uji')->assertSessionHasNoErrors();
+    $this->lindungi();
+    $this->dari('45.5.0.1')->post('/login', ['email' => 'root', 'password' => 'x'])->assertForbidden();
+    $this->assertCount(1, $this->topik);
+    $this->assertSame([11], array_values(array_unique(array_column($this->diminta('sendMessage'), 'message_thread_id'))));
+    $this->assertCount(count($this->terkirim()), array_column($this->diminta('sendMessage'), 'message_thread_id'), 'tidak ada yang ke General');
+
+    // Situs kedua, bot dan grup yang sama.
+    app(Telegram::class)->simpan(null);
+    config(['app.url' => 'https://dua.contoh.id:8080']);
+    $this->dari(self::TAMU)->post('/threatwatch/notifikasi', $isian)->assertSessionHasNoErrors();
+    $this->assertSame([11 => 'satu.contoh.id', 12 => 'dua.contoh.id:8080'], $this->topik);
+    $this->assertSame(12, last($this->diminta('sendMessage'))['message_thread_id']);
+
+    // Disambung lagi ke topik yang sudah ada lewat linknya, dan pamitnya masuk ke topik yang ditinggalkan.
+    $this->post('/threatwatch/notifikasi', ['tujuan' => 'https://t.me/c/1234567890/11'] + $isian)->assertSessionHasNoErrors();
+    $this->assertCount(2, $this->topik);
+    $this->assertSame([12, 11], array_column(array_slice($this->diminta('sendMessage'), -2), 'message_thread_id'));
+    $this->assertStringContainsString('Notifikasi dipindahkan', array_slice($this->terkirim(), -2)[0]);
+  }
+
+  public function test_channel_tidak_diberi_topik(): void
+  {
+    $this->sebagaiAdmin();
+    $this->post('/threatwatch/notifikasi', ['token' => self::TOKEN, 'tujuan' => 'https://t.me/c/1234567890/57', 'jenis' => []]) // 57 = nomor pesannya
+      ->assertSessionHas('threatwatch', 'Tersambung. Pesan uji sudah masuk ke Kanal Uji.');
+    $this->assertSame([[], null], [$this->diminta('createForumTopic'), app(Telegram::class)->atur()['topik']]);
+    $this->assertArrayNotHasKey('message_thread_id', $this->diminta('sendMessage')[0]);
+  }
+
+  public function test_topik_tanpa_izin_dan_yang_terhapus(): void
+  {
+    $this->sebagaiAdmin();
+    [$this->topik, $this->bolehKelola] = [[], false];
+    $this->post('/threatwatch/notifikasi', ['token' => self::TOKEN, 'tujuan' => self::TUJUAN, 'jenis' => ['blokir']]);
+    $this->assertStringContainsString('masuk ke Kanal Uji. Topik untuk situs ini belum bisa dibuat. Jadikan bot admin grup dengan izin Kelola topik', session('errors')->first('tujuan'));
+    $this->assertArrayNotHasKey('message_thread_id', $this->diminta('sendMessage')[0]);
+
+    $this->bolehKelola = true;
+    $this->post('/threatwatch/notifikasi/uji')->assertSessionHas('threatwatch', 'Pesan uji terkirim ke Kanal Uji, di topik situs ini.');
+    $this->assertSame([11 => 'localhost'], $this->topik);
+
+    // Dihapus di Telegram: dibuatkan lagi oleh notifikasi berikutnya, dan pesannya tidak hilang.
+    $this->topik = [20 => 'milik situs lain'];
+    $hasil = app(Telegram::class)->kirim('halo', senyap: true);
+    $this->assertSame([null, 21, 21], [$hasil['galat'], app(Telegram::class)->atur()['topik'], last($this->diminta('sendMessage'))['message_thread_id']]);
+    $this->assertTrue(last($this->diminta('sendMessage'))['disable_notification']);
+
+    // Dihapus, dan izinnya sudah dicabut: masuk ke General.
+    [$this->topik, $this->bolehKelola] = [[], false];
+    $this->assertNull(app(Telegram::class)->kirim('halo')['galat']);
+    $this->assertArrayNotHasKey('message_thread_id', last($this->diminta('sendMessage')));
+
+    $this->jawab = [400, ['description' => 'Bad Request: TOPIC_CLOSED']];
+    $this->assertStringContainsString('ditutup di Telegram', app(Telegram::class)->kirim('halo')['galat']);
+  }
+
+  public function test_yang_rutin_tanpa_bunyi(): void
+  {
+    $this->sebagaiAdmin();
+    $this->sambungkan();
+    $bunyi = fn () => array_map(fn ($p) => ! ($p['disable_notification'] ?? false), $this->diminta('sendMessage'));
+    foreach (array_keys(Telegram::JENIS) as $jenis) {
+      $this->post('/threatwatch/notifikasi/uji', ['jenis' => $jenis]);
+    }
+    $this->assertSame(['blokir' => false, 'usulan' => false, 'login' => true, 'pengaturan' => true, 'harian' => false, 'pemeriksaan' => true], array_combine(array_keys(Telegram::JENIS), $bunyi()));
+    $this->assertSame(3, substr_count($this->get('/threatwatch/notifikasi')->getContent(), 'Tanpa bunyi.'));
+
+    // Yang sungguhan: tiga satu per satu, lalu gabungannya, lalu perubahan pengaturan dan ringkasan harian.
+    $awal = count($bunyi());
+    foreach (range(1, 5) as $i) {
+      $this->dari("45.6.0.$i")->post('/login', ['email' => 'root', 'password' => 'x'])->assertForbidden();
+    }
+    $this->travel(11)->minutes();
+    $this->dari(self::TAMU)->get('/');
+    app(Notifikasi::class)->pengaturan('Mode diganti', 'x', 'budi');
+    app(Notifikasi::class)->kirim();
+    $this->travelTo(now('Asia/Makassar')->addDay()->setTime(7, 1));
+    $this->get('/');
+    $this->assertSame([false, false, false, false, true, false], array_slice($bunyi(), $awal));
+    $this->assertStringContainsString('Ringkasan', last($this->terkirim()));
+  }
+
+  public function test_antrean_dari_versi_lama_tetap_terkirim(): void
+  {
+    $this->sambungkan();
+    $berkas = Threatwatch::folder('telegram.json');
+    File::put($berkas, json_encode(['antre' => ['pesan lama', ['teks' => 'pesan baru']]] + json_decode(File::get($berkas), true)));
+    $this->get('/');
+    $this->assertSame(['pesan lama', 'pesan baru'], $this->terkirim());
+    $this->assertSame([false, true], array_map(fn ($p) => $p['disable_notification'] ?? false, $this->diminta('sendMessage')));
   }
 
   public function test_pesan_menyebut_domain_dari_app_url(): void
@@ -249,10 +418,10 @@ class TelegramTest extends TestCase
     $this->sambungkan();
     $this->post('/threatwatch/notifikasi', ['tujuan' => '@kanal_lain', 'jenis' => ['pengaturan']]);
     $this->post('/threatwatch/notifikasi/putus')->assertSessionHas('threatwatch');
-    $this->assertSame([self::TUJUAN, '@kanal_lain', '@kanal_lain'], $this->http->recorded()->map(fn ($r) => $r[0]['chat_id'])->all());
+    $this->assertSame([self::TUJUAN, '@kanal_lain', '@kanal_lain'], array_column($this->diminta('sendMessage'), 'chat_id'));
     $this->assertStringContainsString('Notifikasi dipindahkan', $this->terkirim()[0]);
     $this->assertStringContainsString('diputuskan', $this->terkirim()[2]);
-    $this->assertSame(['token' => '', 'tujuan' => '', 'jenis' => array_keys(Telegram::JENIS)], app(Telegram::class)->atur());
+    $this->assertSame(['token' => '', 'tujuan' => '', 'topik' => null, 'jenis' => array_keys(Telegram::JENIS)], app(Telegram::class)->atur());
     $this->get('/.env');
     $this->assertCount(3, $this->terkirim());
   }

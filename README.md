@@ -300,21 +300,29 @@ Isi berkas Log Keamanan adalah data pengunjung: alamat IP, serta nama atau email
 Diatur di dasbor, menu **Notifikasi**. Tidak perlu `.env`, antrean, atau cron.
 
 1. Di Telegram, buka [@BotFather](https://t.me/BotFather), kirim `/newbot`, lalu isi nama dan username-nya (diakhiri `bot`). Salin tokennya.
-2. Buat channel **privat**, lalu tambahkan bot itu sebagai admin dengan izin memposting pesan.
-3. Kirim satu pesan apa saja di channel itu.
-4. Buka `https://api.telegram.org/bot123456789:AAE…/getUpdates` di peramban. Kata `bot` tetap ditulis, langsung diikuti token Anda. Chat ID-nya angka setelah `"chat":{"id":`, diawali `-100`. Bila hasilnya `"result":[]`, ulangi langkah 3 lalu muat ulang.
-5. Isi token dan Chat ID di menu Notifikasi, lalu **Simpan**. Pesan uji langsung dikirim.
+2. Buat grup **privat**, lalu nyalakan **Topik** di pengaturan grupnya.
+3. Tambahkan bot itu sebagai admin grup dengan izin **Kelola topik**.
+4. Kirim satu pesan di grup, tekan pesannya, lalu pilih **Salin link**. Bentuknya seperti `https://t.me/c/1234567890/5`.
+5. Isi token dan link itu di menu Notifikasi, lalu **Simpan**. Topik untuk situs ini dibuat sendiri, dan pesan uji langsung masuk ke sana.
 
-Gambar untuk foto bot dan channel tersedia di folder [`art`](art). Satu bot dan satu channel bisa dipakai banyak situs, karena nama dan domain situsnya (dari `APP_URL`) tertulis di setiap pesan.
+**Banyak situs, satu grup.** Pakai bot dan grup yang sama di setiap situs. Masing-masing mendapat topik bernama domainnya (dari `APP_URL`), jadi notifikasinya tidak bercampur dan tiap topik bisa dibisukan sendiri.
+
+- Topiknya boleh diganti nama di Telegram. Bila dihapus, topik baru dibuat saat ada notifikasi berikutnya.
+- Untuk memakai topik yang sudah ada, misalnya setelah Telegram diputuskan lalu disambung lagi, tempel **link topiknya**.
+- Bila bot belum punya izin **Kelola topik**, pesannya masuk ke General. Beri izinnya, lalu tekan **Kirim pesan uji**.
+- Channel juga bisa, dengan izin memposting pesan. Channel tidak punya topik, jadi beberapa situs di channel yang sama akan bercampur; nama dan domainnya tertulis di setiap pesan.
+- Untuk chat pribadi, tekan **Mulai** di chat bot, lalu isi Chat ID Anda: angka setelah `"chat":{"id":` di `https://api.telegram.org/bot123456789:AAE…/getUpdates` (kata `bot` langsung diikuti token Anda).
+
+Gambar untuk foto bot dan grup tersedia di folder [`art`](art).
 
 | Notifikasi | Kapan |
 |---|---|
-| IP diblokir otomatis | saat itu juga |
-| Usulan blokir baru | saat itu juga, di mode Pantau |
+| IP diblokir otomatis | saat itu juga, tanpa bunyi |
+| Usulan blokir baru | saat itu juga, di mode Pantau, tanpa bunyi |
 | Login mencurigakan | berhasil setelah banyak salah sandi, atau masuk ke dasbor dari IP baru |
 | Temuan pemeriksaan | berkas berbahaya, kode yang berubah, atau celah paket tingkat tinggi. Sekali per temuan, digabung dalam satu pesan |
 | Pengaturan keamanan berubah | mode, sandi dasbor, link login, atau tujuan notifikasi diganti |
-| Ringkasan harian | kejadian kemarin, dikirim oleh kunjungan pertama setelah jam 07.00 |
+| Ringkasan harian | kejadian kemarin, dikirim oleh kunjungan pertama setelah jam 07.00, tanpa bunyi |
 
 - Tiga IP pertama dikirim satu per satu. Berikutnya digabung, paling sering satu pesan per 10 menit.
 - Pesan dikirim setelah halaman sampai ke pengunjung. Bila Telegram tidak bisa dihubungi, pesannya dicoba lagi 5 menit kemudian.

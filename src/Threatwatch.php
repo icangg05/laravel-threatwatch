@@ -10,7 +10,15 @@ use Throwable;
 final class Threatwatch
 {
   /** Versi paket ini. Harus sama dengan tag rilisnya. */
-  public const VERSI = '1.5.17';
+  public const VERSI = '1.5.18';
+
+  /** Domain situs ini menurut APP_URL, dengan port bila ada. Kosong bila APP_URL belum diisi. */
+  public static function domain(): string
+  {
+    $alamat = (array) parse_url((string) config('app.url'));
+
+    return ($alamat['host'] ?? '') . (isset($alamat['host'], $alamat['port']) ? ":$alamat[port]" : '');
+  }
 
   public static function aktif(): bool
   {
