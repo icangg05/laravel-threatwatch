@@ -293,7 +293,8 @@ class KesehatanTest extends TestCase
     $akhir = (new \ReflectionClassConstant(PemeriksaKesehatan::class, 'PHP'))->getValue()[$versi];
     foreach ([-400 => 'baik', -30 => 'ingat', 5 => 'ingat'] as $hari => $harap) {
       $this->travelTo(\Illuminate\Support\Carbon::parse($akhir)->addDays($hari));
-      $this->assertSame($harap, $this->daftar([])['php']['keadaan']);
+      $php = $this->daftar([])['php'];
+      $this->assertSame([$harap, "PHP $versi." . PHP_RELEASE_VERSION], [$php['keadaan'], $php['judul']]);
     }
     $this->travelBack();
 

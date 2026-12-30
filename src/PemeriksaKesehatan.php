@@ -139,10 +139,11 @@ final class PemeriksaKesehatan
     $versi = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
     $akhir = isset(self::PHP[$versi]) ? Carbon::parse(self::PHP[$versi])->endOfDay() : null;
     $tanggal = $akhir?->locale('id')->translatedFormat('j F Y');
+    $php = "PHP $versi." . PHP_RELEASE_VERSION; // bukan PHP_VERSION: di sebagian server ada tambahan seperti 8.3.6-0ubuntu0.24
     match (true) {
-      $akhir?->isPast() => $tambah('php', 'ingat', "PHP $versi", "Tidak lagi mendapat perbaikan keamanan sejak $tanggal. Minta versi yang lebih baru ke pengelola server."),
-      $akhir?->lt(now()->addDays(90)) => $tambah('php', 'ingat', "PHP $versi", "Perbaikan keamanannya berakhir $tanggal. Siapkan pindah ke versi yang lebih baru."),
-      default => $tambah('php', 'baik', "PHP $versi", $akhir ? "Masih mendapat perbaikan keamanan sampai $tanggal." : 'Masih mendapat perbaikan keamanan.'),
+      $akhir?->isPast() => $tambah('php', 'ingat', $php, "Tidak lagi mendapat perbaikan keamanan sejak $tanggal. Minta versi yang lebih baru ke pengelola server."),
+      $akhir?->lt(now()->addDays(90)) => $tambah('php', 'ingat', $php, "Perbaikan keamanannya berakhir $tanggal. Siapkan pindah ke versi yang lebih baru."),
+      default => $tambah('php', 'baik', $php, $akhir ? "Masih mendapat perbaikan keamanan sampai $tanggal." : 'Masih mendapat perbaikan keamanan.'),
     };
 
     $rilis = $s['rilis'] ?? null;
