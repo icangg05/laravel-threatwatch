@@ -121,7 +121,7 @@ Pemilik akun yang memakai perangkat baru saat itu bisa masuk dulu ke dasbor Thre
 - Nama yang tidak ada akunnya diperlakukan sama, dan jawabannya sama, jadi penebak tidak tahu nama mana yang benar.
 - Percobaan yang ditolak tidak dihitung sebagai gagal login. IP dari luar negeri dan nama terlarang tetap diblokir menurut aturannya masing-masing.
 - Bila akunnya memang ada, Telegram mengabarkannya sekali per 6 jam.
-- Angkanya diatur di **Pengaturan → Login**. 0 mematikannya.
+- Berjalan otomatis, tanpa isian di dasbor. Angkanya `jaga_akun` di `config/threatwatch.php`; 0 mematikannya.
 
 Aturan ini memakai event login Laravel, jadi berlaku untuk `Auth::attempt()`, Fortify, Breeze, dan Filament. Untuk `Auth::validate()`, lihat contoh di atas.
 

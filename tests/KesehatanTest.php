@@ -39,6 +39,9 @@ class KesehatanTest extends TestCase
 
   private bool $putus = false;
 
+  /** Galat sesaat: alamat => status berikutnya, dipakai satu per satu; 0 = seluruh situsnya berhenti menjawab. */
+  private array $galat = [];
+
   private string $google = '<h1>Beranda</h1>';
 
   private string $biasa = '<h1>Beranda</h1>';
@@ -64,6 +67,13 @@ class KesehatanTest extends TestCase
         throw new ConnectionException('putus');
       }
       $alamat = (string) parse_url($kirim->url(), PHP_URL_PATH);
+      $kunci = str_starts_with($alamat, '/storage/uji-') ? 'uji' : $alamat;
+      if ($this->galat[$kunci] ?? []) {
+        $status = array_shift($this->galat[$kunci]);
+        $this->putus = $status === 0;
+
+        return $this->putus ? throw new ConnectionException('putus') : Http::response('galat', $status);
+      }
 
       return match (parse_url($kirim->url(), PHP_URL_HOST)) {
         'packagist.org' => Http::response(['advisories' => $this->celah]),
@@ -204,6 +214,51 @@ class KesehatanTest extends TestCase
 
     $this->tantangan = false;
     $this->assertSame('ingat', $this->periksa()['unggahan']['keadaan']);
+  }
+
+  #[DataProvider('galatSesaat')]
+  public function test_galat_sesaat_tidak_dikira_folder_unggahan_terbuka(array $galat, bool $terkunci, string $harap): void
+  {
+    [$this->galat, $this->terkunci] = [['uji' => $galat], $terkunci];
+    $k = $this->periksa()['unggahan'];
+
+    $this->assertSame($harap, $k['keadaan']);
+    $this->assertSame($harap === 'tanya', str_contains($k['isi'], 'Belum bisa dipastikan'));
+    Sleep::assertSleptTimes($harap === 'baik' ? count($galat) : 2);
+  }
+
+  public static function galatSesaat(): array
+  {
+    return [
+      'langsung ditolak' => [[], true, 'baik'],
+      'galat, lalu ditolak' => [[503, 520], true, 'baik'],
+      'belum terkunci, lalu ditolak' => [[404], true, 'baik'],
+      'galat terus' => [[500, 503, 502], true, 'tanya'],
+      'ditolak yang lain' => [[406, 429, 406], true, 'tanya'],
+      'halaman lain' => [[200, 200, 200], true, 'tanya'],
+      'dijawab server web, seperti nginx' => [[404, 404, 404], true, 'ingat'],
+      'galat, lalu dijawab Laravel' => [[503, 503], false, 'ingat'],
+      'dijawab Laravel terus' => [[], false, 'ingat'],
+    ];
+  }
+
+  public function test_situs_yang_mati_di_tengah_pemeriksaan_tidak_dianggap_aman(): void
+  {
+    $this->galat = ['/.git/HEAD' => [0]];
+    $k = $this->periksa();
+    $this->assertSame(['tanya', 'tanya'], [$k['rahasia']['keadaan'], $k['unggahan']['keadaan']]);
+    $this->assertStringContainsString('tidak bisa dibuka dari servernya sendiri', $k['rahasia']['isi']);
+
+    // Yang sudah ketahuan terbuka tetap dilaporkan.
+    [$this->putus, $this->galat, $this->berkas] = [false, ['/.git/HEAD' => [0]], ['/.env' => "APP_KEY=x\n"]];
+    $k = $this->periksa();
+    $this->assertSame(['buruk', 'tanya'], [$k['rahasia']['keadaan'], $k['unggahan']['keadaan']]);
+    $this->berkas = [];
+
+    // Hanya alamat itu yang galat, situsnya tetap menjawab.
+    [$this->putus, $this->galat] = [false, ['/.env' => [503]]];
+    $k = $this->periksa();
+    $this->assertSame(['baik', 'baik'], [$k['rahasia']['keadaan'], $k['unggahan']['keadaan']]);
   }
 
   public function test_aturan_kunci_unggahan(): void

@@ -4,6 +4,7 @@ namespace Threatwatch;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -29,13 +30,21 @@ final class PemeriksaKesehatan
   /** Frasa judi di halaman depan yang boleh dilihat semua orang; situs berita bisa memuat satu atau dua di judulnya. */
   private const MAKS_JUDI = 2;
 
+  /** unggahanTerkunci() membuka situsnya paling banyak sekian kali. */
+  private const UJI_UNGGAHAN = 3;
+
   private const GOOGLE = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
   private const PERAMBAN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36';
 
   public function __construct(private Htaccess $htaccess) {}
 
-  /** Buka situsnya sendiri dari luar. @return array{terbuka: list<string>, unggahan: ?bool}|null null = tidak bisa dibuka dari sini */
+  /**
+   * Buka situsnya sendiri dari luar. Yang disimpulkan hanya yang terbukti: situs yang sedang galat bukan situs yang aman, dan
+   * bukan juga situs yang terbuka.
+   *
+   * @return array{terbuka: list<string>, unggahan: ?bool}|null null = tidak bisa dibuka dari sini
+   */
   public function situs(): ?array
   {
     if (! $this->htaccess->tanya(kali: 1)) {
@@ -45,13 +54,35 @@ final class PemeriksaKesehatan
     $terbuka = [];
     foreach (self::RAHASIA as $alamat => $ciri) {
       $jawab = $this->htaccess->intip($alamat);
+      if (($jawab === null || $jawab['status'] >= 500) && ! $this->htaccess->tanya(kali: 1)) {
+        return $terbuka === [] ? null : ['terbuka' => $terbuka, 'unggahan' => null]; // situsnya berhenti menjawab di tengah pemeriksaan
+      }
       if ($jawab && $jawab['status'] === 200 && ! $jawab['laravel'] && preg_match($ciri, $jawab['isi'])) {
         $terbuka[] = $alamat;
       }
     }
-    $kunci = $this->htaccess->intip('/storage/uji-' . Str::lower(Str::random(12)) . '.php');
 
-    return ['terbuka' => $terbuka, 'unggahan' => $kunci['ditolak'] ?? null];
+    return ['terbuka' => $terbuka, 'unggahan' => $this->unggahanTerkunci()];
+  }
+
+  /**
+   * Skrip di folder unggahan ditolak server web? Sebelum memperingatkan, dicoba beberapa kali: .htaccess atau paketnya bisa
+   * sedang diganti.
+   *
+   * @return bool|null null = dijawab galat, jadi tidak bisa dipastikan
+   */
+  private function unggahanTerkunci(): ?bool
+  {
+    for ($kali = 0; $kali < self::UJI_UNGGAHAN; $kali++) {
+      $kali > 0 && Sleep::for(2)->seconds();
+      $jawab = $this->htaccess->intip('/storage/uji-' . Str::lower(Str::random(12)) . '.php');
+      if ($jawab['ditolak'] ?? false) {
+        return true;
+      }
+    }
+
+    // Berkasnya memang tidak ada. Dijawab begitu, oleh Laravel atau server webnya, berarti permintaannya tidak ditolak.
+    return $jawab && ($jawab['laravel'] || $jawab['status'] === 404) ? false : null;
   }
 
   /**
@@ -121,7 +152,8 @@ final class PemeriksaKesehatan
     match ($situs['unggahan'] ?? null) {
       true => $tambah('unggahan', 'baik', 'Folder unggahan', 'Skrip yang lolos terunggah tidak bisa dijalankan.'),
       false => $tambah('unggahan', 'ingat', 'Folder unggahan', 'Skrip yang lolos terunggah masih bisa dijalankan.'),
-      default => $tambah('unggahan', 'tanya', 'Folder unggahan', self::belum($s, 'situs', 'situs ini tidak bisa dibuka dari servernya sendiri.')),
+      default => $tambah('unggahan', 'tanya', 'Folder unggahan', $situs !== null ? 'Belum bisa dipastikan: jawaban situs ini tidak jelas saat diuji. Periksa lagi nanti.'
+        : self::belum($s, 'situs', 'situs ini tidak bisa dibuka dari servernya sendiri.')),
     };
 
     $lokal = app()->environment('local');

@@ -9,7 +9,9 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,6 +21,7 @@ use Threatwatch\Models\Kunjungan;
 use Threatwatch\Pengaturan;
 use Threatwatch\PenjagaAkun;
 use Threatwatch\TautanMasuk;
+use Threatwatch\Threatwatch;
 
 class PenjagaAkunTest extends TestCase
 {
@@ -282,23 +285,23 @@ class PenjagaAkunTest extends TestCase
     return ['otomatis' => ['otomatis'], 'selalu' => [true], 'tidak pernah' => [false]];
   }
 
-  public function test_bisa_diatur_dan_dimatikan(): void
+  public function test_bisa_diatur_dan_dimatikan_lewat_config(): void
   {
-    app(Pengaturan::class)->simpan(['gagal_akun' => 0]);
+    config(['threatwatch.jaga_akun' => 0]);
     $this->tebak(15);
     $this->masuk(self::BARU)->assertOk();
-    app(Pengaturan::class)->simpan(['gagal_akun' => 16]);
+    config(['threatwatch.jaga_akun' => 16]);
     $this->masuk('36.85.77.2')->assertOk();
-    app(Pengaturan::class)->simpan(['gagal_akun' => 15]);
+    config(['threatwatch.jaga_akun' => 15]);
     $this->ditahan('36.85.77.9');
   }
 
-  public function test_config_lama_mendapat_nilai_awalnya(): void
+  public function test_config_tanpa_angkanya_tetap_dijaga(): void
   {
-    config(['threatwatch.aturan' => array_diff_key(config('threatwatch.aturan'), ['gagal_akun' => 1])]);
-    $this->assertSame(10, $this->app->make(Pengaturan::class)->ambil('gagal_akun'));
-    $this->tebak();
-    $this->ditahan();
+    config(['threatwatch' => array_diff_key(config('threatwatch'), ['jaga_akun' => 1])]); // config:cache dari versi sebelumnya
+    $this->tebak(9);
+    $this->masuk(self::BARU, 'salah')->assertStatus(422);
+    $this->ditahan('36.85.77.2');
   }
 
   public function test_gangguan_database_tidak_menutup_login(): void
@@ -308,22 +311,26 @@ class PenjagaAkunTest extends TestCase
     $this->masuk(self::BARU)->assertOk();
   }
 
-  public function test_pengaturan(): void
+  /** Versi 1.5.19 menyimpan angkanya dari dasbor. Sesudah isiannya hilang, nilai itu tidak boleh diam-diam tetap berlaku. */
+  public function test_nilai_dari_isian_lama_tidak_berlaku(): void
+  {
+    DB::table('threatwatch_pengaturan')->insert(['kunci' => 'gagal_akun', 'nilai' => '0']);
+    Threatwatch::siapkan();
+    File::put(Threatwatch::folder('pengaturan.json'), '{"gagal_akun":0,"gagal_login":7}');
+    $aturan = $this->app->make(Pengaturan::class);
+    $this->assertSame([7, false], [$aturan->ambil('gagal_login'), array_key_exists('gagal_akun', $aturan->semua())]);
+    $this->tebak();
+    $this->ditahan();
+  }
+
+  public function test_pengaturan_hanya_punya_satu_batas_login(): void
   {
     $this->sebagaiAdmin();
-    $isi = ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 6,
-      'lama_blokir_login' => 3600, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'lama_ingat' => 604800];
-    $kini = fn () => $this->app->make(Pengaturan::class)->ambil('gagal_akun');
-    $this->get('/threatwatch/pengaturan')->assertSee('name="gagal_akun" min="0" max="1000" required value="10"', false)->assertSee('minimal 5 jaringan');
-
-    foreach ([null, 'x', -1, 1, 4, 1001] as $salah) {
-      $this->post('/threatwatch/pengaturan', ['gagal_akun' => $salah] + $isi)->assertSessionHasErrors('gagal_akun');
-    }
-    $this->assertSame(10, $kini());
-    foreach ([5, 0, 1000] as $benar) {
-      $this->post('/threatwatch/pengaturan', ['gagal_akun' => (string) $benar] + $isi)->assertSessionHasNoErrors();
-      $this->assertSame($benar, $kini());
-    }
+    $this->get('/threatwatch/pengaturan')->assertSee('name="gagal_login"', false)->assertDontSee('gagal_akun')->assertSee('Akun yang ditebak dari banyak IP dilindungi otomatis.');
+    $this->post('/threatwatch/pengaturan', ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240,
+      'gagal_login' => 3, 'gagal_akun' => 0, 'lama_blokir_login' => 3600, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'lama_ingat' => 604800])
+      ->assertSessionHasNoErrors();
+    $this->assertSame(['3'], DB::table('threatwatch_pengaturan')->whereIn('kunci', ['gagal_login', 'gagal_akun'])->pluck('nilai')->all());
   }
 
   public function test_jaringan_tor_disebut_di_dasbor(): void

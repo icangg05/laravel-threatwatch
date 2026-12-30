@@ -736,7 +736,7 @@ class DasborTest extends TestCase
     app(DaftarBlokir::class)->blokir('36.85.9.9', null, 'x');
     $this->sebagaiAdmin();
     $isi = ['mode' => 'lindungi', 'serangan' => 5, 'lama_blokir' => 86400, 'banyak_404' => 50, 'permintaan_per_menit' => 300,
-      'gagal_login' => 6, 'gagal_akun' => 10, 'lama_blokir_login' => 3600, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'nama_terlarang' => "admin\r\nroot", 'daftar_putih' => '36.85.9.0/24', 'lama_ingat' => 604800];
+      'gagal_login' => 6, 'lama_blokir_login' => 3600, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'nama_terlarang' => "admin\r\nroot", 'daftar_putih' => '36.85.9.0/24', 'lama_ingat' => 604800];
     $this->post('/threatwatch/pengaturan', $isi)->assertSessionHasNoErrors();
 
     $aturan = $this->app->make(Pengaturan::class);

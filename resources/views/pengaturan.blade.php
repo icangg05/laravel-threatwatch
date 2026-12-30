@@ -27,10 +27,8 @@
       <section class="kartu">
         <div class="kartu-kepala"><h2>Login</h2><span class="redup kecil">Berlaku di kedua mode</span></div>
         <div class="kartu-isi isian-dua">
-          <label class="isian"><span class="nama">Salah sandi dalam 1 jam</span><input type="number" name="gagal_login" min="3" max="100" required value="{{ $isi('gagal_login') }}"><small>Setelah sekian kali, IP-nya diblokir di seluruh situs.</small></label>
+          <label class="isian"><span class="nama">Salah sandi dalam 1 jam</span><input type="number" name="gagal_login" min="3" max="100" required value="{{ $isi('gagal_login') }}"><small>Setelah sekian kali, IP-nya diblokir di seluruh situs. Akun yang ditebak dari banyak IP dilindungi otomatis.</small></label>
           <div class="isian"><label class="nama" for="tw-lama-login">Lama blokir</label><select id="tw-lama-login" name="lama_blokir_login" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_login') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama, karena salah sandi atau nama terlarang.</small></div>
-          <label class="isian"><span class="nama">Gagal login ke satu akun dalam 1 jam</span><input type="number" name="gagal_akun" min="0" max="1000" required value="{{ $isi('gagal_akun') }}"><small>Untuk penebak sandi yang berganti-ganti IP. Dihitung bila datang dari minimal {{ Threatwatch\PenjagaAkun::MIN_JARINGAN }} jaringan. 0 = mati.</small></label>
-          <div class="isian"><span class="nama">Selama akunnya ditebak</span><small>Hanya perangkat dan jaringan yang pernah berhasil login yang bisa masuk. Dari perangkat baru, masuk dulu ke dasbor ini, lalu ke aplikasinya.</small></div>
           <label class="isian lebar"><span class="nama">Nama terlarang</span><textarea class="mono" name="nama_terlarang" rows="4" spellcheck="false">{{ $isi('nama_terlarang') }}</textarea><small>Satu nama per baris. Mencoba login dengan nama ini, juga sebagai email seperti admin@gmail.com, langsung diblokir, kecuali memang ada akun yang memakainya.</small></label>
         </div>
       </section>

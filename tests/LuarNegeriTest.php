@@ -11,7 +11,7 @@ use Threatwatch\Pengaturan;
 
 class LuarNegeriTest extends TestCase
 {
-  private const ISI = ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 6, 'gagal_akun' => 10,
+  private const ISI = ['mode' => 'pantau', 'serangan' => 3, 'lama_blokir' => 172800, 'banyak_404' => 30, 'permintaan_per_menit' => 240, 'gagal_login' => 6,
     'lama_blokir_login' => 3600, 'lama_blokir_link' => 86400, 'lama_blokir_luar' => 86400, 'lama_ingat' => 604800];
 
   protected function setUp(): void

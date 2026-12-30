@@ -35,6 +35,12 @@ return [
   'tahan_login' => 'otomatis',
 
   /*
+  | Penebak sandi yang terus berganti IP: setelah satu akun gagal login sekian kali dalam 1 jam dari minimal 5 jaringan,
+  | hanya perangkat dan jaringan yang pernah berhasil login yang bisa mencobanya. 0 = mati.
+  */
+  'jaga_akun' => 10,
+
+  /*
   | Nilai awal aturan. Semuanya bisa diubah dari dasbor (menu Pengaturan); nilai dari dasbor mengalahkan yang di sini.
   | Mode "pantau": pola serangan, banyak 404, dan permintaan beruntun hanya dicatat dan diusulkan untuk diblokir.
   | Mode "lindungi": langsung ditolak dan diblokir. Blokir karena login dan blokir manual berlaku di kedua mode.
@@ -52,7 +58,6 @@ return [
     'banyak_404' => 30,              // alamat berbeda yang tidak ada dalam 1 menit, selain gambar, CSS, dan skrip
     'permintaan_per_menit' => 240,
     'gagal_login' => 6,              // kali salah sandi dalam 1 jam
-    'gagal_akun' => 10,              // gagal login ke satu akun dalam 1 jam, dari minimal 5 jaringan; sesudahnya hanya perangkat yang dikenal. 0 = mati
     'lama_blokir_login' => 3600,     // detik; blokir pertama karena salah sandi atau nama terlarang
     'nama_terlarang' => ['admin', 'administrator', 'root', 'test', 'user', 'webmaster', 'superadmin'],
     'daftar_putih' => [],            // IP atau rentang, mis. '203.0.113.7', '198.51.100.0/24'

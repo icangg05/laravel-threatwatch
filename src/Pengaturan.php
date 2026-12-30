@@ -14,13 +14,12 @@ final class Pengaturan
 {
   /**
    * Kunci yang mungkin tidak ada di config proyek: telegram memang bukan aturan pemblokiran, sedangkan bertingkat (1.3),
-   * langsung (1.5.8), lama_ingat (1.5.10), link terlarang (1.5.14), luar negeri (1.5.15), dan gagal_akun (1.5.19) menyusul, dan config
-   * yang sudah disalin ke proyek tidak ikut diperbarui.
+   * langsung (1.5.8), lama_ingat (1.5.10), link terlarang (1.5.14), dan luar negeri (1.5.15) menyusul, dan config yang sudah
+   * disalin ke proyek tidak ikut diperbarui.
    */
   private const LAIN = [
     'telegram' => [], 'bertingkat' => true, 'langsung' => true, 'lama_ingat' => 30 * 86400,
     'link_terlarang' => [], 'lama_blokir_link' => 86400, 'luar_negeri' => false, 'negara_kecuali' => ['ID'], 'lama_blokir_luar' => 86400,
-    'gagal_akun' => 10,
   ];
 
   private ?array $nilai = null;
@@ -33,7 +32,7 @@ final class Pengaturan
   /** @return array<string, mixed> */
   public function semua(): array
   {
-    return $this->nilai ??= array_merge($this->awal(), $this->tersimpan());
+    return $this->nilai ??= array_merge($awal = $this->awal(), array_intersect_key($this->tersimpan(), $awal));
   }
 
   public function melindungi(): bool

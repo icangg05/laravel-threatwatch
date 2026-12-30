@@ -21,7 +21,7 @@ final class PenjagaAkun
   public const PESAN = 'Login sedang dibatasi karena banyak percobaan gagal. Coba lagi nanti, atau masuk dari perangkat yang biasa Anda pakai.';
 
   /** Satu orang yang lupa sandi mencoba dari satu atau dua jaringan, misalnya wifi lalu data seluler. */
-  public const MIN_JARINGAN = 5;
+  private const MIN_JARINGAN = 5;
 
   public const KUKI = 'threatwatch_perangkat';
 
@@ -34,7 +34,6 @@ final class PenjagaAkun
   private const JEDA_KABAR = 6 * 3600;
 
   public function __construct(
-    private Pengaturan $aturan,
     private Penilai $penilai,
     private DaftarBlokir $daftar,
     private Notifikasi $notifikasi,
@@ -43,7 +42,7 @@ final class PenjagaAkun
   /** Percobaan ini harus ditolak sebelum sandinya diperiksa. */
   public function menahan(Request $request, Catatan $c, string $nama): bool
   {
-    $batas = (int) $this->aturan->ambil('gagal_akun');
+    $batas = (int) config('threatwatch.jaga_akun', 10);
     $nama = self::baku($nama);
     if ($batas < 1 || $nama === '') {
       return false;
