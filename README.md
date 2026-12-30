@@ -253,7 +253,7 @@ Bila ada paket bercelah, menu **Pemeriksaan** menampilkan tombol **Perbarui pake
 
 1. Tekan tombolnya. Threatwatch menentukan versinya dulu, tanpa menyentuh situs.
 2. Baca daftar versinya, lalu salin **link darurat**. Link ini hanya untuk berjaga-jaga bila situsnya galat setelah diperbarui.
-3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Selama prosesnya berjalan, tombol lain di halaman itu dimatikan dan peramban meminta konfirmasi sebelum halamannya dimuat ulang. Bila tetap ditutup, prosesnya jalan terus. Peramban tidak menawarkan menyimpan sandi yang diisi di sini, dan juga tidak mengisinya sendiri.
+3. Isi sandi dasbor, lalu tekan **Pasang sekarang**. Selama prosesnya berjalan, tombol lain di halaman itu dimatikan dan peramban meminta konfirmasi sebelum halamannya dimuat ulang. Bila tetap ditutup, prosesnya jalan terus. Bila sandinya tersimpan di peramban, isiannya terisi sendiri dan tidak ditawarkan untuk disimpan lagi.
 4. Setelah selesai, coba panel admin dan unggah berkas. Bila yang diperbarui servernya, tekan **Unduh composer.lock**, taruh di proyek di komputer Anda, lalu jalankan `composer install`, supaya unggahan berikutnya tidak membawa kembali versi lama. Bila yang diperbarui proyek di komputer Anda, `composer.lock`-nya sudah ikut berubah dan tinggal di-commit.
 
 Dari terminal: `php artisan threatwatch:update`, atau `php artisan threatwatch:update --threatwatch`.
