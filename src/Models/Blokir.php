@@ -4,6 +4,7 @@ namespace Threatwatch\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Threatwatch\AlamatIp;
 
 /** Riwayat blokir. Yang benar-benar menolak pengunjung adalah berkasnya (Threatwatch\DaftarBlokir). */
 class Blokir extends Model
@@ -32,9 +33,8 @@ class Blokir extends Model
     return ! $this->usulan && $this->dilepas_pada === null && ($this->sampai === null || $this->sampai->isFuture());
   }
 
-  /** IPv6 diblokir satu jaringan, jadi ditampilkan sebagai jaringannya. */
   public function nama(): string
   {
-    return str_contains($this->ip, ':') ? "{$this->jaring}::/64" : $this->ip;
+    return AlamatIp::nama($this->ip);
   }
 }

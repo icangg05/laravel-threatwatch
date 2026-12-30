@@ -5,6 +5,8 @@ namespace Threatwatch\Tests;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Threatwatch\AlamatIp;
 use Threatwatch\BotResmi;
 use Threatwatch\DaftarBlokir;
 use Threatwatch\Models\Blokir;
@@ -30,6 +32,7 @@ class DasborTest extends TestCase
       $this->getJson('/threatwatch/lalu-lintas?sejak=0')->assertNotFound();
       $this->post('/threatwatch/blokir', ['ip' => '36.85.1.3', 'lama' => 0, 'alasan' => 'x'])->assertNotFound();
       $this->post('/threatwatch/blokir/massal', ['tindakan' => 'lepas', 'id' => [1]])->assertNotFound();
+      $this->post('/threatwatch/lalu-lintas/blokir', ['lama' => 0, 'id' => [1]])->assertNotFound();
       $this->getJson('/threatwatch/pemilik-ip?ip=36.85.1.3')->assertNotFound();
     }
     $this->assertSame(0, Blokir::count());
@@ -319,7 +322,7 @@ class DasborTest extends TestCase
     $this->assertSame(['habis', 'pernah'], $tampil('keadaan=pernah'));
     $this->assertSame(['belum', 'palsu', 'usulan'], $tampil('keadaan=belum'));
     foreach (['diblokir' => '>Diblokir</span>', 'anda' => '>Anda</span>', 'perayap' => '>Bing</span>', 'pernah' => '>Blokir lagi</button>', 'belum' => '>Blokir</button>'] as $keadaan => $label) {
-      $isi = $this->get("/threatwatch/lalu-lintas?tanggal=semua&keadaan=$keadaan")->getContent();
+      $isi = Str::betweenFirst($this->get("/threatwatch/lalu-lintas?tanggal=semua&keadaan=$keadaan")->getContent(), '<tbody', '</tbody>');
       $this->assertSame(substr_count($isi, '<td class="s-aksi">'), substr_count($isi, $label), $keadaan);
     }
 
@@ -596,6 +599,122 @@ class DasborTest extends TestCase
     $this->get('/threatwatch/blokir')->assertSee('Pilih 500 IP terbaru')->assertSee('dari <b>530</b> IP', false);
     $this->from('/threatwatch/blokir')->followingRedirects()->post('/threatwatch/blokir/massal', ['tindakan' => 'lepas', 'semua' => 1, 'terbaru' => Blokir::max('id')])->assertSee('Blokir 500 IP dilepas.');
     $this->assertSame(range(1, 30), Blokir::aktif()->orderBy('id')->pluck('id')->all(), 'yang tersisa yang paling lama');
+  }
+
+  /** Catatan login gagal: $ip => berapa kali. */
+  private function catatGagal(array $ip, array $lain = []): void
+  {
+    foreach ($ip as $alamat => $kali) {
+      Kunjungan::insert(array_fill(0, $kali, $lain + ['waktu' => now(), 'jenis' => 'login_gagal', 'ip' => $alamat, 'jaring' => AlamatIp::jaring($alamat), 'metode' => 'POST',
+        'alamat' => '/login', 'status' => 200, 'aturan' => 'Sandi salah', 'agen' => 'Chrome/131.0', 'pengguna' => 'budi@contoh.go.id']));
+    }
+  }
+
+  public function test_blokir_massal_dari_log_keamanan(): void
+  {
+    // Hanya yang mengaku perayap yang diperiksa lewat DNS; pemeriksaan untuk ratusan IP bisa bermenit-menit.
+    $dns = [];
+    $nama = function (string $ip) use (&$dns) {
+      $dns[] = $ip;
+
+      return $ip === '66.249.66.1' ? 'crawl-1.googlebot.com' : false;
+    };
+    $this->app->bind(BotResmi::class, fn () => new BotResmi($nama, fn () => ['66.249.66.1']));
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    $this->catatGagal(['45.1.1.1' => 2, '45.1.1.2' => 1, '2404:c0:1:2::1' => 1, '2404:c0:1:2::9' => 1, '45.1.1.3' => 1, '45.1.1.4' => 1, self::TAMU => 1]);
+    $this->catatGagal(['45.1.1.2' => 1], ['jenis' => 'serangan', 'aturan' => 'Cari celah WordPress']);
+    $this->catatGagal(['45.1.1.3' => 1], ['jenis' => 'login_berhasil', 'aturan' => null]);
+    $this->catatGagal(['66.249.66.1' => 1, '45.1.1.5' => 1], ['jenis' => 'tidak_ada', 'agen' => 'Googlebot/2.1']);
+    app(DaftarBlokir::class)->blokir('45.1.1.4', 3600, 'x');
+
+    // Yang diblokir, Anda, perayap asli, dan yang pernah berhasil login tidak punya kotak centang.
+    $isi = $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('data-pilih-semua', false)->assertDontSee('data-cocok=', false)->getContent();
+    preg_match_all('/value="(\d+)" form="tw-massal-log" data-pilih="([^"]+)"/', $isi, $m);
+    $this->assertSame(['45.1.1.5' => 1, '45.1.1.2' => 2, '2404:c0:1:2::/64' => 2, '45.1.1.1' => 2], array_count_values($m[2]));
+
+    $dns = [];
+    $kirim = fn (array $isi) => $this->from('/threatwatch/lalu-lintas')->followingRedirects()->post('/threatwatch/lalu-lintas/blokir', $isi)->assertOk();
+    $kirim(['id' => Kunjungan::pluck('id')->all(), 'lama' => 172800])->assertSee('4 IP diblokir selama 2 hari.')->assertSee('66.249.66.1: Ini perayap asli Google');
+    $this->assertEqualsCanonicalizing(['66.249.66.1', '45.1.1.5'], $dns, 'yang lain tidak diperiksa');
+    $baru = Blokir::aktif()->where('ip', '!=', '45.1.1.4')->orderBy('id')->get();
+    $this->assertSame([
+      '45.1.1.1' => 'Tebak password login', '2404:c0:1:2::9' => 'Tebak password login', '45.1.1.2' => 'Cari celah WordPress', '45.1.1.5' => 'Banyak 404, pemindai otomatis',
+    ], $baru->pluck('alasan', 'ip')->all(), 'satu blokir per IP, alasannya dari catatan terbarunya');
+    $this->assertSame([['manual', 'threatwatch']], $baru->map(fn ($b) => [$b->sumber, $b->oleh])->unique()->values()->all());
+    $this->assertEqualsWithDelta(172800, now()->diffInSeconds($baru[0]->sampai), 5);
+    $this->assertFileExists($this->berkasBlokir('45.1.1.1'));
+    foreach (['45.1.1.3', self::TAMU, '66.249.66.1'] as $aman) {
+      $this->assertFileDoesNotExist($this->berkasBlokir($aman));
+    }
+    $this->assertSame('x', Blokir::aktif()->where('ip', '45.1.1.4')->sole()->alasan, 'yang sedang diblokir tidak diganti');
+
+    $kirim(['id' => $m[1], 'lama' => 0])->assertSee('Tidak ada yang berubah');
+    $kirim(['lama' => 0])->assertSee('Belum ada IP yang dipilih.');
+    $this->catatGagal(['45.1.1.6' => 1]);
+    $kirim(['id' => [Kunjungan::max('id')], 'lama' => 0])->assertSee('1 IP diblokir permanen.');
+    foreach ([['id' => [1]], ['id' => [1], 'lama' => 5], ['id' => ['x'], 'lama' => 0], ['semua' => 1, 'lama' => 0], ['id' => range(1, 501), 'lama' => 0], ['semua' => 1, 'terbaru' => 9, 'jenis' => 'lain', 'lama' => 0]] as $salah) {
+      $this->post('/threatwatch/lalu-lintas/blokir', $salah)->assertSessionHasErrors();
+    }
+  }
+
+  public function test_pilih_semua_ip_yang_cocok_di_log_keamanan(): void
+  {
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    $ip = array_map(fn ($n) => "45.2.0.$n", range(1, 60));
+    $this->catatGagal(array_fill_keys($ip, 2));
+    $this->catatGagal(['45.2.1.1' => 1, '45.2.1.2' => 1], ['jenis' => 'serangan', 'aturan' => 'Cari webshell']);
+    $this->catatGagal(['45.2.0.1' => 1], ['jenis' => 'login_berhasil']);
+    $this->catatGagal(['45.2.3.1' => 1], ['waktu' => now()->subDays(2)]);
+    $terbaru = Kunjungan::where('jenis', 'login_gagal')->where('ip', 'like', '45.2.0.%')->max('id');
+
+    $this->get('/threatwatch/lalu-lintas')->assertSee('Pilih semua 61 IP')->assertSee('Semua yang tercatat hari ini');
+    $this->get('/threatwatch/lalu-lintas?jenis=login_gagal&halaman=3')->assertSee('Pilih semua 59 IP')->assertSee('Semua yang cocok dengan saringan')
+      ->assertSee('name="terbaru" value="' . $terbaru . '"', false)->assertSee('<input type="hidden" name="jenis" value="login_gagal">', false);
+    $this->get('/threatwatch/lalu-lintas?jenis=serangan')->assertDontSee('data-cocok=', false);
+    $this->assertStringContainsString('Pilih semua 61 IP', $this->getJson('/threatwatch/lalu-lintas?sejak=x')->assertOk()->json('cocok'), 'ikut diperbarui otomatis');
+
+    $this->catatGagal(['45.2.4.1' => 55], ['jenis' => 'dibatasi']);
+    $this->get('/threatwatch/lalu-lintas?jenis=dibatasi')->assertSee('rel="next"', false)->assertDontSee('data-cocok=', false); // semuanya milik satu IP, yang sudah ada di halaman ini
+    $this->catatGagal(['45.2.2.1' => 1]);
+    $kirim = fn (array $isi) => $this->from('/threatwatch/lalu-lintas')->followingRedirects()->post('/threatwatch/lalu-lintas/blokir', $isi + ['semua' => 1, 'lama' => 86400, 'terbaru' => $terbaru])->assertOk();
+    $kirim(['jenis' => 'login_gagal', 'cari' => '45.2.0.6', 'id' => [Kunjungan::max('id')]])->assertSee('2 IP diblokir selama 1 hari.');
+    $this->assertSame(['45.2.0.6', '45.2.0.60'], Blokir::aktif()->orderBy('id')->pluck('ip')->all());
+    $kirim(['jenis' => 'login_gagal'])->assertSee('57 IP diblokir selama 1 hari.');
+    $this->assertSame([], Blokir::aktif()->whereNotIn('ip', array_slice($ip, 1))->pluck('ip')->all(), 'yang pernah berhasil login, di luar saringan, hari lain, atau tercatat setelah halamannya dibuka tidak ikut');
+    $kirim(['jenis' => 'login_gagal'])->assertSee('Tidak ada yang berubah');
+    $this->from('/threatwatch/lalu-lintas')->post('/threatwatch/lalu-lintas/blokir', ['semua' => 0, 'lama' => 0])->assertSessionHasErrors('id');
+  }
+
+  public function test_pilih_semua_di_log_keamanan_dibatasi_lima_ratus(): void
+  {
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    $this->catatGagal(array_fill_keys(array_map(fn ($n) => '45.3.' . intdiv($n, 200) . '.' . $n % 200, range(0, 519)), 1));
+    $this->get('/threatwatch/lalu-lintas')->assertSee('Pilih 500 IP terbaru')->assertSee('data-cocok="500"', false)->assertSee('Semua yang tercatat hari ini, 500 yang terbaru');
+    $this->from('/threatwatch/lalu-lintas')->followingRedirects()->post('/threatwatch/lalu-lintas/blokir', ['semua' => 1, 'terbaru' => Kunjungan::max('id'), 'lama' => 86400])->assertSee('500 IP diblokir selama 1 hari.');
+    $this->assertSame([500, false, true], [Blokir::aktif()->count(), Blokir::where('ip', '45.3.0.19')->exists(), Blokir::where('ip', '45.3.0.20')->exists()], 'yang tersisa yang paling lama');
+  }
+
+  /** Setelah semua yang tersaring diblokir, halaman yang sedang dibuka mungkin sudah tidak ada. */
+  public function test_kabar_blokir_massal_tetap_tampil_saat_halamannya_habis(): void
+  {
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    $this->catatGagal(array_fill_keys(array_map(fn ($n) => "45.4.0.$n", range(1, 60)), 1));
+    $this->from('/threatwatch/lalu-lintas?keadaan=belum&halaman=2')->followingRedirects()
+      ->post('/threatwatch/lalu-lintas/blokir', ['id' => Kunjungan::orderBy('id')->limit(10)->pluck('id')->all(), 'lama' => 86400, 'keadaan' => 'belum'])
+      ->assertOk()->assertSee('10 IP diblokir selama 1 hari.')->assertSee('Menampilkan <b>1–50</b> dari <b>50</b> catatan', false);
+  }
+
+  public function test_baris_404_ditulis_404(): void
+  {
+    $this->sebagaiAdmin();
+    Kunjungan::query()->delete();
+    $this->catatGagal(['45.5.0.1' => 1], ['jenis' => 'tidak_ada', 'aturan' => null, 'alamat' => '/lama']);
+    $isi = $this->get('/threatwatch/lalu-lintas')->assertSee('Tidak ditemukan <small>1</small>', false)->getContent();
+    $this->assertMatchesRegularExpression('~<span class="jenis tidak_ada"><svg.+?</svg>\s*404</span>\s*<b class="tebakan">.*?</b>\s*<span class="redup">Halaman tidak ada</span>~s', $isi);
   }
 
   public function test_setiap_kejadian_punya_alasan(): void

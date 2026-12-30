@@ -1,8 +1,9 @@
 @php($Kunjungan = \Threatwatch\Models\Kunjungan::class)
 @foreach ($kunjungan as $k)
   <tr class="k-{{ $k->jenis }}" data-id="{{ $k->id }}">
+    <td class="s-pilih">@isset($bisaDipilih[$k->jaring])<label><input type="checkbox" name="id[]" value="{{ $k->id }}" form="tw-massal-log" data-pilih="{{ \Threatwatch\AlamatIp::nama($k->ip) }}" autocomplete="off" aria-label="Pilih {{ \Threatwatch\AlamatIp::nama($k->ip) }}"></label>@endisset</td>
     <td class="s-waktu mono redup">{{ \Threatwatch\Tampilan::waktu($k->waktu) }}</td>
-    <td class="s-jenis"><div class="satu"><span class="jenis {{ $k->jenis }}">@include('threatwatch::ikon', ['nama' => $Kunjungan::IKON[$k->jenis] ?? 'lalu-lintas']){{ $Kunjungan::JENIS[$k->jenis] ?? 'Kunjungan' }}</span>
+    <td class="s-jenis"><div class="satu"><span class="jenis {{ $k->jenis }}">@include('threatwatch::ikon', ['nama' => $Kunjungan::IKON[$k->jenis] ?? 'lalu-lintas']){{ $k->jenis === 'tidak_ada' ? '404' : $Kunjungan::JENIS[$k->jenis] ?? 'Kunjungan' }}</span>
       @if ($k->memblokir)<span class="pemicu" role="img" title="IP diblokir karena kejadian ini" aria-label="IP diblokir karena kejadian ini">@include('threatwatch::ikon', ['nama' => 'blokir'])</span>@endif
       @if ($k->pengguna !== null)<b class="tebakan">{{ $k->pengguna }}</b>@endif
       @if ($keterangan = $k->keterangan())<span class="redup">{{ $keterangan }}</span>@endif</div>

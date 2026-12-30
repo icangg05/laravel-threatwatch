@@ -10,7 +10,7 @@ use Throwable;
 final class Threatwatch
 {
   /** Versi paket ini. Harus sama dengan tag rilisnya. */
-  public const VERSI = '1.5.20';
+  public const VERSI = '1.5.21';
 
   /** Domain situs ini menurut APP_URL, dengan port bila ada. Kosong bila APP_URL belum diisi. */
   public static function domain(): string

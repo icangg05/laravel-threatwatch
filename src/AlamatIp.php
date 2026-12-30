@@ -66,6 +66,12 @@ final class AlamatIp
       : $ip;
   }
 
+  /** Tulisannya di dasbor: IPv6 diblokir satu jaringan, jadi ditampilkan sebagai jaringannya. */
+  public static function nama(string $ip): string
+  {
+    return str_contains($ip, ':') ? self::jaring($ip) . '::/64' : $ip;
+  }
+
   public static function lokal(string $ip): bool
   {
     return ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);

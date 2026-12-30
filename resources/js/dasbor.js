@@ -217,7 +217,7 @@
   }
   document.addEventListener('input', (e) => e.target.matches('[data-cari-temuan]') && cariTemuan())
 
-  // Halaman Blokir dan Pemeriksaan: centang beberapa baris, lalu satu tindakan untuk semuanya dari bilah di bawah daftarnya.
+  // Halaman Blokir, Log Keamanan, dan Pemeriksaan: centang beberapa baris, lalu satu tindakan untuk semuanya dari bilah di bawah daftarnya.
   // Bila daftarnya beberapa halaman, setelah satu halaman tercentang ditawarkan [data-cocok]: semua yang cocok dengan saringannya.
   const angka = (n) => n.toLocaleString('id-ID')
   const terlihat = (bilah) => [...bilah.closest('.kartu').querySelectorAll(':is(tr,li):not([hidden]) [data-pilih]')]
@@ -229,15 +229,19 @@
     const urut = [...folder].sort((a, b) => b[1] - a[1])
     return urut.slice(0, 8).map(([nama, n]) => `${nama} (${angka(n)})`).join(', ') + (urut.length > 8 ? `, dan ${angka(urut.length - 8)} folder lain` : '')
   }
+  // Di Log Keamanan satu IP bisa punya beberapa baris: dicentang bersama, dan dihitung sekali.
+  const perIp = (bilah, daftar) => bilah.dataset.massal === 'ip' ? [...new Map(daftar.map((k) => [k.dataset.pilih, k])).values()] : daftar
   const aturMassal = (bilah) => {
     const semua = bilah.closest('.kartu').querySelector('[data-pilih-semua]')
     const cocok = bilah.querySelector('[data-cocok]')
     const gabungan = bilah.querySelector('[data-gabungan]')
     const kotak = terlihat(bilah)
-    const dipilih = kotak.filter((k) => k.checked)
+    const dicentang = kotak.filter((k) => k.checked)
+    const dipilih = perIp(bilah, dicentang)
     if (semua) {
-      semua.checked = dipilih.length > 0 && dipilih.length === kotak.length
-      semua.indeterminate = dipilih.length > 0 && !semua.checked
+      semua.checked = dicentang.length > 0 && dicentang.length === kotak.length
+      semua.indeterminate = dicentang.length > 0 && !semua.checked
+      semua.parentElement.hidden = !kotak.length
     }
     const semuaHalaman = Boolean(cocok && semua.checked && bilah.hasAttribute('data-semua-halaman'))
     bilah.toggleAttribute('data-semua-halaman', semuaHalaman)
@@ -264,6 +268,7 @@
     const bilah = e.target.matches('[data-pilih],[data-pilih-semua]') && e.target.closest('.kartu').querySelector('[data-massal]')
     if (!bilah) return
     if (e.target.matches('[data-pilih-semua]')) aturSemua(bilah, e.target.checked)
+    else if (bilah.dataset.massal === 'ip') terlihat(bilah).forEach((k) => { if (k.dataset.pilih === e.target.dataset.pilih) k.checked = e.target.checked })
     aturMassal(bilah)
   })
   document.addEventListener('click', (e) => {
@@ -735,7 +740,8 @@
   }
 
   // Log Keamanan menyegar sendiri selama halaman terlihat: catatan yang baru masuk, jumlah di tiap tombol jenisnya, dan keadaan IP di
-  // baris yang sudah tampil. Yang dikirim server hanya bila ada yang berubah.
+  // baris yang sudah tampil. Yang dikirim server hanya bila ada yang berubah. Selama ada yang dicentang, daftarnya diam: baris yang
+  // terdorong keluar halaman akan membawa centangnya.
   const daftar = document.querySelector('[data-langsung]')
   if (!daftar) return
   const jeda = document.querySelector('[data-jeda]')
@@ -747,20 +753,25 @@
     if (kabar.textContent !== tulisan) kabar.textContent = tulisan // role=status: jangan dibacakan ulang
     kabar.className = `denyut kecil ${kelas}`
   }
+  const bilahLog = document.getElementById('tw-massal-log')
+  const kabarkanKeadaan = () => jalan && bilahLog.hidden ? keadaan('Langsung', '') : keadaan(jalan ? 'Dijeda selama memilih' : 'Dijeda', 'jeda')
   jeda.addEventListener('click', () => {
     jalan = !jalan
     jeda.textContent = jalan ? 'Jeda' : 'Lanjutkan'
-    keadaan(jalan ? 'Langsung' : 'Dijeda', jalan ? '' : 'jeda')
+    kabarkanKeadaan()
   })
+  const pengamat = new MutationObserver(() => putus || kabarkanKeadaan())
+  pengamat.observe(bilahLog, { attributeFilter: ['hidden'] })
 
   const penyegar = setInterval(async () => {
-    if (!jalan || document.hidden) return
+    if (!jalan || !bilahLog.hidden || document.hidden) return
     try {
       const url = new URL(location.href)
       url.searchParams.set('sejak', terakhir)
       const r = await fetch(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
       if (r.status === 404) { // session habis: dasbor menjawab 404, dan link loginnya rahasia
         clearInterval(penyegar)
+        pengamat.disconnect()
         keadaan('Berhenti', 'putus')
         return threatwatchToast.galat('Sesi berakhir', 'Masuk lagi lewat link login Anda.')
       }
@@ -770,14 +781,15 @@
         threatwatchToast.tutup(putus)
         putus = null
       }
-      if (jalan) keadaan('Langsung', '')
-      if (data.terakhir === terakhir) return
+      kabarkanKeadaan()
+      if (data.terakhir === terakhir || !bilahLog.hidden) return // baru saja ada yang dicentang: diambil lagi nanti
       terakhir = data.terakhir
       aturUnduhan(data.jumlah)
       const kiriman = document.createElement('template')
-      kiriman.innerHTML = `${data.jenis}<table><tbody data-bagian="kunjungan" data-baris>${data.html}</tbody></table><div class="selubung" data-bagian="nomor">${data.nomor}</div>`
+      kiriman.innerHTML = `${data.jenis}<table><tbody data-bagian="kunjungan" data-baris>${data.html}</tbody></table><div class="selubung" data-bagian="nomor">${data.nomor}</div><span class="selubung" data-bagian="cocok">${data.cocok}</span>`
       tanpaBergeser(() => samakanSemua(bagianServer, 'data-bagian', kiriman.content, { sorot: true }))
       document.querySelector('[data-kosong]').hidden = data.jumlah > 0
+      aturMassal(bilahLog)
       tombolSemua().forEach((t) => t.getAttribute('aria-pressed') === 'true' && aturRincian(t, true))
     } catch {
       keadaan('Terputus', 'putus')

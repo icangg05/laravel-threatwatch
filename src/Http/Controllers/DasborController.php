@@ -57,8 +57,16 @@ final class DasborController
   /** Saringan "Sedang diblokir": sumber blokirnya, atau yang permanen. */
   private const ASAL = ['otomatis', 'login', 'manual', 'permanen'];
 
-  /** IP yang ditindak dalam sekali jalan dari halaman Blokir. */
+  /** IP yang ditindak dalam sekali jalan dari halaman Blokir dan Log Keamanan. */
   public const MAKS_MASSAL = 500;
+
+  /** Isian tindakan massal: nomor baris yang dicentang, atau semua yang cocok dengan saringannya sampai nomor terbaru ini. */
+  private const PILIHAN_MASSAL = [
+    'semua' => 'boolean',
+    'terbaru' => 'required_if:semua,1|integer',
+    'id' => 'required_without:semua|array|max:' . self::MAKS_MASSAL,
+    'id.*' => 'integer',
+  ];
 
   public function __construct(private DaftarBlokir $daftar, private Pengaturan $aturan, private BotResmi $bot) {}
 
@@ -140,12 +148,19 @@ final class DasborController
     $kunjungan = $this->disaring($saring, $rentang)->paginate(self::PER_HALAMAN, ['*'], 'halaman')
       ->withPath(route('threatwatch.lalu-lintas'))->appends(array_filter($request->only(self::SARINGAN)));
     if ($kunjungan->currentPage() > $kunjungan->lastPage()) {
-      return redirect($kunjungan->url($kunjungan->lastPage())); // catatan lama sudah dibuang
+      $request->session()->reflash(); // yang di halaman terakhir baru saja diblokir semua; kabarnya belum tampil
+
+      return redirect($kunjungan->url($kunjungan->lastPage())); // atau catatan lamanya sudah dibuang
     }
 
     $terpakai = array_filter(array_intersect_key($saring, array_flip(self::SARINGAN)));
+    $riwayat = $this->riwayatBlokir($kunjungan->getCollection());
+    $bisaDipilih = $this->bisaMassal(Kunjungan::whereIn('id', $kunjungan->modelKeys()))->distinct()->pluck('jaring', 'jaring')->diffKeys($riwayat['perayap']);
+    // "Pilih semua": yang cocok dengan saringannya, juga yang ada di halaman lain.
+    $cocok = $kunjungan->hasPages() ? $this->bisaMassal($this->disaring($saring, $rentang))->reorder()->toBase()->selectRaw('count(distinct jaring) as jumlah, max(id) as terbaru')->first() : null;
     $potongan = [
-      'html' => view('threatwatch::baris-kunjungan', compact('kunjungan') + $this->riwayatBlokir($kunjungan->getCollection()) + ['jaringAnda' => $this->jaringAnda()])->render(),
+      'html' => view('threatwatch::baris-kunjungan', compact('kunjungan', 'bisaDipilih') + $riwayat + ['jaringAnda' => $this->jaringAnda()])->render(),
+      'cocok' => view('threatwatch::pilih-cocok', compact('cocok') + ['diHalaman' => $bisaDipilih->count(), 'saring' => $terpakai])->render(),
       'nomor' => view('threatwatch::nomor-halaman', ['daftar' => $kunjungan])->render(),
       'jenis' => view('threatwatch::saring-jenis', ['saring' => $terpakai, 'jumlah' => $this->disaring(['jenis' => null] + $saring, $rentang)->reorder()
         ->groupBy('jenis')->selectRaw('jenis, count(*) as n')->pluck('n', 'jenis')])->render(),
@@ -167,6 +182,38 @@ final class DasborController
       'hariIni' => $hariIni = CarbonImmutable::now(config('threatwatch.zona_waktu'))->startOfDay(),
       'awal' => $kunjungan->onFirstPage() && (! $rentang || $rentang[1]->gte($hariIni)),
     ]);
+  }
+
+  /**
+   * Memblokir banyak IP sekaligus dari Log Keamanan: baris yang dicentang, atau (semua=1) semua yang cocok dengan saringannya.
+   * Alasannya menurut catatan terbaru tiap IP di antara yang dipilih, sama seperti tombol Blokir di barisnya.
+   */
+  public function blokirTercatat(Request $request): RedirectResponse
+  {
+    $data = $request->validate(['lama' => ['required', Rule::in(array_keys(self::LAMA))]] + self::PILIHAN_MASSAL + $this->saringan(), $this->galatMassal(), ['lama' => 'lama blokir']);
+
+    // Yang tercatat setelah halamannya dibuka belum dilihat admin, jadi tidak ikut.
+    $catatan = $this->bisaMassal($request->boolean('semua')
+      ? $this->disaring($data, $this->rentang($data['tanggal'] ?? null))->where('id', '<=', $data['terbaru'])
+      : Kunjungan::whereIn('id', $data['id'] ?? []));
+    $dipilih = Kunjungan::whereIn('id', $catatan->reorder()->groupBy('jaring')->selectRaw('max(id) as akhir')->orderByDesc('akhir')->limit(self::MAKS_MASSAL)->pluck('akhir'))->orderBy('id')->get();
+    // Hanya yang mengaku perayap yang diperiksa lewat DNS: satu pemeriksaan bisa beberapa detik, dan ini bisa ratusan IP.
+    $mengaku = $this->mengakuPerayap($dipilih->pluck('jaring'))->distinct()->pluck('jaring', 'jaring');
+    $detik = (int) $data['lama'] ?: null;
+
+    return $this->berurutan($dipilih, fn (Kunjungan $k) => $this->daftar->blokir($k->ip, $detik, $k->alasanBlokir() ?: 'Dipilih di Log Keamanan', 'manual', $this->pengguna(), ! isset($mengaku[$k->jaring])),
+      fn (int $n) => $this->kabarDiblokir($n, $detik));
+  }
+
+  /**
+   * Catatan yang IP-nya boleh ikut tindakan massal. Yang pernah berhasil login tidak ikut: rekan yang salah mengetik sandinya juga
+   * tercatat sebagai login gagal. Bila memang perlu, IP itu diblokir dari tombol di barisnya.
+   */
+  private function bisaMassal(Builder $q): Builder
+  {
+    return $q->where('jaring', '!=', $this->jaringAnda())
+      ->whereNotIn('jaring', Blokir::aktif()->select('jaring'))
+      ->whereNotIn('jaring', Kunjungan::where('jenis', 'login_berhasil')->select('jaring'));
   }
 
   /** Catatan yang sedang disaring, sebagai berkas JSON: semuanya, atau sekian yang terbaru. */
@@ -280,11 +327,7 @@ final class DasborController
     $data = $request->validate([
       'tindakan' => 'required|in:permanen,lepas,blokir,abaikan',
       'lama' => ['required_if:tindakan,blokir', Rule::in(array_keys(self::LAMA))],
-      'semua' => 'boolean',
-      'terbaru' => 'required_if:semua,1|integer',
-      'id' => 'required_without:semua|array|max:' . self::MAKS_MASSAL,
-      'id.*' => 'integer',
-    ] + $this->saringanBlokir(), ['id.required_without' => 'Belum ada IP yang dipilih.', 'id.max' => 'Paling banyak ' . self::MAKS_MASSAL . ' IP sekali jalan.'], ['lama' => 'lama blokir']);
+    ] + self::PILIHAN_MASSAL + $this->saringanBlokir(), $this->galatMassal(), ['lama' => 'lama blokir']);
 
     $tindakan = $data['tindakan'];
     $detik = $tindakan === 'blokir' ? (int) $data['lama'] ?: null : null;
@@ -298,30 +341,51 @@ final class DasborController
       $dipilih = $dipilih->whereNotNull('sampai');
     }
 
-    [$selesai, $galat] = [0, []];
-    foreach ($dipilih as $b) {
-      $tolak = null;
+    return $this->berurutan($dipilih, function (Blokir $b) use ($tindakan, $detik) {
       if (in_array($tindakan, ['lepas', 'abaikan'], true)) {
         $this->daftar->lepas($b->ip, $this->pengguna());
-      } elseif ($b->jaring === $this->jaringAnda()) {
-        $tolak = 'Itu IP yang sedang Anda pakai.';
-      } else {
-        $tolak = $this->daftar->blokir($b->ip, $detik, $b->alasan, 'manual', $this->pengguna(), true);
+
+        return null;
       }
-      $tolak ? $galat[$tolak][] = $b->nama() : $selesai++;
-    }
+
+      return $b->jaring === $this->jaringAnda() ? 'Itu IP yang sedang Anda pakai.' : $this->daftar->blokir($b->ip, $detik, $b->alasan, 'manual', $this->pengguna(), true);
+    }, fn (int $n) => match ($tindakan) {
+      'lepas' => "Blokir $n IP dilepas.",
+      'abaikan' => "$n usulan diabaikan.",
+      default => $this->kabarDiblokir($n, $detik),
+    });
+  }
+
+  private function galatMassal(): array
+  {
+    return ['id.required_without' => 'Belum ada IP yang dipilih.', 'id.max' => 'Paling banyak ' . self::MAKS_MASSAL . ' IP sekali jalan.'];
+  }
+
+  private function kabarDiblokir(int $n, ?int $detik): string
+  {
+    return "$n IP diblokir" . ($detik ? ' selama ' . self::LAMA[$detik] : ' permanen') . '.';
+  }
+
+  /**
+   * Satu tindakan untuk banyak IP. Yang ditolak tidak menghentikan sisanya.
+   *
+   * @param  callable  $kerja  mengembalikan alasan penolakannya, atau null bila berhasil
+   * @param  callable(int): string  $kabar
+   */
+  private function berurutan(Collection $dipilih, callable $kerja, callable $kabar): RedirectResponse
+  {
     if ($dipilih->isEmpty()) {
       return back()->withErrors(['id' => 'Tidak ada yang berubah, karena IP yang dipilih sudah ditangani lebih dulu.']);
     }
 
+    [$selesai, $galat] = [0, []];
+    foreach ($dipilih as $b) {
+      $tolak = $kerja($b);
+      $tolak ? $galat[$tolak][] = AlamatIp::nama($b->ip) : $selesai++;
+    }
     $kembali = back()->withErrors(collect($galat)->map(fn ($siapa, $alasan) => implode(', ', $siapa) . ": $alasan")->values()->all());
 
-    return $selesai === 0 ? $kembali : $kembali->with('threatwatch', match ($tindakan) {
-      'permanen' => "$selesai IP diblokir permanen.",
-      'lepas' => "Blokir $selesai IP dilepas.",
-      'abaikan' => "$selesai usulan diabaikan.",
-      'blokir' => "$selesai IP diblokir" . ($detik ? ' selama ' . self::LAMA[$detik] : ' permanen') . '.',
-    });
+    return $selesai === 0 ? $kembali : $kembali->with('threatwatch', $kabar($selesai));
   }
 
   public function pengaturan()
@@ -573,11 +637,15 @@ final class DasborController
   /** @return array<string, string> jaringan => mesin pencarinya. Hanya yang mengaku perayap yang diperiksa lewat DNS. */
   private function perayap(Collection|Builder $jaring): array
   {
-    $mengaku = Kunjungan::whereIn('jaring', $jaring)
-      ->where(fn (Builder $q) => array_map(fn ($kata) => $q->orWhereLike('agen', "%$kata%"), BotResmi::MENGAKU))
-      ->distinct()->pluck('jaring', 'ip');
+    $mengaku = $this->mengakuPerayap($jaring)->distinct()->pluck('jaring', 'ip');
 
     return collect($this->bot->kenali($mengaku->keys()->all()))->mapWithKeys(fn ($mesin, $ip) => [$mengaku[$ip] => $mesin])->all();
+  }
+
+  private function mengakuPerayap(Collection|Builder $jaring): Builder
+  {
+    return Kunjungan::whereIn('jaring', $jaring)
+      ->where(fn (Builder $q) => array_map(fn ($kata) => $q->orWhereLike('agen', "%$kata%"), BotResmi::MENGAKU));
   }
 
   private function jaringAnda(): string

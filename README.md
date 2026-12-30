@@ -5,13 +5,13 @@
 Pantauan serangan dan pemblokiran IP untuk Laravel 12 dan 13 (PHP 8.2 ke atas). Sekali pasang, langsung bekerja di semua halaman.
 
 - **Log Keamanan langsung**: serangan, login, dan alamat yang tidak ada (404), lengkap dengan IP, negara, dan halaman asal formnya. Kunjungan biasa tidak dicatat, begitu juga berkas yang dicari sendiri oleh peramban dan mesin pencari (`/favicon.ico`, `/ads.txt`, `/.well-known/…`).
-- **Data diperbarui otomatis**: isi Beranda, daftar di Log Keamanan dan Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan, kecuali Log Keamanan yang punya tombol **Jeda** sendiri. Yang sedang dicentang atau dibuka tetap di tempatnya. Tombol di Pemeriksaan juga bekerja tanpa memuat ulang halaman.
+- **Data diperbarui otomatis**: isi Beranda, daftar di Log Keamanan dan Blokir, serta angka dan grafik di menu samping diperbarui setiap 5 detik tanpa memuat ulang halaman, dan dijeda selama tabnya tidak terlihat. Bisa dimatikan di Pengaturan, kecuali Log Keamanan yang punya tombol **Jeda** sendiri. Yang sedang dicentang atau dibuka tetap di tempatnya, dan Log Keamanan berhenti menyegar selama ada yang dicentang. Tombol di Pemeriksaan juga bekerja tanpa memuat ulang halaman.
 - **Asal serangan**: IP yang paling sering menyerang dan urutan negaranya selama 7 hari terakhir. Negara sebuah IP dibaca dari Cloudflare.
 - **Catatan login**: berhasil dan gagal, tanpa pernah menyimpan sandinya.
 - **Penahan login**: 3 kali salah sandi menunggu 60 detik. Ditambahkan sendiri bila aplikasinya belum punya.
 - **Deteksi serangan**: SQL injection, XSS, pencarian `.env`, `.git`, webshell, berkas cadangan, celah aplikasi lain (WordPress, Joomla, Tomcat, dan sejenisnya), dan alat pemindai.
 - **Notifikasi Telegram** saat IP diblokir, ada usulan blokir, login mencurigakan, atau berkas berbahaya, ditambah ringkasan harian.
-- **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup. Beberapa IP bisa dicentang lalu dilepas, dipermanenkan, diblokir, atau diabaikan sekaligus. Daftarnya berhalaman, dan **Pilih semua N IP** mengenai semua yang cocok dengan saringannya, paling banyak 500 sekali jalan.
+- **Blokir IP** otomatis atau manual, untuk seluruh situs. Halaman cache yang dikirim Apache tanpa PHP ikut tertutup. Beberapa IP bisa dicentang lalu dilepas, dipermanenkan, diblokir, atau diabaikan sekaligus. Di Log Keamanan, IP dari catatan yang dicentang juga bisa diblokir sekaligus. **Pilih semua N IP** mengenai semua yang cocok dengan saringannya, juga di halaman lain, paling banyak 500 sekali jalan.
 - **Pemeriksaan berkas**: webshell, skrip asing, `.htaccess` yang disusupi, sisipan judi online, dan kode yang berubah tanpa sepengetahuan Anda.
 - **Kunci folder unggahan**: skrip yang lolos terunggah ke `storage` atau `uploads` tidak bisa dijalankan.
 - **Cek kesehatan**: paket PHP yang celahnya sudah diumumkan, `.env` atau `.git` yang bisa dibuka dari luar, `APP_DEBUG` yang masih menyala, dan versi PHP yang sudah tidak didukung.
@@ -166,6 +166,15 @@ Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Log Keamanan → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
+
+### Memblokir banyak IP sekaligus
+
+Saring dulu di **Log Keamanan** (jenis, status, keadaan IP, tanggal, atau pencarian), centang barisnya, pilih lamanya, lalu tekan **Blokir**.
+
+- Yang dihitung IP-nya, bukan catatannya. Mencentang satu baris ikut mencentang baris lain dari IP yang sama.
+- Alasannya menurut catatan terbaru tiap IP di antara yang dipilih.
+- Yang tidak bisa dicentang: IP yang sedang diblokir, IP Anda sendiri, perayap asli, dan jaringan yang pernah berhasil login. Rekan yang salah mengetik sandinya juga tercatat sebagai login gagal, jadi jaringan seperti itu hanya bisa diblokir satu per satu dari tombol di barisnya.
+- **Pilih semua N IP** tidak mengenai yang tercatat setelah halamannya dibuka.
 
 ### Link terlarang
 
