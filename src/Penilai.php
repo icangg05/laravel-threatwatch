@@ -34,6 +34,8 @@ final class Penilai
   /** Berkas yang dimuat sendiri oleh halaman; satu galeri yang gambarnya hilang bisa meminta puluhan sekaligus. */
   public const PELENGKAP = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|css|m?js|map|woff2?|ttf|otf|eot|mp[34]|webm|ogg)$~i';
 
+  private const GAMBAR = '~\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|mp[34]|webm|ogg)$~i';
+
   public function __construct(
     private Pengaturan $aturan,
     private DaftarBlokir $daftar,
@@ -101,13 +103,15 @@ final class Penilai
 
   private function serangan(Request $request, Catatan $c): void
   {
-    $langsung = match (true) {
-      (bool) $c->temuan?->langsung => 'link',
-      $this->asing($c) && ! self::dimuatSendiri($request->getPathInfo()) => 'luar',
-      default => null,
+    [$langsung, $alasan] = match (true) {
+      (bool) $c->temuan?->langsung => ['link', $c->aturan],
+      self::dimuatHalaman($request) => [null, null],
+      $this->asing($c) => ['luar', $c->aturan],
+      $this->bergiliran($request, $c) => ['serangan', "$c->aturan, bergiliran dari banyak IP"],
+      default => [null, null],
     };
     if ($langsung && ! $this->pernahLogin($c)) {
-      $this->putuskan($request, $c, (string) $c->aturan, $langsung);
+      $this->putuskan($request, $c, (string) $alasan, $langsung);
 
       return;
     }
@@ -133,18 +137,56 @@ final class Penilai
     return Kunjungan::where('jaring', $c->jaring)->where('jenis', 'login_berhasil')->exists();
   }
 
-  /** Gambar, CSS, skrip, dan config.json: diminta peramban atau pembuat pratinjau link sendiri, bukan oleh orangnya. */
-  private static function dimuatSendiri(string $jalur): bool
+  /**
+   * Penyerang yang bergiliran memakai banyak IP, masing-masing hanya satu atau dua permintaan, tidak pernah sampai ke batas per
+   * IP. Isi kiriman tidak ikut: yang salah terbaca di halaman asli bisa datang dari banyak pengunjung biasa. Begitu juga 404
+   * biasa, jadi link rusak yang ramai dibuka tidak pernah dinilai di sini.
+   */
+  private function bergiliran(Request $request, Catatan $c): bool
+  {
+    $batas = (int) config('threatwatch.serangan_bergiliran', 5);
+    if ($batas < 1 || ! $c->temuan || $c->temuan->dariIsi()) {
+      return false;
+    }
+
+    $jalur = mb_scrub(Str::before($request->getRequestUri(), '?')); // seperti yang disimpan; MySQL menolak byte yang rusak
+
+    return Kunjungan::where('jenis', 'serangan')->where('waktu', '>=', now()->subHour())
+      ->where(fn (Builder $q) => $q->where('alamat', $jalur)->orWhereRaw('substr(alamat, 1, ' . (mb_strlen($jalur) + 1) . ') = ?', ["$jalur?"]))
+      ->distinct()->count('jaring') >= $batas;
+  }
+
+  /**
+   * Dimuat oleh sebuah halaman, bukan diminta langsung. Gambar selalu dianggap begitu, karena pembuat pratinjau link dan pencarian
+   * gambar memintanya tanpa tanda apa pun. CSS, skrip, dan config.json hanya bila perambannya menyebut halaman yang memuatnya;
+   * pemindai memintanya langsung.
+   */
+  private static function dimuatHalaman(Request $request): bool
+  {
+    $jalur = $request->getPathInfo();
+    if (! self::pelengkap($jalur)) {
+      return false;
+    }
+
+    $induk = fn (?string $host) => preg_replace('/^www\./', '', strtolower((string) $host));
+    [$situs, $asal] = [$induk($request->getHost()), $induk(parse_url((string) $request->headers->get('Referer'), PHP_URL_HOST) ?: null)];
+
+    return preg_match(self::GAMBAR, $jalur)
+      || in_array($request->headers->get('Sec-Fetch-Site'), ['same-origin', 'same-site', 'cross-site'], true)
+      || ($asal !== '' && ($asal === $situs || str_ends_with($asal, ".$situs") || str_ends_with($situs, ".$asal")));
+  }
+
+  private static function pelengkap(string $jalur): bool
   {
     return preg_match(self::PELENGKAP, $jalur) || strtolower($jalur) === '/config.json';
   }
 
-  /** Setiap serangan dihitung, juga yang sama persis. Kecuali yang dimuat sendiri oleh halamannya: alamat yang sama cukup dihitung sekali. */
+  /** Setiap serangan dihitung, juga yang sama persis. Kecuali yang biasa dimuat oleh sebuah halaman: alamat yang sama cukup dihitung sekali. */
   private function jumlahSerangan(Catatan $c, int $batas): int
   {
-    return $this->terakhir($c, 'serangan')->latest('waktu')->limit($batas * self::BACA)->pluck('alamat')
+    return $this->terakhir($c, 'serangan')->latest('waktu')->latest('id')->limit($batas * self::BACA)->pluck('alamat')
       ->map(fn (string $alamat) => Str::before($alamat, '?'))
-      ->unique(fn (string $jalur, int $ke) => self::dimuatSendiri($jalur) ? $jalur : $ke)->count();
+      ->unique(fn (string $jalur, int $ke) => self::pelengkap($jalur) ? $jalur : $ke)->count();
   }
 
   /**
@@ -158,7 +200,7 @@ final class Penilai
       return;
     }
 
-    $berbeda = $this->terakhir($c, 'tidak_ada', menit: 1)->latest('waktu')->limit($batas * self::BACA)->pluck('alamat')
+    $berbeda = $this->terakhir($c, 'tidak_ada', menit: 1)->latest('waktu')->latest('id')->limit($batas * self::BACA)->pluck('alamat')
       ->map(fn (string $alamat) => Str::before($alamat, '?'))->reject(fn (string $jalur) => preg_match(self::PELENGKAP, $jalur))
       ->unique()->count();
     if ($berbeda >= $batas) {

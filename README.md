@@ -133,6 +133,7 @@ Aturan ini memakai event login Laravel, jadi berlaku untuk `Auth::attempt()`, Fo
 | 3 serangan dalam 1 jam | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Membuka [link terlarang](#link-terlarang), bila daftarnya diisi | langsung diusulkan untuk diblokir | langsung diblokir 1 hari, lalu bertingkat |
 | Satu serangan dari [luar negeri](#luar-negeri), bila aturannya dinyalakan | langsung diusulkan untuk diblokir | langsung diblokir 1 hari, lalu bertingkat |
+| Alamat serangan yang sama diminta [dari minimal 5 jaringan](#serangan-yang-berganti-ip) dalam 1 jam | jaringan kelima dan seterusnya langsung diusulkan untuk diblokir | jaringan kelima dan seterusnya langsung diblokir 2 hari, lalu bertingkat |
 | 30 alamat berbeda yang tidak ada (404) dalam 1 menit | diusulkan untuk diblokir | diblokir 2 hari, lalu bertingkat |
 | Lebih dari 240 permintaan per menit | dicatat | ditahan sampai menit berikutnya (429) |
 | Salah sandi 6 kali dalam 1 jam, di aplikasi atau di dasbor | diblokir 1 jam, lalu bertingkat | diblokir 1 jam, lalu bertingkat |
@@ -166,6 +167,17 @@ Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Log Keamanan → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
 Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
+
+### Serangan yang berganti IP
+
+Batas 3 serangan per IP tidak menahan pemindai yang memakai banyak IP, masing-masing hanya untuk satu atau dua permintaan. Karena itu alamat yang dicari juga dihitung dari semua IP. Bila satu alamat serangan, misalnya `/.env`, diminta dari 5 jaringan berbeda dalam 1 jam, jaringan kelima dan seterusnya diblokir sejak permintaan pertama. Alasannya di halaman Blokir berakhiran "bergiliran dari banyak IP".
+
+- Empat jaringan pertama tidak ikut diblokir, karena saat itu polanya belum terlihat. Bila perlu, blokir dari Log Keamanan seperti di bawah.
+- Berlaku untuk semua alamat yang dicari pemindai dan untuk permintaan dari alat pemindai. IPv6 dihitung per jaringan (/64), dan isi query tidak membedakan alamatnya.
+- Isian yang mirip SQL injection atau XSS tidak ikut, karena pengunjung biasa bisa menulisnya tanpa sengaja. Isiannya sendiri tetap ditolak.
+- Alamat 404 biasa tidak ikut. Satu link rusak di halaman yang ramai juga diminta banyak pengunjung, dan mereka tidak boleh diblokir.
+- Tidak berlaku untuk gambar, berkas yang dimuat sebuah halaman, dan jaringan yang pernah berhasil login. Batas biasa tetap berlaku untuk mereka.
+- Berjalan otomatis, tanpa isian di dasbor. Angkanya `serangan_bergiliran` di `config/threatwatch.php`; 0 mematikannya.
 
 ### Memblokir banyak IP sekaligus
 
@@ -219,7 +231,8 @@ IP dari negara lain diblokir sejak kejadian pertama: satu serangan, atau satu ka
 
 Yang tetap memakai batas biasa:
 
-- Gambar, CSS, skrip, dan `/config.json` yang tidak ada. Pembuat pratinjau link di media sosial memintanya sendiri.
+- Gambar, video, dan audio yang tidak ada. Pembuat pratinjau link di media sosial memintanya sendiri.
+- CSS, skrip, font, dan `/config.json` yang dimuat sebuah halaman, terbaca dari `Referer` atau `Sec-Fetch-Site` kiriman peramban. Yang diminta langsung, seperti kebiasaan pemindai, tidak dikecualikan.
 - Jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan.
 - Pengunjung yang negaranya tidak diketahui. Jaringan Tor dihitung luar negeri.
 

@@ -41,6 +41,12 @@ return [
   'jaga_akun' => 10,
 
   /*
+  | Penyerang yang bergiliran memakai banyak IP: bila satu alamat serangan (mis. /.env) diminta dari sekian jaringan berbeda
+  | dalam 1 jam, jaringan yang kesekian itu dan seterusnya diblokir sejak permintaan pertama. 0 = mati.
+  */
+  'serangan_bergiliran' => 5,
+
+  /*
   | Nilai awal aturan. Semuanya bisa diubah dari dasbor (menu Pengaturan); nilai dari dasbor mengalahkan yang di sini.
   | Mode "pantau": pola serangan, banyak 404, dan permintaan beruntun hanya dicatat dan diusulkan untuk diblokir.
   | Mode "lindungi": langsung ditolak dan diblokir. Blokir karena login dan blokir manual berlaku di kedua mode.

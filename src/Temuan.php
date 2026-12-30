@@ -14,4 +14,10 @@ final class Temuan
     /** Link terlarang: IP-nya diblokir sejak percobaan pertama. */
     public bool $langsung = false,
   ) {}
+
+  /** Dikenali dari isi kirimannya. Pengunjung biasa bisa menulis yang mirip tanpa sengaja, jadi tidak sepasti alamat atau alatnya. */
+  public function dariIsi(): bool
+  {
+    return in_array($this->kunci, ['sqli', 'xss', 'lfi', 'rce', 'unggahan'], true);
+  }
 }

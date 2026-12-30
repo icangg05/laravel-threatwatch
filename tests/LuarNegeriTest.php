@@ -129,11 +129,51 @@ class LuarNegeriTest extends TestCase
     $this->get('/wp-content/uploads/2019/05/SPP-KRK.pdf')->assertNotFound();
     // Pratinjau link dan halaman lama yang tersimpan memintanya sendiri.
     $this->get('/wp-content/themes/lama/images/besar.png')->assertNotFound();
-    $this->get('/config.json')->assertNotFound();
+    $this->get('/config.json', ['Referer' => 'http://localhost/profil'])->assertNotFound();
     $this->get('/')->assertOk();
     $this->assertSame(0, Blokir::count());
-    $this->get('/wp-content/themes/lama/style.css')->assertForbidden(); // yang ketiga: batas biasa
+    $this->get('/wp-content/themes/lama/style.css', ['Referer' => 'http://localhost/'])->assertForbidden(); // yang ketiga: batas biasa
     $this->assertSame(48, $this->blokir()[0]);
+  }
+
+  /** Pemindai mencari /config.js dan /config.json dengan IP baru setiap satu atau dua permintaan, jadi tidak pernah sampai ke batas biasa. */
+  public static function dimintaLangsung(): array
+  {
+    return [
+      'config.js' => ['/config.js'], 'config.json' => ['/config.json'], 'config.json huruf besar' => ['/Config.json'], 'skrip' => ['/wp-includes/js/json2.js'],
+      'css' => ['/wp-content/themes/lama/style.css'], 'diketik di peramban' => ['/config.js', ['Sec-Fetch-Site' => 'none']],
+      'mengaku dari situs lain' => ['/config.js', ['Referer' => 'https://www.google.com/']], 'mirip nama situs ini' => ['/config.js', ['Referer' => 'https://localhost.contoh.com/']],
+      'berakhiran sama' => ['/config.js', ['Referer' => 'https://bukanlocalhost/']], 'Referer rusak' => ['/config.js', ['Referer' => 'http:///x']],
+    ];
+  }
+
+  #[DataProvider('dimintaLangsung')]
+  public function test_skrip_dan_config_yang_diminta_langsung_diblokir_sejak_pertama(string $alamat, array $kepala = []): void
+  {
+    $this->nyalakan();
+    $this->dariNegara('US')->get($alamat, $kepala)->assertForbidden();
+    $this->assertSame([24, 'otomatis'], [$this->blokir()[0], $this->blokir()[2]]);
+  }
+
+  public static function dimuatHalaman(): array
+  {
+    return [
+      'halaman situs ini' => [['Referer' => 'http://localhost/profil']], 'dengan www' => [['Referer' => 'https://www.localhost/']],
+      'subdomainnya' => [['Referer' => 'https://berita.localhost/']], 'tanpa Referer' => [['Sec-Fetch-Site' => 'same-origin']], 'halaman yang diarsipkan' => [['Sec-Fetch-Site' => 'cross-site']],
+    ];
+  }
+
+  #[DataProvider('dimuatHalaman')]
+  public function test_skrip_yang_dimuat_halaman_memakai_batas_biasa(array $kepala): void
+  {
+    $this->nyalakan();
+    $this->dariNegara('US');
+    foreach (['/config.js' => 404, '/wp-content/themes/lama/style.css' => 404, '/config.json' => 403] as $alamat => $status) {
+      $this->get($alamat, $kepala)->assertStatus($status);
+    }
+    $this->assertSame(48, $this->blokir()[0]);
+    // Yang bukan berkas pelengkap tidak bisa berlindung di balik header yang sama.
+    $this->dariNegara('US', '36.85.1.3')->get('/phpinfo.php', $kepala)->assertForbidden();
   }
 
   public function test_perayap_asli_daftar_putih_dan_jaringan_yang_pernah_login(): void

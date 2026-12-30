@@ -36,7 +36,7 @@
       <section class="kartu">
         <div class="kartu-kepala"><h2>Serangan</h2></div>
         <div class="kartu-isi isian-dua">
-          <label class="isian"><span class="nama">Serangan dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>IP diblokir setelah menyerang sebanyak ini. Serangan yang sama dan berulang tetap dihitung setiap kali.</small></label>
+          <label class="isian"><span class="nama">Serangan dalam 1 jam</span><input type="number" name="serangan" min="1" max="100" required value="{{ $isi('serangan') }}"><small>IP diblokir setelah menyerang sebanyak ini. Serangan yang sama dan berulang tetap dihitung setiap kali. Alamat serangan yang sedang diminta dari banyak IP cukup sekali.</small></label>
           <div class="isian"><label class="nama" for="tw-lama">Lama blokir</label><select id="tw-lama" name="lama_blokir" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama, karena serangan atau banyak 404.</small></div>
           <label class="isian"><span class="nama">Alamat 404 berbeda dalam 1 menit</span><input type="number" name="banyak_404" min="10" max="1000" required value="{{ $isi('banyak_404') }}"><small>Tanda pemindai yang menebak-nebak alamat. Gambar, CSS, dan skrip yang hilang tidak dihitung.</small></label>
           <label class="isian"><span class="nama">Permintaan per menit</span><input type="number" name="permintaan_per_menit" min="60" max="10000" required value="{{ $isi('permintaan_per_menit') }}"><small>Lebih dari ini ditahan sampai menit berikutnya, tidak diblokir.</small></label>
