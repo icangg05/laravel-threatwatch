@@ -3,6 +3,7 @@
 namespace Threatwatch\Http\Middleware;
 
 use Closure;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -75,7 +76,7 @@ final class Penjaga
 
       if (! $kunjungan) {
         $kunjungan = app(Pencatat::class)->catat($request, $respons, $catatan);
-        app(Penilai::class)->nilai($request, $catatan, self::sudahLogin());
+        app(Penilai::class)->nilai($request, $catatan, self::sudahLogin(pulihkan: false));
         $this->tandaiPemicu($catatan, $kunjungan);
       }
       $kunjungan?->jenis === 'login_berhasil' && app(Notifikasi::class)->login($kunjungan);
@@ -116,14 +117,19 @@ final class Penjaga
     return self::tolak($request, 403, 'Permintaan ditolak', 'Isi permintaan ini menyerupai serangan, jadi tidak diproses. Bila menurut Anda ini keliru, hubungi pengelola situs.');
   }
 
-  public static function sudahLogin(): bool
+  /**
+   * @param  bool  $pulihkan  false = session-nya sudah disimpan. Login "Ingat saya" tidak boleh dipulihkan lagi: Laravel akan
+   *   menghapus session yang lama, dan penggantinya tidak pernah sampai ke pengunjungnya.
+   */
+  public static function sudahLogin(bool $pulihkan = true): bool
   {
     try {
       if (Akun::aktif()) {
         return true;
       }
-      foreach ((array) config('threatwatch.guard') as $guard) {
-        if (Auth::guard($guard)->check()) {
+      foreach ((array) config('threatwatch.guard') as $nama) {
+        $guard = Auth::guard($nama);
+        if ($pulihkan || ! $guard instanceof SessionGuard ? $guard->check() : $guard->hasUser() || $guard->getSession()->has($guard->getName())) {
           return true;
         }
       }

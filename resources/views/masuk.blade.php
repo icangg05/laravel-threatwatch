@@ -31,7 +31,7 @@
         <input id="tw-username" name="username" value="{{ old('username') }}" autocomplete="username" autocapitalize="none" spellcheck="false" required @error('username') aria-invalid="true" @enderror @if (! old('username')) autofocus @endif>
       </div>
       @include('threatwatch::sandi', ['nama' => 'password', 'label' => 'Kata sandi', 'otomatis' => 'current-password', 'fokus' => (bool) old('username')])
-      <label class="ingat-saya"><input type="checkbox" name="ingat" value="1" @checked(old('ingat'))>Ingat saya selama {{ \Threatwatch\Ingatan::tulisan() }}</label>
+      <label class="ingat-saya"><input type="checkbox" name="ingat" value="1" @checked(old('ingat'))>Ingat saya</label>
       <button class="utama">Masuk</button>
     </form>
     <p class="masuk-kaki"><a href="{{ url('/') }}">@include('threatwatch::ikon', ['nama' => 'kembali'])Kembali ke aplikasi</a>@include('threatwatch::tombol-tema')</p>

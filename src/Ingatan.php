@@ -25,12 +25,6 @@ final class Ingatan
   /** Lebih dari ini, yang paling lama dilupakan. */
   private const MAKS = 20;
 
-  /** Tulisan lamanya, mis. "30 hari". */
-  public static function tulisan(): string
-  {
-    return self::LAMA[self::lama()] ?? round(self::lama() / 86400) . ' hari';
-  }
-
   /** Ingat perangkat ini; token lamanya, bila ada, diganti. */
   public static function buat(Admin $admin): void
   {

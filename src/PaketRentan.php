@@ -75,6 +75,15 @@ final class PaketRentan
     return $paket;
   }
 
+  /**
+   * Versi amannya beda versi besar, mis. Laravel 8 yang celahnya baru ditutup di 12. Pembaruan sekali klik tidak pernah
+   * memasangnya (stubs/pembaruan/pembaru.php), karena cara kerja paketnya bisa berubah.
+   */
+  public static function versiBesar(string $versi, ?string $aman): bool
+  {
+    return $aman !== null && (int) $versi !== (int) preg_replace('~^\D+~', '', $aman);
+  }
+
   /** Apakah versi ini masuk rentang seperti ">=8.0.0,<8.8.1|>=7.0.0,<7.19.1"? */
   public static function kena(string $versi, string $rentang): bool
   {

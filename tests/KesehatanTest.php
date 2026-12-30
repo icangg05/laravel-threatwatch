@@ -125,6 +125,19 @@ class KesehatanTest extends TestCase
     $this->assertSame([['CVE-1', null], ['A1', 'https://contoh.test/1']], array_map(fn ($c) => [$c['id'], $c['tautan']], $hasil['paket'][0]['celah']));
   }
 
+  public function test_versi_aman_yang_beda_versi_besar(): void
+  {
+    // Seperti laravel/framework: versi 8 sampai 11 tidak diperbaiki lagi, celahnya baru ditutup di 12 dan 13.
+    $this->celah = ['laravel/framework' => [['affectedVersions' => '<12.77.0|>=13.0.0,<13.46.0']]];
+    foreach (['8.83.29' => ['12.77.0', true], '12.47.0' => ['12.77.0', false], '13.0.0' => ['13.46.0', false]] as $versi => [$aman, $besar]) {
+      $this->assertSame($aman, PaketRentan::periksa(['laravel/framework' => $versi])['paket'][0]['aman']);
+      $this->assertSame($besar, PaketRentan::versiBesar($versi, $aman), $versi);
+    }
+    $this->assertFalse(PaketRentan::versiBesar('4.0.4', 'di atas 4.0.5'));
+    $this->assertTrue(PaketRentan::versiBesar('3.9.0', 'di atas 4.0.5'));
+    $this->assertFalse(PaketRentan::versiBesar('3.9.0', null), 'belum ada perbaikannya');
+  }
+
   public function test_hanya_paket_packagist_yang_ditanyakan(): void
   {
     File::put($berkas = "{$this->dasar}/installed.json", json_encode(['dev-package-names' => ['contoh/uji'], 'packages' => [

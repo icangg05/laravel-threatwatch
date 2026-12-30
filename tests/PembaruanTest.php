@@ -49,11 +49,12 @@ class PembaruanTest extends TestCase
   public function test_tanpa_syaratnya_yang_ditawarkan_perintah_manual(): void
   {
     $this->periksa();
-    $this->hasil(['paket' => ['diperiksa' => 2, 'paket' => self::PAKET]]);
+    $this->hasil(['paket' => ['diperiksa' => 2, 'paket' => [...self::PAKET, ['nama' => 'contoh/besar', 'aman' => '4.2.0'] + self::PAKET[0]]]]);
     $this->sebagaiAdmin();
+    $this->assertSame(1, substr_count($this->get('/threatwatch/pemeriksaan')->getContent(), 'Versi besar, perbarui manual'), 'hanya 1.0.0 ke 4.2.0');
 
     // vendor yang sedang memuat tes ini memang bukan milik proyek itu
-    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertDontSee('Perbarui paket')->assertSee('composer update contoh/paket -W')->assertSee('Folder vendor tidak berada di folder proyeknya.');
+    $this->get('/threatwatch/pemeriksaan')->assertOk()->assertDontSee('Perbarui paket')->assertSee('composer update contoh/paket contoh/besar -W')->assertSee('Folder vendor tidak berada di folder proyeknya.');
     $this->post('/threatwatch/pemeriksaan/pembaruan/rencana', ['jenis' => 'paket'])->assertRedirect()->assertSessionHasErrors('pembaruan');
     $this->post('/threatwatch/pemeriksaan/pembaruan/rencana', ['jenis' => 'semua'])->assertSessionHasErrors('jenis');
     File::delete("{$this->proyek}/composer.lock");
@@ -64,10 +65,10 @@ class PembaruanTest extends TestCase
   public function test_daftar_versi_dan_sandinya(): void
   {
     $sandi = $this->sebagaiAdmin();
-    $this->keadaan(['selesai' => 'siap', 'ubah' => self::UBAH, 'manual' => [['nama' => 'contoh/sulit', 'versi' => '1.0', 'aman' => '2.0'], ['nama' => 'contoh/buntu', 'versi' => '1.0', 'aman' => null]], 'darurat' => 'token-darurat', 'composer' => 'Composer 2.11.4, diunduh']);
+    $this->keadaan(['selesai' => 'siap', 'ubah' => self::UBAH, 'manual' => [['nama' => 'contoh/sulit', 'versi' => '1.0', 'aman' => '1.4'], ['nama' => 'contoh/besar', 'versi' => '1.0', 'aman' => '2.0'], ['nama' => 'contoh/buntu', 'versi' => '1.0', 'aman' => null]], 'darurat' => 'token-darurat', 'composer' => 'Composer 2.11.4, diunduh']);
 
     $this->get('/threatwatch/pemeriksaan')->assertOk()->assertSee('Siap diperbarui')->assertSee('Composer 2.11.4, diunduh')->assertSee('1.1.0')->assertSee('Baru')
-      ->assertSee('perlu versi 2.0')->assertSee('belum ada versi yang memperbaikinya')->assertSee('/threatwatch?threatwatch-kembalikan=token-darurat')->assertSee('Pasang sekarang');
+      ->assertSee('perlu versi 1.4, yang belum diizinkan composer.json')->assertSee('perlu versi 2.0, yang beda versi besar')->assertSee('belum ada versi yang memperbaikinya')->assertSee('/threatwatch?threatwatch-kembalikan=token-darurat')->assertSee('Pasang sekarang');
     foreach (['pasang', 'kembalikan'] as $aksi) {
       $this->post("/threatwatch/pemeriksaan/pembaruan/$aksi", ['id' => 'abc'])->assertSessionHasErrors(['sandi' => 'Tulis sandi dasbor.']);
       $this->post("/threatwatch/pemeriksaan/pembaruan/$aksi", ['id' => 'abc', 'sandi' => 'salah'])->assertSessionHasErrors(['sandi' => 'Sandi dasbor tidak cocok, jadi tidak ada yang diubah.']);
@@ -104,6 +105,16 @@ class PembaruanTest extends TestCase
     $this->assertSame('baik', Pembaru::keadaan()['selesai']);
   }
 
+  /** Peramban hanya mengisikan sandi tersimpan, dan tidak menawarkan menyimpannya lagi, bila isiannya bertipe password dan ada nama akunnya. */
+  public function test_sandi_tersimpan_di_peramban_bisa_dipakai(): void
+  {
+    $this->sebagaiAdmin();
+    $this->keadaan(['selesai' => 'siap', 'ubah' => self::UBAH, 'manual' => [], 'composer' => 'Composer 2']);
+    $isi = $this->get('/threatwatch/pemeriksaan')->assertOk()->getContent();
+    $nama = \Threatwatch\Akun::USERNAME;
+    $this->assertMatchesRegularExpression("~<form class=\"formulir setujui\".*?<input type=\"text\" value=\"$nama\" autocomplete=\"username\" readonly hidden>.*?<input id=\"tw-sandi\" name=\"sandi\" type=\"password\" autocomplete=\"current-password\" required.*?</form>~s", $isi);
+  }
+
   public function test_hasil_dan_cadangannya(): void
   {
     $this->sebagaiAdmin();
@@ -115,9 +126,9 @@ class PembaruanTest extends TestCase
 
     // Di komputer sendiri composer.lock-nya sudah berubah di tempat; hanya dari server perlu dibawa pulang.
     foreach (['localhost', '192.168.1.20', 'proyek.test'] as $host) {
-      $this->get("http://$host/threatwatch/pemeriksaan")->assertSee('tinggal di-commit')->assertDontSee('Unduh composer.lock')->assertSee('data-dialog="dialog-kembalikan"', false);
+      $this->get("http://$host/threatwatch/pemeriksaan")->assertSee('Paket sudah diperbarui')->assertDontSee('Unduh composer.lock')->assertDontSee('di-commit')->assertSee('data-dialog="dialog-kembalikan"', false);
     }
-    $this->get('http://situs.example/threatwatch/pemeriksaan')->assertSee('Unduh composer.lock')->assertDontSee('tinggal di-commit');
+    $this->get('http://situs.example/threatwatch/pemeriksaan')->assertSee('Unduh composer.lock');
 
     $this->keadaan(['selesai' => 'kembali', 'galat' => '/ menjawab 500, sebelumnya 200.', 'rinci' => 'Class <b>hilang</b>']);
     $this->get('/threatwatch/pemeriksaan')->assertSee('Gagal, paket lama dikembalikan')->assertSee('/ menjawab 500')->assertSee('Class &lt;b&gt;hilang', false);

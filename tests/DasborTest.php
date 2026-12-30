@@ -85,12 +85,12 @@ class DasborTest extends TestCase
     }
     $this->dari(self::TAMU)->sebagaiAdmin();
 
-    $isi = $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('>Bing asli</span>', false)->assertDontSee('Google asli')->assertDontSee("data-blokir=\"$bing\"", false)->getContent();
+    $isi = $this->get('/threatwatch/lalu-lintas')->assertOk()->assertSee('>Bing</span>', false)->assertDontSee('>Google</span>', false)->assertDontSee("data-blokir=\"$bing\"", false)->getContent();
     foreach ([$palsu, $sewaan, '36.85.8.9'] as $ip) {
       $this->assertStringContainsString("data-blokir=\"$ip\"", $isi);
     }
     $this->assertCount(3, $tanya, 'yang tidak mengaku perayap tidak diperiksa');
-    $this->get('/threatwatch/lalu-lintas')->assertSee('>Bing asli</span>', false);
+    $this->get('/threatwatch/lalu-lintas')->assertSee('>Bing</span>', false);
     $this->assertCount(3, $tanya, 'hasilnya diingat');
 
     $blokir = fn (string $ip) => $this->from('/threatwatch/blokir')->post('/threatwatch/blokir', ['ip' => $ip, 'lama' => 3600, 'alasan' => 'x']);
@@ -318,7 +318,7 @@ class DasborTest extends TestCase
     $this->assertSame(['perayap'], $tampil('keadaan=perayap'));
     $this->assertSame(['habis', 'pernah'], $tampil('keadaan=pernah'));
     $this->assertSame(['belum', 'palsu', 'usulan'], $tampil('keadaan=belum'));
-    foreach (['diblokir' => '>Diblokir</span>', 'anda' => '>Anda</span>', 'perayap' => '>Bing asli</span>', 'pernah' => '>Blokir lagi</button>', 'belum' => '>Blokir</button>'] as $keadaan => $label) {
+    foreach (['diblokir' => '>Diblokir</span>', 'anda' => '>Anda</span>', 'perayap' => '>Bing</span>', 'pernah' => '>Blokir lagi</button>', 'belum' => '>Blokir</button>'] as $keadaan => $label) {
       $isi = $this->get("/threatwatch/lalu-lintas?tanggal=semua&keadaan=$keadaan")->getContent();
       $this->assertSame(substr_count($isi, '<td class="s-aksi">'), substr_count($isi, $label), $keadaan);
     }

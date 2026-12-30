@@ -45,7 +45,7 @@ final class Perbarui extends Command
     $this->line("  $s[composer]");
     $this->table(['Paket', 'Sekarang', 'Menjadi'], array_map(fn ($u) => [$u['nama'], $u['dari'] ?? '(baru)', $u['ke']], $s['ubah']));
     foreach ($s['manual'] as $m) {
-      $this->components->warn("$m[nama] $m[versi] tetap bercelah: " . ($m['aman'] ? "perlu $m[aman], yang belum diizinkan composer.json." : 'belum ada perbaikannya.'));
+      $this->components->warn("$m[nama] $m[versi] tetap bercelah: " . Pembaru::sebabManual($m));
     }
     $this->line(['  Link darurat, berlaku sampai dasbornya dibuka dengan paket yang baru, paling lama 24 jam:', '  ' . Pembaru::linkDarurat($s['darurat'])]);
     if (! $this->option('ya') && ! $this->confirm('Pasang sekarang? Situsnya ditutup beberapa detik saat paketnya ditukar.')) {

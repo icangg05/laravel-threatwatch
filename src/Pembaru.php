@@ -96,6 +96,16 @@ final class Pembaru
     return $s['selesai'] === 'siap' && time() - $s['waktu'] > self::UMUR_RENCANA ? null : $s;
   }
 
+  /** Kenapa sebuah paket tetap bercelah setelah pembaruan ini. @param  array{versi: string, aman: ?string}  $m */
+  public static function sebabManual(array $m): string
+  {
+    return match (true) {
+      $m['aman'] === null => 'belum ada versi yang memperbaikinya.',
+      PaketRentan::versiBesar($m['versi'], $m['aman']) => "perlu versi $m[aman], yang beda versi besar. Naikkan bertahap di komputer Anda, sambil diuji.",
+      default => "perlu versi $m[aman], yang belum diizinkan composer.json. Perbarui di komputer Anda.",
+    };
+  }
+
   /** Paket yang lama, bila masih bisa dikembalikan. */
   public static function cadangan(): ?array
   {

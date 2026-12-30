@@ -51,7 +51,7 @@
         <div class="kartu-isi isian-dua">
           <label class="isian lebar"><span class="nama">Daftar link</span><textarea class="mono" name="link_terlarang" rows="6" spellcheck="false" placeholder="Contoh: */wp-admin*">{{ $isi('link_terlarang') }}</textarea><small>Satu link per baris. Tanda * berarti apa saja: /wp-admin* untuk semua yang berawalan itu, */wp-admin* juga di dalam folder lain. Hanya berlaku bila halamannya memang tidak ada. Selama daftarnya kosong, aturan ini tidak aktif.</small></label>
           <div class="isian"><label class="nama" for="tw-lama-link">Lama blokir</label><select id="tw-lama-link" name="lama_blokir_link" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_link') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama. Berikutnya mengikuti Hukuman bertingkat.</small></div>
-          <div class="isian"><span class="nama">Tetap memakai batas Serangan</span><small>Jaringan yang pernah berhasil login, supaya satu kantor tidak tertutup karena satu bookmark lama. Begitu juga gambar, CSS, skrip, dan dokumen di wp-content/uploads, kecuali akhirannya ditulis di daftar.</small></div>
+          <div class="isian"><span class="nama">Tetap memakai batas Serangan</span><small>Jaringan yang pernah berhasil login. Begitu juga gambar, CSS, skrip, dan dokumen di wp-content/uploads, kecuali akhirannya ditulis di daftar.</small></div>
         </div>
       </section>
 
@@ -70,7 +70,7 @@
                 <li><input type="hidden" name="negara_kecuali[]" value="{{ $kode }}">{{ Threatwatch\Tampilan::bendera($kode) }}<span>{{ $negara[$kode] }}</span><button type="button" class="polos" data-hapus-negara aria-label="Hapus {{ $negara[$kode] }}" title="Hapus">@include('threatwatch::ikon', ['nama' => 'tutup'])</button></li>
               @endforeach
             </ul>
-            <small>Tetap memakai batas Login dan Serangan di atas. Bila ada pegawai yang ke luar negeri, tambahkan dulu negaranya.</small>
+            <small>Tetap memakai batas Login dan Serangan di atas. Bila ada pengguna yang login dari luar negeri, tambahkan dulu negaranya.</small>
           </div>
           <div class="isian"><label class="nama" for="tw-negara">Tambah negara</label><select id="tw-negara" name="negara_tambah" data-judul="Pilih negara" data-tambah-negara><option value=""></option>@foreach ($negara as $kode => $nama)<option value="{{ $kode }}">{{ $nama }}</option>@endforeach</select></div>
           <div class="isian"><label class="nama" for="tw-lama-luar">Lama blokir</label><select id="tw-lama-luar" name="lama_blokir_luar" required>@foreach ($pilihLama as $d => $n)<option value="{{ $d }}" @selected((int) $isi('lama_blokir_luar') === $d)>{{ $n }}</option>@endforeach</select><small>Untuk blokir pertama. Berikutnya mengikuti Hukuman bertingkat.</small></div>
@@ -91,7 +91,7 @@
     <div>
       <section class="kartu">
         <div class="kartu-kepala"><h2><label for="tw-putih">Daftar putih</label></h2></div>
-        <div class="kartu-isi isian"><textarea id="tw-putih" class="mono" name="daftar_putih" form="tw-aturan" rows="4" spellcheck="false" placeholder="203.0.113.7&#10;198.51.100.0/24">{{ $isi('daftar_putih') }}</textarea><small>Satu IP atau rentang per baris. Tidak diperiksa dan tidak pernah diblokir. Isi hanya IP tetap milik kantor, bukan IP internet rumah yang berganti-ganti.</small></div>
+        <div class="kartu-isi isian"><textarea id="tw-putih" class="mono" name="daftar_putih" form="tw-aturan" rows="4" spellcheck="false" placeholder="203.0.113.7&#10;198.51.100.0/24">{{ $isi('daftar_putih') }}</textarea><small>Satu IP atau rentang per baris. Tidak diperiksa dan tidak pernah diblokir. Isi hanya IP tetap, bukan IP internet yang berganti-ganti.</small></div>
       </section>
 
       <section class="kartu" id="link">

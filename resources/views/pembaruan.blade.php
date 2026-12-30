@@ -36,7 +36,7 @@
       @if ($selesai === 'baik')</details>@endif
     @endif
     @foreach ($selesai === 'siap' ? $p['manual'] : [] as $m)
-      <p class="kecil catatan dilewati"><b>{{ $m['nama'] }} {{ $m['versi'] }}</b> tetap bercelah: {{ $m['aman'] ? "perlu versi $m[aman], yang belum diizinkan composer.json. Perbarui di komputer Anda." : 'belum ada versi yang memperbaikinya.' }}</p>
+      <p class="kecil catatan dilewati"><b>{{ $m['nama'] }} {{ $m['versi'] }}</b> tetap bercelah: {{ Pembaru::sebabManual($m) }}</p>
     @endforeach
 
     @if ($selesai === 'siap')
@@ -50,14 +50,10 @@
         @include('threatwatch::sandi', ['nama' => 'sandi', 'label' => 'Sandi dasbor', 'konfirmasi' => true, 'catatan' => 'Pengunjung melihat "Situs sedang diperbarui" selama beberapa detik saat paketnya ditukar.'])
         <div class="aksi"><button class="polos" type="submit" formaction="{{ route('threatwatch.pembaruan.tutup') }}" formnovalidate data-lunak>Batal</button><button class="utama">Pasang sekarang</button></div>
       </form>
-    @elseif ($selesai === 'baik' && $cadangan)
+    @elseif ($selesai === 'baik' && $cadangan && ! Threatwatch\AlamatIp::komputerSendiri(request()->getHost()))
       <div class="kartu-isi terakhir">
-        @if ($lokal = Threatwatch\AlamatIp::komputerSendiri(request()->getHost()))
-          <p class="redup kecil"><code>composer.lock</code> di proyek ini sudah ikut berubah, tinggal di-commit. Ke server, unggah <code>vendor</code>, <code>composer.json</code>, dan <code>composer.lock</code> bersama-sama.</p>
-        @else
-          <p class="redup kecil">Yang berubah baru di server ini. Taruh composer.lock ini di proyek di komputer Anda, lalu jalankan <code>composer install</code>. Tanpa itu, unggahan berikutnya membawa kembali versi lama.</p>
-        @endif
-        @unless ($lokal)<div class="aksi"><a class="tombol" href="{{ route('threatwatch.pembaruan.lock') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh composer.lock</a></div>@endunless
+        <p class="redup kecil">Yang berubah baru di server ini. Taruh composer.lock ini di proyek di komputer Anda, lalu jalankan <code>composer install</code>. Tanpa itu, unggahan berikutnya membawa kembali versi lama.</p>
+        <div class="aksi"><a class="tombol" href="{{ route('threatwatch.pembaruan.lock') }}">@include('threatwatch::ikon', ['nama' => 'unduh'])Unduh composer.lock</a></div>
       </div>
     @endif
   @endif

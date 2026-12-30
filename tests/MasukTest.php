@@ -208,7 +208,7 @@ class MasukTest extends TestCase
   public function test_ingat_saya_membuka_dasbor_setelah_session_habis(): void
   {
     $sandi = Akun::buat();
-    $this->get(TautanMasuk::alamat())->assertSee('Ingat saya selama 30 hari')->assertDontSee('name="ingat" value="1" checked', false);
+    $this->get(TautanMasuk::alamat())->assertSee('>Ingat saya</label>', false)->assertDontSee('name="ingat" value="1" checked', false);
     $this->masuk($sandi)->assertCookieMissing('threatwatch_ingat');
     $this->flushSession();
 
@@ -242,7 +242,7 @@ class MasukTest extends TestCase
     $this->flushSession();
     $this->travel(25)->hours();
     $this->get('/threatwatch')->assertNotFound();
-    $this->get(TautanMasuk::alamat())->assertOk()->assertSee('Ingat saya selama 1 hari');
+    $this->get(TautanMasuk::alamat())->assertOk()->assertSee('>Ingat saya</label>', false);
   }
 
   public function test_keluar_hanya_melupakan_perangkat_itu(): void

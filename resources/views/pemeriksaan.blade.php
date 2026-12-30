@@ -121,7 +121,7 @@
             <tbody>
               @foreach ($paket as $p)
                 <tr><td><details><summary>{{ $alamat($p['nama']) }}</summary><ul>@foreach ($p['celah'] as $c)<li>@if ($c['tautan'])<a href="{{ $c['tautan'] }}" target="_blank" rel="noopener noreferrer">{{ $c['judul'] ?: $c['id'] }}</a>@else{{ $c['judul'] ?: $c['id'] }}@endif <small class="redup">{{ PaketRentan::NAMA[$c['tingkat']] }}</small></li>@endforeach</ul></details></td>
-                  <td class="mono">{{ $p['versi'] }}</td><td class="mono">{{ $p['aman'] ?? 'Belum ada' }}</td>
+                  <td class="mono">{{ $p['versi'] }}</td><td class="mono">{{ $p['aman'] ?? 'Belum ada' }}@if (PaketRentan::versiBesar($p['versi'], $p['aman']))<small class="redup">Versi besar, perbarui manual</small>@endif</td>
                   <td><span class="tanda {{ [3 => 'merah', 2 => 'kuning'][$p['tingkat']] ?? '' }}">{{ PaketRentan::NAMA[$p['tingkat']] }}</span></td></tr>
               @endforeach
             </tbody>

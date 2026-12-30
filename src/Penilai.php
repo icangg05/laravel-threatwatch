@@ -104,8 +104,8 @@ final class Penilai
   }
 
   /**
-   * Jaringan yang pernah berhasil login, selama catatannya masih ada, tidak diblokir sejak kejadian pertama: satu kantor memakai
-   * satu IP, dan satu pegawai yang membuka bookmark lama tidak boleh menutup akses kantornya. Batas biasa tetap berlaku.
+   * Jaringan yang pernah berhasil login, selama catatannya masih ada, tidak diblokir sejak kejadian pertama: satu IP bisa
+   * dipakai banyak orang, dan satu bookmark lama tidak boleh menutup akses semuanya. Batas biasa tetap berlaku.
    */
   private function pernahLogin(Catatan $c): bool
   {
@@ -175,7 +175,7 @@ final class Penilai
   /**
    * IP yang kembali setelah blokirnya habis dihukum lebih lama. Yang dihitung hanya blokir yang benar-benar dijalani sampai
    * habis, setelah terakhir kali IP ini dilepas atau usulannya diabaikan. Login punya tangga dan hitungan sendiri yang lebih
-   * ringan: satu kantor memakai satu IP, dan pegawai yang lupa sandi tidak boleh menutup akses kantornya berhari-hari.
+   * ringan: satu IP bisa dipakai banyak orang, dan satu orang yang lupa sandi tidak boleh menutup akses semuanya berhari-hari.
    *
    * @return array{int, int} lamanya dalam detik, dan ini blokir yang ke berapa
    */

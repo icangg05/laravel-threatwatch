@@ -79,6 +79,7 @@ Halaman login hanya terbuka di `/threatwatch/{token}`. Tanpa token yang benar, `
 
 - Simpan linknya di bookmark. Bila sesi Anda habis, buka lagi lewat link itu.
 - **Ingat saya** di halaman login membuat perangkat itu tetap masuk selama 30 hari. Lamanya bisa diubah menjadi 1, 7, 30, atau 90 hari di **Pengaturan → Dasbor**. Jangan dicentang di komputer bersama.
+- Hanya akun Threatwatch yang bisa masuk. Admin aplikasi mendapat 404, walaupun sedang login di peramban yang sama.
 - Tombol **Keluar** hanya melupakan perangkat yang sedang dipakai. Mengganti sandi melupakan semua perangkat lain.
 - **Pengaturan → Perangkat → Keluarkan semua perangkat** mengeluarkan semua ponsel dan komputer lain tanpa mengganti sandi, termasuk yang memakai Ingat saya. Perangkat yang sedang dipakai tetap masuk.
 - Keluar dari aplikasi tidak ikut mengeluarkan Anda dari dasbor. Di komputer bersama, pakai juga tombol **Keluar** di dasbor.
@@ -134,14 +135,14 @@ Gambar, CSS, dan skrip yang hilang tidak masuk hitungan 404, dan satu alamat yan
 - Tidak ada yang otomatis permanen, karena IP bisa berpindah ke orang lain. Yang terus kembali terlihat dari alasannya, misalnya "Blokir ke-3: Cari webshell", dan bisa dipermanenkan dari halaman Blokir.
 - Yang dihitung hanya blokir yang dijalani sampai habis. Serangan dan login dihitung terpisah; link terlarang, luar negeri, dan blokir manual ikut hitungan serangan.
 - Hitungan blokir dimulai lagi dari pertama setelah IP itu dilepas, usulannya diabaikan, atau IP itu tidak diblokir selama 90 hari (untuk login 7 hari).
-- Hukuman login lebih ringan karena satu kantor sering memakai satu IP.
+- Hukuman login lebih ringan karena satu IP bisa dipakai banyak orang.
 - Bisa dimatikan di **Pengaturan → Serangan**. Setelah itu setiap blokir selama yang dipilih di Pengaturan.
 
 Di login aplikasi, nama terlarang juga dikenali dalam bentuk email: `admin@gmail.com` dinilai sebagai `admin`. Bila ada akun dengan nama depan itu, misalnya `admin@situs-anda.id`, percobaannya hanya dihitung sebagai salah sandi, karena pemiliknya bisa saja salah menulis domain.
 
 Mulailah dengan Pantau selama sekitar seminggu. Buka **Log Keamanan → Serangan** dan pastikan tidak ada pengunjung biasa di sana, lalu pindah ke Lindungi lewat **Pengaturan**. Semua angka di atas bisa diubah di halaman yang sama.
 
-Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing asli** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
+Yang tidak pernah diblokir: daftar putih, jaringan Cloudflare, server itu sendiri, IP lokal, dan perayap asli Google, Bing, Apple, dan Yandex. Keasliannya diperiksa lewat DNS, jadi perayap palsu yang hanya mengaku Googlebot tetap diblokir. Di dasbor, perayap asli berlabel seperti **Bing** sebagai ganti tombol Blokir, dan memblokirnya lewat formulir atau `threatwatch:block` ditolak.
 
 ### Link terlarang
 
@@ -174,7 +175,7 @@ Yang tidak langsung diblokir:
 
 - Halaman yang memang ada. Link yang mengenai halaman situs ini, atau yang terlalu luas seperti `/a*`, ditolak saat disimpan.
 - Gambar, CSS, skrip, dan dokumen di `wp-content/uploads`, karena tautan lamanya masih dibuka pengunjung dan mesin pencari. Bila tetap ingin, tulis akhirannya di daftar, misalnya `*/wp-includes/js/json2.js`.
-- Jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan. Satu kantor sering memakai satu IP, dan satu bookmark lama tidak boleh menutup akses semuanya. Batas serangan biasa tetap berlaku.
+- Jaringan yang pernah berhasil login, selama catatannya masih ada di Log Keamanan. Satu IP bisa dipakai banyak orang, dan satu bookmark lama tidak boleh menutup akses semuanya. Batas serangan biasa tetap berlaku.
 
 Mencobanya paling mudah dari ponsel dengan data seluler, lalu lepas blokirnya di halaman Blokir.
 
@@ -192,7 +193,7 @@ Yang tetap memakai batas biasa:
 
 Negara dibaca dari Cloudflare (header `CF-IPCountry`, dari pilihan **IP Geolocation** yang biasanya sudah menyala), jadi aturan ini tidak bekerja di situs yang tidak lewat sana. Yang membuka servernya langsung bisa mengarang negaranya, tetapi paling jauh mendapat batas biasa.
 
-Sebelum ada pegawai yang bekerja dari luar negeri, tambahkan dulu negaranya: satu kali salah sandi di sana sudah memblokir. Saat disimpan, negara Anda sendiri harus ada di daftar.
+Sebelum ada pengguna yang login dari luar negeri, tambahkan dulu negaranya: satu kali salah sandi di sana sudah memblokir. Saat disimpan, negara Anda sendiri harus ada di daftar.
 
 ## Pemeriksaan
 
@@ -222,6 +223,8 @@ Menu **Pemeriksaan** mencari tanda situs yang sudah telanjur dimasuki. Yang dipe
 **Batasnya.** Pemeriksaan pertama menjadikan kode yang ada saat itu sebagai patokan. Kode yang sudah disusupi sebelumnya hanya ketahuan bila cocok dengan salah satu ciri di atas, jadi pasang di atas kode yang Anda yakini bersih. Pemeriksaan ini juga tidak membaca isi database.
 
 **Kesehatan** membuka situs Anda sendiri untuk memastikan `.env`, `.git`, dan log tidak bisa dibuka dari luar. Ini diperiksa bersama berkas.
+
+Kolom **Aman** di daftar paket bercelah berisi versi terdekat yang celahnya sudah ditutup, bukan versi terbaru. Bila versi itu bertanda **Versi besar, perbarui manual**, misalnya Laravel 8 yang celahnya baru ditutup di Laravel 12, naikkan bertahap di komputer Anda sambil diuji. Tombol **Perbarui paket** tidak pernah memasang versi besar.
 
 **Pembaruan** diperiksa terpisah, masing-masing dengan tombolnya sendiri, jadi tidak perlu menunggu pemeriksaan berkas:
 
@@ -373,8 +376,9 @@ Bila servernya memakai `php artisan optimize`, jalankan `php artisan optimize:cl
 ## Yang perlu diketahui
 
 - **Halaman cache yang dikirim langsung oleh Apache atau Cloudflare tidak diperiksa**, karena tidak lewat Laravel. Halaman yang dikirim Cloudflare juga tetap terbuka bagi IP yang diblokir.
-- **Satu IP bisa dipakai banyak orang**: kantor, wifi umum, dan operator seluler. Pilih lama blokir yang wajar, dan masukkan IP tetap kantor ke daftar putih. Batas permintaan per menit juga dihitung per IP.
+- **Satu IP bisa dipakai banyak orang**: jaringan bersama, wifi umum, dan operator seluler. Pilih lama blokir yang wajar, dan masukkan IP tetap yang Anda percaya ke daftar putih. Batas permintaan per menit juga dihitung per IP.
 - IPv6 dihitung dan diblokir satu jaringan (/64), karena alamat setiap perangkat berganti-ganti. Bila kelompok ketiga dan keempatnya nol, blok `.htaccess` hanya mengenali alamat yang persis sama; halaman yang lewat Laravel tetap tertutup untuk seluruh jaringannya.
+- Log Keamanan mencatat login yang memakai sandi. Login "Ingat saya" di aplikasi, yang dipulihkan Laravel tanpa sandi, tidak dicatat.
 - Kiriman form dari pengguna yang sudah login tidak diperiksa, karena editor di panel admin memang mengirim HTML.
 - Ini lapisan tambahan. Validasi, kueri berparameter, dan pembaruan Laravel tetap wajib. Banjir permintaan besar (DDoS) adalah urusan Cloudflare.
 

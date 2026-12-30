@@ -6,6 +6,7 @@ use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -55,6 +56,10 @@ final class PantauLogin
 
   public function berhasil(Login $kejadian): void
   {
+    if (self::dipulihkan($kejadian)) {
+      return;
+    }
+
     $user = $kejadian->user;
     $catatan = Catatan::milik(request());
     $catatan?->kunciTahan && Penahan::lepas($catatan->kunciTahan);
@@ -62,6 +67,22 @@ final class PantauLogin
       (string) ($user->email ?? $user->username ?? $user->name ?? $user->getAuthIdentifier()),
       $kejadian->remember ? 'Ingat saya' : null,
     );
+  }
+
+  /**
+   * Login "Ingat saya" yang dipulihkan Laravel dari cookie-nya, tanpa sandi. Itu bukan login baru, dan bisa terjadi di setiap
+   * permintaan: bila session disimpan di database, Laravel baru memulihkannya saat session ditulis, jadi hasilnya tidak
+   * pernah ikut tersimpan. Login yang memakai sandi dikenali dari penggunanya, yang baru dipasang ke guard sesudah event ini.
+   */
+  private static function dipulihkan(Login $kejadian): bool
+  {
+    try {
+      $guard = $kejadian->remember ? Auth::guard($kejadian->guard) : null;
+    } catch (Throwable) {
+      return false; // event yang dikirim aplikasinya sendiri, dengan nama guard yang tidak terdaftar
+    }
+
+    return $guard instanceof SessionGuard && $guard->viaRemember() && $guard->getUser() === $kejadian->user;
   }
 
   /**

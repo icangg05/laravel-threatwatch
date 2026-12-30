@@ -6,8 +6,7 @@ document.addEventListener('click', (e) => {
   if (!tombol) return
   const isian = document.getElementById(tombol.getAttribute('aria-controls'))
   const lihat = tombol.getAttribute('aria-pressed') !== 'true'
-  if (isian.matches('.samar')) isian.classList.toggle('lihat', lihat) // sengaja bukan type=password (sandi.blade.php)
-  else isian.type = lihat ? 'text' : 'password'
+  isian.type = lihat ? 'text' : 'password'
   tombol.setAttribute('aria-pressed', lihat)
   tombol.title = lihat ? 'Sembunyikan' : 'Tampilkan'
   tombol.setAttribute('aria-label', tombol.getAttribute('aria-label').replace(/^\S+/, tombol.title))
